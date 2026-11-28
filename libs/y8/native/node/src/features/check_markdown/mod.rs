@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use tracing::info_span;
 
-use y8_core::{Input, Linter, PluginConfig, Plugins, Transfer, builtin_rules};
+use y8_core::{External, Input, Linter, PluginConfig, Plugins, Transfer, builtin_rules};
 
 use napi_telemetry as telemetry;
 
@@ -33,6 +33,7 @@ pub struct LintOptions {
 pub struct FileOutput {
     pub path: String,
     pub diagnostics: String,
+    pub directive_use: Option<String>,
     pub plugin_diagnostics: Option<Value>,
     pub source: Option<Buffer>,
 }
@@ -115,6 +116,12 @@ fn run(inputs: &[Input], mut options: LintOptions) -> Result<Vec<FileOutput>> {
         .map(|result| {
             Ok(FileOutput {
                 diagnostics: to_json(&result.diagnostics)?,
+                directive_use: result
+                    .directive_use
+                    .as_ref()
+                    .map(serde_json::to_string)
+                    .transpose()
+                    .map_err(|error| napi::Error::from_reason(error.to_string()))?,
                 plugin_diagnostics: found.next(),
                 source: result.transfer.map(Buffer::from),
                 path: result.path,
@@ -186,6 +193,65 @@ pub fn lint_paths(
     Ok(outputs)
 }
 
+#[napi(object)]
+pub struct ExternalFinding {
+    pub rule: String,
+    pub line: u32,
+    pub column: Option<u32>,
+}
+
+#[napi(object)]
+pub struct FinishInput {
+    pub text: String,
+    pub used: String,
+    pub findings: Vec<ExternalFinding>,
+}
+
+#[napi(object)]
+#[derive(Clone, Copy)]
+pub struct FinishOptions {
+    pub inline_config: Option<bool>,
+    pub report_unused_directives: Option<bool>,
+}
+
+#[napi(object)]
+pub struct FinishOutput {
+    pub suppressed: Vec<bool>,
+    pub unused: String,
+}
+
+fn finish_one(linter: &Linter, input: FinishInput) -> Result<FinishOutput> {
+    let used: Vec<(usize, usize)> = serde_json::from_str(&input.used)
+        .map_err(|error| napi::Error::from_reason(error.to_string()))?;
+    let findings: Vec<External> = input
+        .findings
+        .into_iter()
+        .map(|finding| External {
+            rule: finding.rule,
+            line: finding.line as usize,
+            column: finding.column.map(|column| column as usize),
+        })
+        .collect();
+    let finished = linter.finish(&input.text, &used, &findings);
+    Ok(FinishOutput {
+        suppressed: finished.suppressed,
+        unused: to_json(&finished.unused)?,
+    })
+}
+
+#[napi]
+pub fn finish_directives(
+    files: Vec<FinishInput>,
+    options: FinishOptions,
+) -> Result<Vec<FinishOutput>> {
+    let linter = Linter::new(Map::new(), options.inline_config.unwrap_or(true))
+        .reporting_unused_directives(options.report_unused_directives.unwrap_or(false));
+    files
+        .into_iter()
+        .map(|input| finish_one(&linter, input))
+        .collect()
+}
+
 const NOT_UTF8: &str = "The file is not valid UTF-8, so y8 cannot read it";
 
 fn not_utf8_output(path: String) -> Result<FileOutput> {
@@ -199,6 +265,7 @@ fn not_utf8_output(path: String) -> Result<FileOutput> {
             range: None,
             severity: y8_core::Severity::Error,
         }])?,
+        directive_use: None,
         plugin_diagnostics: None,
         source: None,
         path,

@@ -1,28 +1,16 @@
 import { callAddon, present, sortByPosition, traceparent } from "@masseater.dev/lint-host";
-import { Array as Arr, Effect, Match, Option, Schema, pipe } from "effect";
+import { Array as Arr, Effect, Option, pipe } from "effect";
 
-import {
-  BUILTIN,
-  flattenConfig,
-  groupByOverrides,
-  resolve,
-  unknownPlugins,
-} from "#/entities/rule/index.ts";
+import { flattenConfig, groupByOverrides, resolve, unknownPlugins } from "#/entities/rule/index.ts";
 import type { FileGroup, Resolved } from "#/entities/rule/index.ts";
-import { pluginDiagnosticsOf } from "#/features/map-plugin-diagnostics/index.ts";
 import { readProject } from "#/features/read-project/index.ts";
-import { runCompatRules } from "#/features/run-compat-rules/index.ts";
-import { runScriptRules } from "#/features/run-rules/index.ts";
 import type { Diagnostic, Project, Y8Config } from "#/shared/config/index.ts";
 import { Y8Error, failedWith } from "#/shared/lib/errors.ts";
-import { native, sourceView } from "#/shared/native/index.ts";
-import type {
-  NativeDiagnostic,
-  NativeOptions,
-  NativeResult,
-  SourceFile,
-  SourceView,
-} from "#/shared/native/index.ts";
+import { native } from "#/shared/native/index.ts";
+import type { NativeOptions } from "#/shared/native/index.ts";
+
+import { externalDiagnostics } from "./external-rules.ts";
+import { builtinOf } from "./native-diagnostics.ts";
 
 export interface LintInput {
   readonly root: string;
@@ -33,40 +21,11 @@ export interface LintInput {
 
 const CACHE_DIRECTORY = "node_modules/.cache/y8";
 
-type RangeFields = Partial<{ readonly column: number; readonly length: number }>;
-
-const rangeOf = (diagnostic: NativeDiagnostic): RangeFields =>
-  present(Option.fromNullishOr(diagnostic.range), ([column, length]) => ({ column, length }));
-
-const severityOf = (diagnostic: NativeDiagnostic): Diagnostic["severity"] =>
-  Match.value(diagnostic.severity).pipe(
-    Match.when("warning", (): Diagnostic["severity"] => "warn"),
-    Match.orElse((): Diagnostic["severity"] => "error"),
-  );
-
-const UNUSED_DIRECTIVE = "y8-unused-directive";
-
-const ruleIdOf = (name: string): string =>
-  Match.value(name).pipe(
-    Match.when(UNUSED_DIRECTIVE, () => "y8/unused-directive"),
-    Match.orElse((other) => `${BUILTIN}/${other}`),
-  );
-
-const fromNative =
-  (path: string) =>
-  (diagnostic: NativeDiagnostic): Diagnostic => ({
-    path,
-    line: diagnostic.line,
-    rule: ruleIdOf(Option.getOrElse(Arr.head(diagnostic.ruleNames), () => "")),
-    message: diagnostic.description,
-    severity: severityOf(diagnostic),
-    ...rangeOf(diagnostic),
-    ...present(Option.fromNullishOr(diagnostic.detail), (detail) => ({ detail })),
-    ...present(Option.fromNullishOr(diagnostic.context), (context) => ({ context })),
-  });
-
-const needsText = (resolved: Resolved): boolean =>
-  Arr.isReadonlyArrayNonEmpty(resolved.scripts) || Arr.isReadonlyArrayNonEmpty(resolved.compat);
+const needsText = (resolved: Resolved, config: Y8Config): boolean =>
+  Arr.isReadonlyArrayNonEmpty(resolved.scripts) ||
+  Arr.isReadonlyArrayNonEmpty(resolved.compat) ||
+  Arr.isReadonlyArrayNonEmpty(resolved.builtins) ||
+  Boolean(config.reportUnusedDirectives);
 
 const nativeOptions = (
   root: string,
@@ -79,7 +38,7 @@ const nativeOptions = (
       inlineConfig: config.inlineConfig ?? true,
       reportUnusedDirectives: config.reportUnusedDirectives ?? false,
       keepTree: Arr.isReadonlyArrayNonEmpty(resolved.scripts),
-      keepSource: needsText(resolved),
+      keepSource: needsText(resolved, config),
       ...present(parent, (value) => ({ traceparent: value })),
       root,
       plugins: resolved.builtins,
@@ -88,45 +47,6 @@ const nativeOptions = (
       })),
     })),
   );
-
-const viewOf = (result: NativeResult): Option.Option<SourceView> =>
-  pipe(Option.fromNullishOr(result.source), Option.map(sourceView));
-
-const sourceOf = (result: NativeResult): Option.Option<SourceFile> =>
-  pipe(
-    viewOf(result),
-    Option.map((view): SourceFile => ({ path: result.path, text: view.text() })),
-  );
-
-const scriptedOne =
-  (resolved: Resolved, project: Project) =>
-  (result: NativeResult): readonly Diagnostic[] =>
-    pipe(
-      viewOf(result),
-      Option.map((source) =>
-        runScriptRules({
-          path: result.path,
-          source,
-          rules: resolved.scripts,
-          project,
-        }),
-      ),
-      Option.getOrElse((): readonly Diagnostic[] => []),
-    );
-
-const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
-
-const isDiagnostics = (value: unknown): value is readonly NativeDiagnostic[] => Arr.isArray(value);
-
-const nativeDiagnosticsOf = (result: NativeResult): readonly NativeDiagnostic[] =>
-  pipe(
-    decodeJson(result.diagnostics),
-    Option.filter(isDiagnostics),
-    Option.getOrElse((): readonly NativeDiagnostic[] => []),
-  );
-
-const builtinOf = (result: NativeResult): readonly Diagnostic[] =>
-  pipe(nativeDiagnosticsOf(result), Arr.map(fromNative(result.path)));
 
 const checkPlugins = (config: Y8Config): Effect.Effect<void, Y8Error> =>
   Arr.match(unknownPlugins(config), {
@@ -153,23 +73,14 @@ const lintGroup = (
       call: (addon) => addon.lintPaths(root, input.files, options),
       failWith: failedWith,
     });
-    const compat = yield* runCompatRules({
-      files: pipe(
-        results,
-        Arr.flatMap((result) => Option.toArray(sourceOf(result))),
-      ),
-      rules: resolved.compat,
-    });
     const builtin = pipe(results, Arr.flatMap(builtinOf));
-    const scripted = yield* Effect.sync(() =>
-      pipe(results, Arr.flatMap(scriptedOne(resolved, project))),
-    ).pipe(
-      Effect.withSpan("y8.script_rules", {
-        attributes: { "y8.files": results.length, "y8.rules": resolved.scripts.length },
-      }),
-    );
-    const plugins = pipe(results, Arr.flatMap(pluginDiagnosticsOf));
-    return [...builtin, ...scripted, ...compat, ...plugins];
+    const external = yield* externalDiagnostics({
+      results,
+      resolved,
+      project,
+      config: input.config,
+    });
+    return [...builtin, ...external];
   });
 
 export const lint = Effect.fn("y8.lint")(function* lint(input: LintInput) {

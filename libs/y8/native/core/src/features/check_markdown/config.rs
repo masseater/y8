@@ -253,6 +253,26 @@ fn apply(state: &[bool], action: &str, parameter: &str, names: &Names) -> Vec<bo
     next
 }
 
+fn has_directives(source: &Source, inline: bool) -> bool {
+    inline
+        && source.text.contains("<!--")
+        && (contains_ignore_case(&source.text, "lint-")
+            || contains_ignore_case(&source.text, "y8-"))
+}
+
+fn directives_of(source: &Source, inline: bool) -> Vec<Directive> {
+    if has_directives(source, inline) {
+        directives(&source.text, 0)
+    } else {
+        Vec::new()
+    }
+}
+
+#[must_use]
+pub fn ranges_of(source: &Source, names: &Names, rule_count: usize, inline: bool) -> Ranges {
+    Ranges::build(source, &directives_of(source, inline), names, rule_count)
+}
+
 #[must_use]
 pub fn plan(
     source: &Source,
@@ -261,15 +281,8 @@ pub fn plan(
     base: &Map<String, Value>,
     inline: bool,
 ) -> Plan {
-    let has_directives = inline
-        && source.text.contains("<!--")
-        && (contains_ignore_case(&source.text, "lint-")
-            || contains_ignore_case(&source.text, "y8-"));
-    let all = if has_directives {
-        directives(&source.text, 0)
-    } else {
-        Vec::new()
-    };
+    let has_directives = has_directives(source, inline);
+    let all = directives_of(source, inline);
     let mut config = base.clone();
     if has_directives && contains_ignore_case(&source.text, "configure-file") {
         let joined = directives(&source.text.replace('\n', " "), 0);

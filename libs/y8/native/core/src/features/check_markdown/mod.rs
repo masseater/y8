@@ -41,6 +41,7 @@ pub struct Diagnostic {
 pub struct FileResult {
     pub path: String,
     pub diagnostics: Vec<Diagnostic>,
+    pub directive_use: Option<Vec<(usize, usize)>>,
     #[serde(skip)]
     pub transfer: Option<Vec<u8>>,
 }
@@ -66,6 +67,22 @@ pub struct Input {
     pub text: String,
 }
 
+pub struct External {
+    pub rule: String,
+    pub line: usize,
+    pub column: Option<usize>,
+}
+
+pub struct Finished {
+    pub suppressed: Vec<bool>,
+    pub unused: Vec<Diagnostic>,
+}
+
+struct Checked {
+    diagnostics: Vec<(usize, Diagnostic)>,
+    used: Option<Vec<(usize, usize)>>,
+}
+
 impl Linter {
     #[must_use]
     pub fn new(config: Map<String, Value>, inline: bool) -> Self {
@@ -89,16 +106,11 @@ impl Linter {
 
     #[must_use]
     pub fn with_cache(mut self, directory: &std::path::Path) -> Self {
-        self.cache = Some(ResultCache::new(
-            directory,
-            &self.config,
-            self.inline,
-            self.report_unused,
-        ));
+        self.cache = Some(ResultCache::new(directory, &self.config, self.inline));
         self
     }
 
-    fn check(&self, source: &Source, tree: &Tree) -> Vec<(usize, Diagnostic)> {
+    fn check(&self, source: &Source, tree: &Tree) -> Checked {
         let plan = config::plan(
             source,
             &self.names,
@@ -161,11 +173,42 @@ impl Linter {
                 ));
             }
         }
-        if self.report_unused {
-            diagnostics.extend(unused_directives(&plan.ranges, &used));
-        }
         diagnostics.sort_by_key(|(_, d)| d.line);
-        diagnostics
+        let used = (!plan.ranges.owners.is_empty()).then(|| {
+            let mut pairs: Vec<(usize, usize)> = used.into_iter().collect();
+            pairs.sort_unstable();
+            pairs
+        });
+        Checked { diagnostics, used }
+    }
+
+    #[must_use]
+    pub fn finish(&self, raw: &str, used: &[(usize, usize)], findings: &[External]) -> Finished {
+        let source = Source::new(raw);
+        let ranges = config::ranges_of(&source, &self.names, self.rules.len(), self.inline);
+        let mut used: HashSet<(usize, usize)> = used.iter().copied().collect();
+        let suppressed = findings
+            .iter()
+            .map(|finding| {
+                let Some(line) = finding
+                    .line
+                    .checked_sub(1)
+                    .filter(|&l| l < source.line_count())
+                else {
+                    return false;
+                };
+                let offset = ranges::offset_of(&source, line, finding.column);
+                let covering = ranges.covering_named(&finding.rule, offset);
+                used.extend(covering.iter().copied());
+                !covering.is_empty()
+            })
+            .collect();
+        let unused = if self.report_unused {
+            unused_directives(&ranges, &used)
+        } else {
+            Vec::new()
+        };
+        Finished { suppressed, unused }
     }
 
     #[must_use]
@@ -175,31 +218,39 @@ impl Linter {
             info_span!("y8.cache.load").in_scope(|| cache.load(path, raw, &self.rules))
         });
         if transfer == Transfer::Nothing
-            && let Some(diagnostics) = cached
+            && let Some((diagnostics, used)) = cached
         {
             return FileResult {
                 path: path.to_owned(),
                 diagnostics,
+                directive_use: used,
                 transfer: None,
             };
         }
         let source = info_span!("y8.read_source").in_scope(|| Source::new(raw));
         let tree = info_span!("y8.parse").in_scope(|| Tree::parse(&source.text, source.body_start));
-        let diagnostics = if let Some(diagnostics) = cached {
-            diagnostics
+        let (diagnostics, used) = if let Some(hit) = cached {
+            hit
         } else {
-            let found = self.check(&source, &tree);
+            let checked = self.check(&source, &tree);
             if let Some(cache) = &self.cache {
-                info_span!("y8.cache.store").in_scope(|| cache.store(path, raw, &found));
+                info_span!("y8.cache.store").in_scope(|| {
+                    cache.store(path, raw, &checked.diagnostics, checked.used.as_deref());
+                });
             }
-            found
-                .into_iter()
-                .map(|(_, diagnostic)| diagnostic)
-                .collect()
+            (
+                checked
+                    .diagnostics
+                    .into_iter()
+                    .map(|(_, diagnostic)| diagnostic)
+                    .collect(),
+                checked.used,
+            )
         };
         FileResult {
             path: path.to_owned(),
             diagnostics,
+            directive_use: used,
             transfer: match transfer {
                 Transfer::Nothing => None,
                 Transfer::Text => Some(transfer::encode(None, &source.text, &source.line_starts)),
@@ -225,10 +276,7 @@ impl Linter {
     }
 }
 
-fn unused_directives(
-    ranges: &ranges::Ranges,
-    used: &HashSet<(usize, usize)>,
-) -> Vec<(usize, Diagnostic)> {
+fn unused_directives(ranges: &ranges::Ranges, used: &HashSet<(usize, usize)>) -> Vec<Diagnostic> {
     let meta = &ranges::UNUSED_DIRECTIVE;
     ranges
         .owners
@@ -246,20 +294,17 @@ fn unused_directives(
                     } else {
                         &name.text
                     };
-                    (
-                        ranges::UNUSED_RULE,
-                        Diagnostic {
-                            line: owner.line + 1,
-                            rule_names: meta.names.to_vec(),
-                            description: meta.description,
-                            detail: Some(format!(
-                                "{subject} reports nothing in the range of this comment"
-                            )),
-                            context: None,
-                            range: Some((owner.column, owner.length)),
-                            severity: Severity::Error,
-                        },
-                    )
+                    Diagnostic {
+                        line: owner.line + 1,
+                        rule_names: meta.names.to_vec(),
+                        description: meta.description,
+                        detail: Some(format!(
+                            "{subject} reports nothing in the range of this comment"
+                        )),
+                        context: None,
+                        range: Some((owner.column, owner.length)),
+                        severity: Severity::Error,
+                    }
                 })
         })
         .collect()

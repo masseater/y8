@@ -96,9 +96,14 @@ its line. `y8-disable-line` and `y8-disable-next-line` stop the whole line.
 
 A `y8-` comment written inside inline code or a fenced block is text, not a directive, so a document can show an example of one. `markdownlint-` comments are read everywhere, as markdownlint reads them.
 
+A `y8-` comment names a rule by its id, such as `MD033` or `local/no-todo`, and works for every
+kind of rule: built-in, written in TypeScript, markdownlint custom rules and plugins. A comment with
+no name stops every rule. `markdownlint-` comments stay line based and stop only the
+markdownlint-compatible built-in rules.
+
 Set `reportUnusedDirectives: true` to get a `y8/unused-directive` finding for each `y8-` comment
-that stops nothing, so a comment is removed once the text it protected is fixed. These checks cover
-the markdownlint-compatible built-in rules; rules written in TypeScript ignore inline comments.
+that stops nothing, so a comment is removed once the text it protected is fixed. A finding of a
+TypeScript rule that a comment stops counts as use.
 
 ## Japanese tokens
 

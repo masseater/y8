@@ -5,10 +5,15 @@ use serde_json::{Map, Value};
 
 use super::Diagnostic;
 use super::config::Severity;
-use super::ranges::{UNUSED_DIRECTIVE, UNUSED_RULE};
-use super::rule::{Rule, RuleMeta};
+use super::rule::Rule;
 
 const BUILD: &str = env!("Y8_BUILD_ID");
+
+#[derive(Serialize, Deserialize)]
+struct File {
+    found: Vec<Stored>,
+    used: Option<Vec<(usize, usize)>>,
+}
 
 #[derive(Serialize, Deserialize)]
 struct Stored {
@@ -20,6 +25,8 @@ struct Stored {
     warning: bool,
 }
 
+pub type Loaded = (Vec<Diagnostic>, Option<Vec<(usize, usize)>>);
+
 pub struct ResultCache {
     directory: PathBuf,
     salt: blake3::Hash,
@@ -27,15 +34,10 @@ pub struct ResultCache {
 
 impl ResultCache {
     #[must_use]
-    pub fn new(
-        directory: &Path,
-        config: &Map<String, Value>,
-        inline: bool,
-        report_unused: bool,
-    ) -> Self {
+    pub fn new(directory: &Path, config: &Map<String, Value>, inline: bool) -> Self {
         let mut hasher = blake3::Hasher::new();
         hasher.update(BUILD.as_bytes());
-        hasher.update(&[u8::from(inline), u8::from(report_unused)]);
+        hasher.update(&[u8::from(inline)]);
         hasher.update(Value::Object(config.clone()).to_string().as_bytes());
         Self {
             directory: directory.join(hasher.finalize().to_hex().as_str()),
@@ -52,22 +54,14 @@ impl ResultCache {
             .join(format!("{}.json", hasher.finalize().to_hex()))
     }
 
-    pub fn load(
-        &self,
-        path: &str,
-        raw: &str,
-        rules: &[&'static dyn Rule],
-    ) -> Option<Vec<Diagnostic>> {
+    pub fn load(&self, path: &str, raw: &str, rules: &[&'static dyn Rule]) -> Option<Loaded> {
         let text = std::fs::read(self.file_of(path, raw)).ok()?;
-        let stored: Vec<Stored> = serde_json::from_slice(&text).ok()?;
-        stored
+        let stored: File = serde_json::from_slice(&text).ok()?;
+        let diagnostics = stored
+            .found
             .into_iter()
             .map(|entry| {
-                let meta: &RuleMeta = if entry.rule == UNUSED_RULE {
-                    &UNUSED_DIRECTIVE
-                } else {
-                    rules.get(entry.rule)?.meta()
-                };
+                let meta = rules.get(entry.rule)?.meta();
                 Some(Diagnostic {
                     line: entry.line,
                     rule_names: meta.names.to_vec(),
@@ -82,11 +76,18 @@ impl ResultCache {
                     },
                 })
             })
-            .collect()
+            .collect::<Option<Vec<_>>>()?;
+        Some((diagnostics, stored.used))
     }
 
-    pub fn store(&self, path: &str, raw: &str, found: &[(usize, Diagnostic)]) {
-        let stored: Vec<Stored> = found
+    pub fn store(
+        &self,
+        path: &str,
+        raw: &str,
+        found: &[(usize, Diagnostic)],
+        used: Option<&[(usize, usize)]>,
+    ) {
+        let found: Vec<Stored> = found
             .iter()
             .map(|(rule, diagnostic)| Stored {
                 line: diagnostic.line,
@@ -97,6 +98,10 @@ impl ResultCache {
                 warning: diagnostic.severity == Severity::Warning,
             })
             .collect();
+        let stored = File {
+            found,
+            used: used.map(<[_]>::to_vec),
+        };
         let Ok(text) = serde_json::to_vec(&stored) else {
             return;
         };
