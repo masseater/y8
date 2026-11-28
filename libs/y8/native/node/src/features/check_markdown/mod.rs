@@ -152,23 +152,57 @@ pub fn lint_paths(
     let _entered = span.enter();
     let parent = tracing::Span::current();
     let root = std::path::PathBuf::from(root);
-    let inputs = paths
+    let read = paths
         .into_par_iter()
         .map(|path| {
             let _read =
                 info_span!(parent: &parent, "y8.read_file", "code.file.path" = path.as_str())
                     .entered();
             match std::fs::read_to_string(root.join(&path)) {
-                Ok(text) => Ok(Some(Input { path, text })),
+                Ok(text) => Ok(Some(Ok(Input { path, text }))),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+                    Ok(Some(Err(path)))
+                }
                 Err(error) => Err(napi::Error::from_reason(format!("{path}: {error}"))),
             }
         })
-        .collect::<Result<Vec<Option<Input>>>>()?
+        .collect::<Result<Vec<Option<std::result::Result<Input, String>>>>>()?;
+    let (inputs, unreadable): (Vec<_>, Vec<_>) = read
         .into_iter()
         .flatten()
+        .partition(std::result::Result::is_ok);
+    let inputs = inputs
+        .into_iter()
+        .filter_map(std::result::Result::ok)
         .collect::<Vec<Input>>();
-    run(&inputs, options)
+    let not_utf8 = unreadable
+        .into_iter()
+        .filter_map(std::result::Result::err)
+        .map(not_utf8_output)
+        .collect::<Result<Vec<FileOutput>>>()?;
+    let mut outputs = run(&inputs, options)?;
+    outputs.extend(not_utf8);
+    Ok(outputs)
+}
+
+const NOT_UTF8: &str = "The file is not valid UTF-8, so y8 cannot read it";
+
+fn not_utf8_output(path: String) -> Result<FileOutput> {
+    Ok(FileOutput {
+        diagnostics: to_json(&[y8_core::Diagnostic {
+            line: 1,
+            rule_names: vec!["utf8"],
+            description: NOT_UTF8,
+            detail: None,
+            context: None,
+            range: None,
+            severity: y8_core::Severity::Error,
+        }])?,
+        plugin_diagnostics: None,
+        source: None,
+        path,
+    })
 }
 
 #[napi]

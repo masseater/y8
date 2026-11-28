@@ -71,6 +71,22 @@ test("a file git still lists but the working tree deleted is skipped", () =>
     expect(diagnostics).toStrictEqual([]);
   }).pipe(Effect.scoped, services.runPromise));
 
+test("a file that is not UTF-8 is reported instead of stopping the run", () =>
+  Effect.gen(function* notUtf8() {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const root = yield* fileSystem.makeTempDirectoryScoped();
+    yield* fileSystem.writeFile(path.join(root, "bad.md"), Buffer.from("fffe", "hex"));
+    yield* fileSystem.writeFileString(path.join(root, "ok.md"), "# ok\n");
+    const diagnostics = yield* lint({ root, files: ["bad.md", "ok.md"], config: {} });
+    expect(
+      pipe(
+        diagnostics,
+        Arr.map(({ path: file, rule, severity }) => `${severity} ${rule} ${file}`),
+      ),
+    ).toStrictEqual(["error markdownlint/utf8 bad.md"]);
+  }).pipe(Effect.scoped, services.runPromise));
+
 test("a rule can be turned off by any of its names", () =>
   Effect.gen(function* off() {
     const diagnostics = yield* lintDocument({
