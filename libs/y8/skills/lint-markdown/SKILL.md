@@ -94,6 +94,8 @@ inside a paragraph and the text around them is still checked. Without `y8-enable
 to the end of the file. A finding that carries no column counts as starting at the beginning of
 its line. `y8-disable-line` and `y8-disable-next-line` stop the whole line.
 
+A `y8-` comment written inside inline code or a fenced block is text, not a directive, so a document can show an example of one. `markdownlint-` comments are read everywhere, as markdownlint reads them.
+
 Set `reportUnusedDirectives: true` to get a `y8/unused-directive` finding for each `y8-` comment
 that stops nothing, so a comment is removed once the text it protected is fixed. These checks cover
 the markdownlint-compatible built-in rules; rules written in TypeScript ignore inline comments.

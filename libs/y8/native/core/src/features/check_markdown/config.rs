@@ -128,13 +128,75 @@ pub struct Directive {
     pub end: usize,
 }
 
+static FENCE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^ {0,3}(`{3,}|~{3,})").expect("fence pattern"));
+
+fn code_spans(line: &str) -> Vec<(usize, usize)> {
+    let mut runs: Vec<(usize, usize)> = Vec::new();
+    let mut open: Option<usize> = None;
+    for (index, character) in line.char_indices() {
+        match (character == '`', open) {
+            (true, None) => open = Some(index),
+            (false, Some(from)) => {
+                runs.push((from, index));
+                open = None;
+            }
+            _ => {}
+        }
+    }
+    if let Some(from) = open {
+        runs.push((from, line.len()));
+    }
+    let mut spans = Vec::new();
+    let mut cursor = 0;
+    while cursor < runs.len() {
+        let width = runs[cursor].1 - runs[cursor].0;
+        match runs[cursor + 1..]
+            .iter()
+            .position(|run| run.1 - run.0 == width)
+        {
+            Some(offset) => {
+                let close = cursor + 1 + offset;
+                spans.push((runs[cursor].0, runs[close].1));
+                cursor = close + 1;
+            }
+            None => cursor += 1,
+        }
+    }
+    spans
+}
+
 pub fn directives(text: &str, line_offset: usize) -> Vec<Directive> {
     let mut found = Vec::new();
     let mut line_start = 0;
+    let mut fence: Option<(char, usize)> = None;
     for (index, line) in text.split('\n').enumerate() {
+        let marker = FENCE.captures(line).map(|caps| {
+            let run = &caps[1];
+            (run.chars().next().unwrap_or('`'), run.len())
+        });
+        let fenced = fence.is_some();
+        match (fence, marker) {
+            (None, Some(opening)) => fence = Some(opening),
+            (Some((kind, width)), Some((other, run))) if other == kind && run >= width => {
+                fence = None;
+            }
+            _ => {}
+        }
+        let literal = fenced || marker.is_some();
+        let spans = code_spans(line);
         let mut at = 0;
         while let Some(caps) = INLINE.captures_at(line, at) {
             let whole = caps.get(1).expect("group");
+            let y8 = caps[2].eq_ignore_ascii_case("y8");
+            let quoted = literal
+                || spans
+                    .iter()
+                    .any(|&(from, to)| from <= whole.start() && whole.start() < to);
+            if y8 && quoted {
+                at = whole.end();
+                continue;
+            }
             let start = whole.end();
             let Some(end) = line[start..].find("-->") else {
                 break;
@@ -143,7 +205,7 @@ pub fn directives(text: &str, line_offset: usize) -> Vec<Directive> {
                 action: caps[3].to_uppercase(),
                 parameter: line[start..start + end].to_owned(),
                 line: index + line_offset,
-                y8: caps[2].eq_ignore_ascii_case("y8"),
+                y8,
                 start: line_start + whole.start(),
                 end: line_start + start + end + "-->".len(),
             });

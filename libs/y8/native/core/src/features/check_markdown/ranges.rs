@@ -285,4 +285,12 @@ mod tests {
         assert_eq!(rules.len(), 1);
         assert_eq!(rules[0].0, "y8-unused-directive");
     }
+
+    #[test]
+    fn comments_inside_code_are_not_directives() {
+        let text = "# T\n\n`<!-- y8-disable MD013 -->`\n\n``<!-- y8-disable MD013 -->``\n\n```md\n<!-- y8-disable MD013 -->\n```\n\na line that is much longer than forty chars with many words in it\n";
+        let rules = found(text, STRICT, true);
+        assert_eq!(rules.len(), 1);
+        assert_eq!((rules[0].0.as_str(), rules[0].1), ("MD013", 11));
+    }
 }
