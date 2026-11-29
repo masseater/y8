@@ -1,6 +1,6 @@
 {
   "name": "@r_masseater/y8",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "A Markdown linter written in Rust that matches markdownlint's built-in rules, configured from vite.config.ts, with TypeScript rules, markdownlint custom-rule support and a Japanese tokenizer.",
   "keywords": [
     "agents-md",
@@ -113,5 +113,12 @@
       "linux-x64-gnu",
       "win32-x64-msvc"
     ]
+  },
+  "upstream": {
+    "npm:markdownlint": {
+      "reviewed": "0.42.2",
+      "verdict": "adopted",
+      "reason": "The built-in rules and the fixtures follow markdownlint 0.42.2."
+    }
   }
 }
