@@ -1,5 +1,5 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
-import { waitForSpans } from "@r_masseater/vitest-otlp";
+import { waitForSpans } from "@r_masseater/masseater-utils/vitest-otlp";
 import { Array as Arr, Effect, FileSystem, Layer, ManagedRuntime, Path, pipe } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { Otlp, OtlpSerialization } from "effect/observability";
