@@ -37,7 +37,7 @@ export const linkTargetExists: Rule = defineRule({
 });
 
 export const sourceReference: Rule = defineRule({
-  meta: { description: "A github: or npm: link is written in the form msch-refs can look up" },
+  meta: { description: "A github: or npm: link is written in the form msch refs can look up" },
   create: (context) => ({
     document: (): void => {
       for (const node of linksOf(context)) {
