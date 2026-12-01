@@ -10,6 +10,7 @@ import {
   matchesAny,
   proseNodes,
   sectionLevel,
+  sectionsOf,
   subHeadingsOf,
   titleOf,
 } from "#/features/check-documents/lib/markdown.ts";
@@ -21,6 +22,8 @@ const ONE = 1;
 const ORDERED_MAX = 5;
 const PERSON = /\b(?:I|me|my|we|us|our)\b|\b(?:you|your)\b|私|僕|あなた|我々/u;
 const USECASES: readonly string[] = ["Use cases"];
+const LIST_SECTIONS: readonly string[] = ["Use cases", "References"];
+const LIST_TYPES: readonly string[] = ["list", "table"];
 const MARKDOWN = ".md";
 const EXPIRING =
   /\b(?:as of|currently|until (?:january|february|march|april|may|june|july|august|september|october|november|december|\d{4}))\b|\b(?:january|february|march|april|may|june|july|august|september|october|november|december) \d{4}\b|\d{4}年\d{1,2}月|現時点|現在のところ/iu;
@@ -102,6 +105,36 @@ export const skillUsecases: Rule = defineRule({
         Arr.filter((usecase) => !Arr.contains(linked, usecase)),
       )) {
         context.report({ line: ONE, message: `Link the use case ${path}` });
+      }
+    },
+  }),
+});
+
+export const skillListFirst: Rule = defineRule({
+  meta: {
+    description:
+      "A list section of SKILL.md starts with its list or table, with no sentence before it",
+  },
+  create: (context) => ({
+    document: (): void => {
+      const names = stringsOption({ key: "lists", fallback: LIST_SECTIONS })(context);
+      const offending = pipe(
+        sectionsOf(context),
+        Arr.filter(
+          ({ heading }) => heading.level === sectionLevel && matchesAny(names)(heading.text),
+        ),
+        Arr.filter(({ blocks }) =>
+          pipe(
+            Arr.head(blocks),
+            Option.exists((first) => !Arr.contains(LIST_TYPES, first.type)),
+          ),
+        ),
+      );
+      for (const section of offending) {
+        context.report({
+          node: section.heading.node,
+          message: `${section.heading.text}: put the list or table right under the heading; write when to read each item in its row`,
+        });
       }
     },
   }),

@@ -13,6 +13,7 @@ import type { Plugin, Y8Config } from "#/shared/config/index.ts";
 import { codePathExists } from "./code-path-rules.ts";
 import {
   skillDescriptionPerson,
+  skillListFirst,
   skillNoSteps,
   skillNoTimeSensitive,
   skillNoWhenSection,
@@ -27,6 +28,7 @@ const SKILL: RuleSet = {
     title: skillTitle,
     "purpose-first": skillPurposeFirst,
     usecases: skillUsecases,
+    "list-first": skillListFirst,
     "description-person": skillDescriptionPerson,
     "no-when-section": skillNoWhenSection,
     "no-steps": skillNoSteps,
@@ -42,6 +44,7 @@ export const skillMdPlugin: Plugin = definePlugin({ rules: SKILL.rules });
 export interface SkillMdOptions {
   readonly purpose?: readonly string[];
   readonly usecases?: readonly string[];
+  readonly lists?: readonly string[];
   readonly skillNames?: SkillNameOptions;
 }
 
@@ -59,6 +62,7 @@ export const skillMd = (options: SkillMdOptions = {}): Y8Config => ({
         ...option("code-paths-exist", { fromRoot: false }),
         ...whenGiven((headings) => option("purpose-first", { headings }))(options.purpose),
         ...whenGiven((headings) => option("usecases", { headings }))(options.usecases),
+        ...whenGiven((lists) => option("list-first", { lists }))(options.lists),
       },
     },
   ],

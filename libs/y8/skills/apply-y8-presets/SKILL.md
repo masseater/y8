@@ -54,7 +54,7 @@ export default defineConfig({
   names. `commands` and `stack` name the headings whose content must be a command block and a
   one-sentence stack. `rootTitle` fixes the root title.
 - `agentsMd` and `skillMd` take `skillNames: { index, names }`: only `index` may name other skills.
-- `skillMd`: `purpose` and `usecases` name the headings SKILL.md must open with and keep procedures in.
+- `skillMd`: `purpose` and `usecases` name the headings SKILL.md must open with and keep procedures in. `lists` names the sections (default `Use cases` and `References`) whose first block must be a list or table.
 - `recommended` takes `emails`, `agents` (the `agentsMd` options) and `skills` (the `skillMd` options).
 
 To use single rules in your own config, register a plugin such as `readmePlugin` as

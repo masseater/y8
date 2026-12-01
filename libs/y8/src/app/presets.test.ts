@@ -213,3 +213,33 @@ test("a github: or npm: link must be written in a form that can be looked up", (
       ),
     ).toStrictEqual(["docs/pointers.md:5", "docs/pointers.md:7"]);
   }).pipe(services.runPromise));
+
+const LIST_FIRST = "skills/demo/SKILL.md skill-md/list-first";
+
+const skillWith = (section: string): string =>
+  `---\nname: demo\ndescription: Does a thing.\n---\n\n# demo\n\n## Purpose\n\nWhy.\n\n${section}\n`;
+
+test.each([
+  { section: "## Use cases\n\n- [a](usecases/a.md) when a happens", expected: [] },
+  {
+    section: "## References\n\n| File | When |\n| --- | --- |\n| [a](references/a.md) | a |",
+    expected: [],
+  },
+  { section: "## Use cases\n\nRead one of these:\n\n- [a](usecases/a.md)", expected: [LIST_FIRST] },
+  { section: "## References\n\nRead one of these.", expected: [LIST_FIRST] },
+  { section: "## Rules\n\nWrite a sentence here.", expected: [] },
+])("a list section starts with its list: $section", ({ section, expected }) =>
+  Effect.gen(function* listFirst() {
+    const diagnostics = yield* lintRepository({
+      "skills/demo/SKILL.md": skillWith(section),
+      "skills/demo/usecases/a.md": "# a\n",
+      "skills/demo/references/a.md": "# a\n",
+    });
+    expect(
+      pipe(
+        errorsOf(diagnostics),
+        Arr.filter((line) => line === LIST_FIRST),
+      ),
+    ).toStrictEqual(expected);
+  }).pipe(services.runPromise),
+);
