@@ -1,4 +1,4 @@
-import { addonTasks } from "@masseater.dev/lint-host/vite";
+import { addonTasks, addonTest } from "@masseater.dev/lint-host/vite";
 import { otlp } from "@r_masseater/masseater-utils/vitest-otlp";
 import { DERIVATION_READS, cargoInputs } from "@r_masseater/msch/cargo-inputs";
 import { LOCKED } from "@r_masseater/msch/locked-inputs";
@@ -19,18 +19,20 @@ const DOWNLOAD_ENV = [
 export default defineConfig({
   run: {
     tasks: {
-      verify: { command: [], dependsOn: ["cargo", "test", "build"] },
+      verify: { command: [], dependsOn: ["cargo", "build"] },
       cargo: {
         command:
-          "cargo fmt -p y8-core -p y8-node --check && cargo clippy -p y8-core -p y8-node --all-targets --locked -- -D warnings && cargo test -p y8-core --release --locked",
+          "cargo fmt -p y8-core -p y8-node --check && cargo clippy -p y8-core -p y8-node --all-targets --locked -- -D warnings",
         cache: { input: [...CARGO_INPUTS], output: [], untrackedEnv: DOWNLOAD_ENV },
       },
       ...addonTasks({
         command: "node bin/build-native.ts",
+        cargoTest: "cargo test -p y8-core --release --locked",
         inputs: CARGO_INPUTS,
         locked: [...LOCKED.input, ...DERIVATION_READS],
         untrackedEnv: DOWNLOAD_ENV,
       }),
+      test: addonTest([...LOCKED.input, ...DERIVATION_READS]),
     },
   },
   pack: {
