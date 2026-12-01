@@ -17,7 +17,6 @@ const DOWNLOAD_ENV = [
 ];
 
 export default defineConfig({
-  msch: { lint: { ignorePatterns: ["native/core/tests/fixtures/**"] } },
   run: {
     tasks: {
       verify: { command: [], dependsOn: ["cargo", "test", "build"] },
