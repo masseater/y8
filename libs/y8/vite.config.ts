@@ -16,7 +16,7 @@ const DOWNLOAD_ENV = [
 export default defineConfig({
   run: {
     tasks: {
-      verify: { command: [], dependsOn: ["cargo", "build"] },
+      verify: { command: [], dependsOn: ["build"] },
       ...(await addonTasks({
         directory: import.meta.dirname,
         command: "node bin/build-native.ts",
