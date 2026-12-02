@@ -1,6 +1,6 @@
 {
   "name": "@r_masseater/y8",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "A Markdown linter written in Rust that matches markdownlint's built-in rules, configured from vite.config.ts, with TypeScript rules, markdownlint custom-rule support and a Japanese tokenizer.",
   "keywords": [
     "agents-md",
@@ -75,12 +75,12 @@
     "provenance": true
   },
   "dependencies": {
-    "@effect/platform-node": "catalog:",
     "@r_masseater/masseater-utils": "workspace:*",
     "minimatch": "catalog:",
     "yaml": "catalog:"
   },
   "devDependencies": {
+    "@effect/platform-node": "catalog:",
     "@masseater.dev/lint-host": "workspace:*",
     "@masseater.dev/path-kit": "workspace:*",
     "@types/node": "catalog:",
@@ -90,6 +90,7 @@
     "vite-plus": "catalog:stack"
   },
   "peerDependencies": {
+    "@effect/platform-node": "^4.1.0",
     "effect": "^4.1.0",
     "markdownlint": ">=0.42.0",
     "vite": "*",

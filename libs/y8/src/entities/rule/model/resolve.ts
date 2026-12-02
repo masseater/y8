@@ -1,5 +1,6 @@
 import { settingOf } from "@masseater.dev/lint-host";
 import type { Setting } from "@masseater.dev/lint-host";
+import { usageMeter } from "@r_masseater/masseater-utils/usage-meter";
 import { Array as Arr, Match, Option, Record as Rec, String as Str, pipe } from "effect";
 
 import type {
@@ -152,7 +153,10 @@ export const resolve = (config: Y8Config): Resolved => {
   const plugins = Rec.toEntries(config.plugins ?? {});
   return {
     core: { default: true, ...builtinEntries(config) },
-    scripts: pipe(plugins, Arr.flatMap(scriptRules(config))),
+    scripts: pipe(
+      Rec.toEntries(usageMeter(import.meta.url).plugins(config.plugins ?? {})),
+      Arr.flatMap(scriptRules(config)),
+    ),
     compat: pipe(plugins, Arr.flatMap(compatRules(config))),
     builtins: pipe(plugins, Arr.flatMap(builtinRules(config))),
   };
