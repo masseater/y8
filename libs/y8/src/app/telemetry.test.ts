@@ -1,9 +1,18 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import { waitForSpans } from "@r_masseater/masseater-utils/vitest-otlp";
-import { Array as Arr, Effect, FileSystem, Layer, ManagedRuntime, Path, pipe } from "effect";
+import {
+  Array as Arr,
+  Config,
+  Effect,
+  FileSystem,
+  Layer,
+  ManagedRuntime,
+  Path,
+  pipe,
+} from "effect";
 import { FetchHttpClient } from "effect/http";
 import { Otlp, OtlpSerialization } from "effect/observability";
-import { afterAll, expect, test } from "vite-plus/test";
+import { afterAll, expect, test, vi } from "vite-plus/test";
 
 import { definePlugin, defineRule, lint } from "./index.ts";
 
@@ -20,6 +29,21 @@ const tempRoot = Effect.gen(function* tempRoot() {
   yield* fileSystem.writeFileString(path.join(root, "a.md"), "# A\n");
   return root;
 });
+
+test("exports to the endpoint set now, after a call made while another endpoint was set", () =>
+  Effect.gen(function* movedEndpoint() {
+    const root = yield* tempRoot;
+    const endpoint = yield* Config.String("OTEL_EXPORTER_OTLP_ENDPOINT");
+    vi.stubEnv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:9");
+    yield* lint({ root, files: ["a.md"] });
+    vi.stubEnv("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint);
+    const caller = yield* Effect.makeSpanScoped("caller");
+    yield* lint({ root, files: ["a.md"] }).pipe(Effect.withParentSpan(caller));
+    const entries = yield* waitForSpans({
+      where: (span) => span.traceId === caller.traceId && span.name === "y8.lint_paths",
+    });
+    expect(entries).toHaveLength(ENTRY_SPANS);
+  }).pipe(Effect.scoped, services.runPromise));
 
 test("the Rust side exports its spans under the caller's trace", () =>
   Effect.gen(function* traced() {
