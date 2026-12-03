@@ -6,7 +6,7 @@ import {
   withOptions,
 } from "#/features/check-documents/lib/preset.ts";
 import type { RuleSet, SkillNameOptions } from "#/features/check-documents/lib/preset.ts";
-import { noShouting } from "#/features/check-documents/lib/shapes.ts";
+import { noShouting, noTimeSensitive } from "#/features/check-documents/lib/shapes.ts";
 import { noSkillNames } from "#/features/check-documents/lib/skill-names.ts";
 import type { Plugin, Y8Config } from "#/shared/config/index.ts";
 
@@ -15,7 +15,6 @@ import {
   skillDescriptionPerson,
   skillListFirst,
   skillNoSteps,
-  skillNoTimeSensitive,
   skillNoWhenSection,
   skillPurposeFirst,
   skillTitle,
@@ -32,7 +31,7 @@ const SKILL: RuleSet = {
     "description-person": skillDescriptionPerson,
     "no-when-section": skillNoWhenSection,
     "no-steps": skillNoSteps,
-    "no-time-sensitive": skillNoTimeSensitive,
+    "no-time-sensitive": noTimeSensitive,
     "no-skill-names": noSkillNames,
     "no-shouting": noShouting,
     "code-paths-exist": codePathExists,
@@ -54,6 +53,10 @@ export const skillMd = (options: SkillMdOptions = {}): Y8Config => ({
   plugins: { [SKILL.plugin]: skillMdPlugin },
   rules: turned("off")(SKILL),
   overrides: [
+    {
+      files: ["**/skills/*/**/*.md"],
+      rules: { [`${SKILL.plugin}/no-time-sensitive`]: "error" },
+    },
     {
       files: ["**/skills/*/SKILL.md"],
       rules: {

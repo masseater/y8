@@ -6,7 +6,7 @@ import {
   withOptions,
 } from "#/features/check-documents/lib/preset.ts";
 import type { RuleSet, Rules, SkillNameOptions } from "#/features/check-documents/lib/preset.ts";
-import { noShouting } from "#/features/check-documents/lib/shapes.ts";
+import { noShouting, noTimeSensitive } from "#/features/check-documents/lib/shapes.ts";
 import { noSkillNames } from "#/features/check-documents/lib/skill-names.ts";
 import type { Plugin, Y8Config } from "#/shared/config/index.ts";
 
@@ -38,6 +38,7 @@ const EVERY: RuleSet = {
     "no-structure": agentsNoStructure,
     "no-skill-names": noSkillNames,
     "no-shouting": noShouting,
+    "no-time-sensitive": noTimeSensitive,
     length: readmeLength,
     "code-paths-exist": codePathExists,
   },

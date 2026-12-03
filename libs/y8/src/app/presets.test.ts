@@ -125,6 +125,29 @@ test("each file kind gets its own rules", () =>
     ]);
   }).pipe(services.runPromise));
 
+test("skills and agent instructions carry no wording that expires", () =>
+  Effect.gen(function* dated() {
+    const diagnostics = yield* lintRepository({
+      "package.json": PACKAGE,
+      "README.md": `${README}\nReleased 2026-12-01.\n`,
+      "AGENTS.md": `${ROOT_AGENTS}- Use tabs. (owner, 2026-12-01)\n`,
+      "skills/demo/SKILL.md": `${SKILL}\nChecked (2026-11-28).\n`,
+      "skills/demo/references/facts.md":
+        "# Facts\n\n| Item | Value |\n| --- | --- |\n| Release | 2026-09-14 |\n",
+      "skills/demo/usecases/run.md": "# Run\n\nRun `vp check` as written in `2026-01-01.log`.\n",
+      "skills/demo/usecases/wait.md": "# Wait\n\nThis is slow as of now.\n",
+      "docs/notes.md": "# Notes\n\nWritten 2026-12-01.\n",
+      "dist/index.js": "",
+    });
+    const expiring = Str.includes("no-time-sensitive");
+    expect(pipe(errorsOf(diagnostics), Arr.filter(expiring))).toStrictEqual([
+      "AGENTS.md agents-md/no-time-sensitive",
+      "skills/demo/SKILL.md skill-md/no-time-sensitive",
+      "skills/demo/references/facts.md skill-md/no-time-sensitive",
+      "skills/demo/usecases/wait.md skill-md/no-time-sensitive",
+    ]);
+  }).pipe(services.runPromise));
+
 test("a config that extends one preset gets only the rules of that concern", () =>
   Effect.gen(function* single() {
     const diagnostics = yield* lintRepository(FAILING, { extends: [readme()] });

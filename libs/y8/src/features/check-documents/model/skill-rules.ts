@@ -8,7 +8,6 @@ import {
   linksOf,
   localTargetOf,
   matchesAny,
-  proseNodes,
   sectionLevel,
   sectionsOf,
   subHeadingsOf,
@@ -25,9 +24,6 @@ const USECASES: readonly string[] = ["Use cases"];
 const LIST_SECTIONS: readonly string[] = ["Use cases", "References"];
 const LIST_TYPES: readonly string[] = ["list", "table"];
 const MARKDOWN = ".md";
-const EXPIRING =
-  /\b(?:as of|currently|until (?:january|february|march|april|may|june|july|august|september|october|november|december|\d{4}))\b|\b(?:january|february|march|april|may|june|july|august|september|october|november|december) \d{4}\b|\d{4}年\d{1,2}月|現時点|現在のところ/iu;
-
 const frontmatterOf = (context: RuleContext): Frontmatter =>
   pipe(
     Option.fromNullishOr(context.frontmatter),
@@ -184,21 +180,6 @@ export const skillNoSteps: Rule = defineRule({
           node,
           message: `Ordered list of more than ${String(max)} steps; move it to a use case`,
         });
-      }
-    },
-  }),
-});
-
-export const skillNoTimeSensitive: Rule = defineRule({
-  meta: { description: "SKILL.md has no wording that expires" },
-  create: (context) => ({
-    document: (): void => {
-      const found = pipe(
-        proseNodes(context),
-        Arr.filter((node) => EXPIRING.test(context.textOf(node))),
-      );
-      for (const node of found) {
-        context.report({ node, message: "This wording expires; state what holds without a date" });
       }
     },
   }),

@@ -8,6 +8,8 @@ import { numberOption } from "./options.ts";
 
 const NEXT_LINE = 1;
 const SHOUTING = /\b(?:MUST|CRITICAL|MANDATORY|IMPORTANT)\b/u;
+const EXPIRING =
+  /\b(?:as of|currently|until (?:january|february|march|april|may|june|july|august|september|october|november|december|\d{4}))\b|\b(?:january|february|march|april|may|june|july|august|september|october|november|december) \d{4}\b|\b\d{4}-\d{2}-\d{2}\b|\d{4}年\d{1,2}月|現時点|現在のところ/iu;
 
 export interface BannedHeading {
   readonly pattern: RegExp;
@@ -66,6 +68,21 @@ export const noShouting: Rule = defineRule({
           node,
           message: "Write the instruction plainly without capitals for emphasis",
         });
+      }
+    },
+  }),
+});
+
+export const noTimeSensitive: Rule = defineRule({
+  meta: { description: "No wording that expires, such as dates or as of" },
+  create: (context) => ({
+    document: (): void => {
+      const found = pipe(
+        proseNodes(context),
+        Arr.filter((node) => EXPIRING.test(context.textOf(node))),
+      );
+      for (const node of found) {
+        context.report({ node, message: "This wording expires; state what holds without a date" });
       }
     },
   }),
