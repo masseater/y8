@@ -8,6 +8,7 @@ import type { MarkdownNode, RuleContext, Visitors } from "./index.ts";
 import { lintFiles } from "./lint.test.support.ts";
 
 const services = ManagedRuntime.make(nodeServices);
+
 afterAll(() => services.dispose());
 
 const THIRD_SENTENCE_LINE = 2;
@@ -30,6 +31,7 @@ test("a y8 comment stops the rule only between its two comments", () =>
       { "doc.md": SENTENCES },
       { rules: { "markdownlint/MD013": "off" } },
     );
+
     expect(
       pipe(
         diagnostics,
@@ -49,8 +51,11 @@ test("reportUnusedDirectives reports a y8 comment that stops nothing", () =>
   Effect.gen(function* unused() {
     const files = { "doc.md": "# Title\n\n<!-- y8-disable-next-line MD009 -->\nClean line.\n" };
     const quiet = yield* lintFiles(files, {});
+
     expect(quiet).toStrictEqual([]);
+
     const reported = yield* lintFiles(files, { reportUnusedDirectives: true });
+
     expect(
       pipe(
         reported,
@@ -104,6 +109,7 @@ test("a y8 comment stops TypeScript and markdownlint custom rules by name", () =
     const text =
       "# One\n\n<!-- y8-disable-next-line local/every-heading -->\n## Two\n\n<!-- y8-disable legacy/no-here -->\nhere\n<!-- y8-enable legacy/no-here -->\nhere again\n";
     const diagnostics = yield* lintFiles({ "doc.md": text }, SCRIPTED);
+
     expect(
       pipe(
         diagnostics,
@@ -116,6 +122,7 @@ test("a comment with no name stops every rule, whichever way it is written", () 
   Effect.gen(function* everything() {
     const text = "# One\n\n<!-- y8-disable-next-line -->\n## Two\n";
     const diagnostics = yield* lintFiles({ "doc.md": text }, SCRIPTED);
+
     expect(
       pipe(
         diagnostics,
@@ -132,6 +139,7 @@ test("reportUnusedDirectives counts findings of TypeScript rules as use", () =>
       { "doc.md": text },
       { ...SCRIPTED, reportUnusedDirectives: true },
     );
+
     expect(
       pipe(
         diagnostics,

@@ -27,6 +27,7 @@ import type {
 import { lintFiles } from "./lint.test.support.ts";
 
 const services = ManagedRuntime.make(nodeServices);
+
 afterAll(() => services.dispose());
 
 const DOCUMENT = "# Title\n\n## Section\n\nSome text here.   \n";
@@ -51,6 +52,7 @@ const lintDocument = (
 test("built-in rules report like markdownlint and follow the configured severity", () =>
   Effect.gen(function* builtin() {
     const diagnostics = yield* lintDocument({ rules: { "markdownlint/MD009": "warn" } });
+
     expect(diagnostics).toMatchObject([
       {
         path: "doc.md",
@@ -68,6 +70,7 @@ test("a file git still lists but the working tree deleted is skipped", () =>
     const fileSystem = yield* FileSystem.FileSystem;
     const root = yield* fileSystem.makeTempDirectoryScoped();
     const diagnostics = yield* lint({ root, files: ["gone.md"], config: {} });
+
     expect(diagnostics).toStrictEqual([]);
   }).pipe(Effect.scoped, services.runPromise));
 
@@ -79,6 +82,7 @@ test("a file that is not UTF-8 is reported instead of stopping the run", () =>
     yield* fileSystem.writeFile(path.join(root, "bad.md"), Buffer.from("fffe", "hex"));
     yield* fileSystem.writeFileString(path.join(root, "ok.md"), "# ok\n");
     const diagnostics = yield* lint({ root, files: ["bad.md", "ok.md"], config: {} });
+
     expect(
       pipe(
         diagnostics,
@@ -92,6 +96,7 @@ test("a rule can be turned off by any of its names", () =>
     const diagnostics = yield* lintDocument({
       rules: { "markdownlint/no-trailing-spaces": "off" },
     });
+
     expect(diagnostics).toStrictEqual([]);
   }).pipe(services.runPromise));
 
@@ -120,6 +125,7 @@ test("TypeScript rules visit the tree and report positions in UTF-16 columns", (
       plugins: { local: definePlugin({ rules: { "heading-count": headingCount } }) },
       rules: { "markdownlint/MD009": "off", "local/heading-count": ["error", { max: 1 }] },
     });
+
     expect(diagnostics).toMatchObject([
       { line: 3, column: 1, rule: "local/heading-count", message: "Too many headings: ## Section" },
     ]);
@@ -145,6 +151,7 @@ test("markdownlint custom rules run through markdownlint itself", () =>
       plugins: { legacy: definePlugin({ markdownlintRules: [noHere] }) },
       rules: { "markdownlint/MD009": "off" },
     });
+
     expect(
       pipe(
         diagnostics,
@@ -157,6 +164,7 @@ test("markdownlint custom rules run through markdownlint itself", () =>
 test("rules for a plugin that is not configured fail loudly", () =>
   Effect.gen(function* unknown() {
     const failure = yield* lintDocument({ rules: { "missing/rule": "error" } }).pipe(Effect.flip);
+
     expect(failure.message).toContain("missing");
   }).pipe(services.runPromise));
 
@@ -177,6 +185,7 @@ test("overrides change the rules only for the files they match", () =>
         ],
       },
     );
+
     expect(rulesOf(diagnostics)).toStrictEqual(["docs/doc.md markdownlint/MD009"]);
   }).pipe(services.runPromise));
 
@@ -203,6 +212,7 @@ test("rules read the parsed YAML frontmatter", () =>
       { "doc.md": "---\nname: demo\n---\n\n# Demo\n", "plain.md": "# Plain\n" },
       { plugins: { local: definePlugin({ rules: { name: frontmatterName } }) } },
     );
+
     expect(
       pipe(
         diagnostics,
@@ -222,7 +232,9 @@ test("agnix checks agent files and its rules can be turned off by id", () =>
       Arr.map(({ rule }) => rule),
       Arr.filter(Str.startsWith("agnix/")),
     );
+
     expect(ids).not.toStrictEqual([]);
+
     const disabled = yield* lintFiles(files, {
       plugins: { agnix },
       rules: pipe(
@@ -231,6 +243,7 @@ test("agnix checks agent files and its rules can be turned off by id", () =>
         Rec.fromEntries,
       ),
     });
+
     expect(
       pipe(
         disabled,
@@ -249,7 +262,9 @@ test("a built-in plugin reports under the name it is registered with, at the con
       Arr.filter(Str.startsWith("agents/")),
       Arr.dedupe,
     );
+
     expect(ids).not.toStrictEqual([]);
+
     const warned = yield* lintFiles(files, {
       plugins: { agents: agnix },
       rules: pipe(
@@ -258,6 +273,7 @@ test("a built-in plugin reports under the name it is registered with, at the con
         Rec.fromEntries,
       ),
     });
+
     expect(
       pipe(
         warned,
@@ -278,5 +294,6 @@ test("a config takes the rules and overrides of the configs it extends, its own 
       { "doc.md": DOCUMENT, "docs/doc.md": DOCUMENT },
       { extends: [loud, docs], rules: { "markdownlint/MD009": "off" } },
     );
+
     expect(rulesOf(diagnostics)).toStrictEqual(["docs/doc.md markdownlint/MD009"]);
   }).pipe(services.runPromise));

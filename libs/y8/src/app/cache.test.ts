@@ -8,6 +8,7 @@ import { lint } from "./index.ts";
 import type { Diagnostic, Y8Config, Y8Error } from "./index.ts";
 
 const services = ManagedRuntime.make(nodeServices);
+
 afterAll(() => services.dispose());
 
 const DOCUMENT = "# Title\n\n## Section\n\nSome text here.   \n";
@@ -46,6 +47,7 @@ test("a cached run reports what the first run reported, and a config change miss
       ],
       { concurrency: 1 },
     );
+
     expect(Arr.isReadonlyArrayNonEmpty(stored)).toBe(true);
     expect(again).toStrictEqual([first, first, []]);
   }).pipe(Effect.scoped, services.runPromise));

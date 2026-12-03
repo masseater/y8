@@ -24,6 +24,7 @@ it("parseReference reads a repository, a path and a symbol", () => {
 
 it("parseReference keeps the parts apart", () => {
   const parsed = parseReference("github:owner/repo/dir/file.ts#name");
+
   expect(Result.getSuccess(parsed)).toStrictEqual(
     Option.some({
       kind: "github",

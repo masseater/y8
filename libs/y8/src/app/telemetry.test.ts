@@ -17,6 +17,7 @@ import { afterAll, expect, test, vi } from "vite-plus/test";
 import { definePlugin, defineRule, lint } from "./index.ts";
 
 const services = ManagedRuntime.make(nodeServices);
+
 afterAll(() => services.dispose());
 
 const BUILTIN_RULES = 53;
@@ -42,6 +43,7 @@ test("exports to the endpoint set now, after a call made while another endpoint 
     const entries = yield* waitForSpans({
       where: (span) => span.traceId === caller.traceId && span.name === "y8.lint_paths",
     });
+
     expect(entries).toHaveLength(ENTRY_SPANS);
   }).pipe(Effect.scoped, services.runPromise));
 
@@ -54,6 +56,7 @@ test("the Rust side exports its spans under the caller's trace", () =>
       where: (span) => span.traceId === caller.traceId && span.name === "y8.rule",
       count: BUILTIN_RULES,
     });
+
     expect(rules).toHaveLength(BUILTIN_RULES);
     expect(
       pipe(
@@ -61,9 +64,11 @@ test("the Rust side exports its spans under the caller's trace", () =>
         Arr.every((span) => span.resource["service.name"] === "y8"),
       ),
     ).toBe(true);
+
     const entries = yield* waitForSpans({
       where: (span) => span.traceId === caller.traceId && span.name === "y8.lint_paths",
     });
+
     expect(entries).toHaveLength(ENTRY_SPANS);
   }).pipe(Effect.scoped, services.runPromise));
 
@@ -105,6 +110,7 @@ test("passing the tree to TypeScript rules and running them is traced", () =>
     const runtime = ManagedRuntime.make(traced);
     const diagnostics = yield* Effect.promise(() => runtime.runPromise(lintWithScriptRule));
     yield* Effect.promise(() => runtime.dispose());
+
     expect(
       pipe(
         diagnostics,
@@ -112,6 +118,7 @@ test("passing the tree to TypeScript rules and running them is traced", () =>
         Arr.map(({ line, column }) => [line, column]),
       ),
     ).toStrictEqual([[FIRST_LINE, FIRST_COLUMN]]);
+
     const spans = yield* waitForSpans({
       where: (span) => Arr.contains(TRANSFER_SPANS, span.name),
       count: TRANSFER_SPANS.length,
@@ -120,5 +127,6 @@ test("passing the tree to TypeScript rules and running them is traced", () =>
       spans,
       Arr.map(({ name }) => name),
     );
+
     expect(new Set(names)).toStrictEqual(new Set(TRANSFER_SPANS));
   }).pipe(services.runPromise));

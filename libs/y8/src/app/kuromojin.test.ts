@@ -50,6 +50,7 @@ it("unknown words carry no reading", () =>
       Effect.promise(() => tokenize("masseater")),
       (tokens) => {
         const first = pipe(Arr.head(tokens), Option.getOrThrow);
+
         expect(first).toMatchObject({ word_type: "UNKNOWN", basic_form: "*" });
         expect("reading" in first).toBe(false);
       },

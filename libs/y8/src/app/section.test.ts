@@ -14,6 +14,7 @@ describe("y8Section", () => {
 
   test("takes the ignores of the configs the section extends", () => {
     const y8 = { extends: [{ ignores: ["vendor/**"] }], ignores: ["**/CHANGELOG.md"] };
+
     expect(y8Section({ y8 }).ignores).toStrictEqual(["vendor/**", "**/CHANGELOG.md"]);
   });
 
