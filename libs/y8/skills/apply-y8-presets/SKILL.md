@@ -3,12 +3,6 @@ name: apply-y8-presets
 description: >
   Use when choosing which @r_masseater/y8/presets presets a repository extends, setting their
   options, or fixing what their docs/, readme/, agents-md/ and skill-md/ rules report.
-metadata:
-  type: core
-  library: "@r_masseater/y8"
-sources:
-  - src/app/presets.ts
-  - src/features/check-documents/model/recommended.ts
 ---
 
 # apply-y8-presets
@@ -59,3 +53,5 @@ export default defineConfig({
 
 To use single rules in your own config, register a plugin such as `readmePlugin` as
 `plugins: { readme: readmePlugin }` and turn its rules on.
+
+This skill describes [`src/app/presets.ts`](../../src/app/presets.ts) and [`src/features/check-documents/model/recommended.ts`](../../src/features/check-documents/model/recommended.ts).

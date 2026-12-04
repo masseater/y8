@@ -128,6 +128,21 @@ test("each file kind gets its own rules", () =>
     ]);
   }).pipe(services.runPromise));
 
+test("a skill links another skill through a skill: link", () =>
+  Effect.gen(function* linked() {
+    const diagnostics = yield* lintRepository({
+      "package.json": PACKAGE,
+      "README.md": README,
+      "AGENTS.md": ROOT_AGENTS,
+      "skills/demo/SKILL.md": `${SKILL}\n## 前提\n\n- <skill:demo#other-skill>\n`,
+      "skills/other-skill/SKILL.md":
+        "---\nname: other-skill\ndescription: Another skill.\n---\n\n# other-skill\n\n## Purpose\n\nAnother.\n",
+      "dist/index.js": "",
+    });
+
+    expect(errorsOf(diagnostics)).toStrictEqual([]);
+  }).pipe(services.runPromise));
+
 test("skills and agent instructions carry no wording that expires", () =>
   Effect.gen(function* dated() {
     const diagnostics = yield* lintRepository({

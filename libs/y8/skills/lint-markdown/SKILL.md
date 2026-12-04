@@ -4,12 +4,6 @@ description: >
   Use when setting up @r_masseater/y8 in vite.config.ts, writing a Markdown lint rule in
   TypeScript with defineRule, running markdownlint custom rules through it, or fixing what it
   reports. Covers rule severity and options, inline disable comments, and the CLI.
-metadata:
-  type: core
-  library: "@r_masseater/y8"
-sources:
-  - src/app/index.ts
-  - src/shared/config/types.ts
 ---
 
 # lint-markdown
@@ -111,3 +105,5 @@ TypeScript rule that a comment stops counts as use.
 `basic_form`, `reading`, `word_position`, ...) from the IPADIC dictionary built into the addon,
 so a rule can look at Japanese words. `@r_masseater/y8/kuromojin` exports `tokenize` and
 `getTokenizer` with kuromojin's signatures.
+
+This skill describes [`src/app/index.ts`](../../src/app/index.ts) and [`src/shared/config/types.ts`](../../src/shared/config/types.ts).
