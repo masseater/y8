@@ -3,15 +3,7 @@ import { ADDON_TEST, addonTasks } from "@r_masseater/msch/addon-tasks";
 import { library } from "@r_masseater/msch/library";
 import { defineConfig } from "vite-plus";
 
-const DOWNLOAD_ENV = [
-  "HTTPS_PROXY",
-  "https_proxy",
-  "NO_PROXY",
-  "no_proxy",
-  "SSL_CERT_FILE",
-  "LINDERA_BUILD_DICTIONARY_CACHE_DIR",
-  "LINDERA_BUILD_DICTIONARY_FROM_SOURCE",
-];
+const DOWNLOAD_ENV = ["HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy", "SSL_CERT_FILE"];
 
 export default defineConfig({
   run: {

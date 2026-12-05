@@ -108,6 +108,8 @@ const runOn = (input: ScriptInput, document: Document): readonly Diagnostic[] =>
         exists: input.project.exists,
         filesUnder: input.project.under,
         manifest: input.project.manifestOf(input.path),
+        manifestOf: input.project.manifestOf,
+        readText: input.project.readText,
         text,
         get lines() {
           return lines();

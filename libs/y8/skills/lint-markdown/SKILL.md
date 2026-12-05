@@ -99,11 +99,4 @@ Set `reportUnusedDirectives: true` to get a `y8/unused-directive` finding for ea
 that stops nothing, so a comment is removed once the text it protected is fixed. A finding of a
 TypeScript rule that a comment stops counts as use.
 
-## Japanese tokens
-
-`morphemesOf(text)` returns kuromoji-shaped morphemes (`surface_form`, `pos`, `pos_detail_1`,
-`basic_form`, `reading`, `word_position`, ...) from the IPADIC dictionary built into the addon,
-so a rule can look at Japanese words. `@r_masseater/y8/kuromojin` exports `tokenize` and
-`getTokenizer` with kuromojin's signatures.
-
 This skill describes [`src/app/index.ts`](../../src/app/index.ts) and [`src/shared/config/types.ts`](../../src/shared/config/types.ts).

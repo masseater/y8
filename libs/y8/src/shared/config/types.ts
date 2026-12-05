@@ -36,6 +36,7 @@ export interface PackageManifest {
 }
 
 export interface Project {
+  readonly readText: (path: string) => string | undefined;
   readonly exists: (path: string) => boolean;
   readonly under: (directory: string) => readonly string[];
   readonly manifestOf: (file: string) => PackageManifest | undefined;
@@ -47,6 +48,8 @@ export interface RuleContext {
   readonly exists: (path: string) => boolean;
   readonly filesUnder: (directory: string) => readonly string[];
   readonly manifest: PackageManifest | undefined;
+  readonly manifestOf: (file: string) => PackageManifest | undefined;
+  readonly readText: (path: string) => string | undefined;
   readonly text: string;
   readonly lines: readonly string[];
   readonly options: RuleOptions;

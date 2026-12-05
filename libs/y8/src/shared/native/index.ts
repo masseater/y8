@@ -114,22 +114,6 @@ export interface SourceFile {
   readonly text: string;
 }
 
-export interface Morpheme {
-  readonly word_id: number;
-  readonly word_type: "KNOWN" | "UNKNOWN";
-  readonly surface_form: string;
-  readonly pos: string;
-  readonly pos_detail_1: string;
-  readonly pos_detail_2: string;
-  readonly pos_detail_3: string;
-  readonly conjugated_type: string;
-  readonly conjugated_form: string;
-  readonly basic_form: string;
-  readonly reading?: string;
-  readonly pronunciation?: string;
-  readonly word_position: number;
-}
-
 export interface Native {
   readonly lint: (files: readonly SourceFile[], options: NativeOptions) => readonly NativeResult[];
   readonly lintPaths: (
@@ -143,7 +127,6 @@ export interface Native {
   ) => readonly FinishOutput[];
   readonly flushTelemetry: () => Promise<void>;
   readonly readTexts: (root: string, paths: readonly string[]) => readonly (string | null)[];
-  readonly tokenize: (text: string) => string;
 }
 
 const NATIVE_FUNCTIONS = [
@@ -152,7 +135,6 @@ const NATIVE_FUNCTIONS = [
   "finishDirectives",
   "flushTelemetry",
   "readTexts",
-  "tokenize",
 ] as const;
 
 const isNative = exposes<Native>(NATIVE_FUNCTIONS);

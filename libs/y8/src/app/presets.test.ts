@@ -22,14 +22,7 @@ const services = ManagedRuntime.make(nodeServices);
 
 afterAll(() => services.dispose());
 
-const RECOMMENDED: Y8Config = recommended({
-  agents: {
-    sections: [["Tech stack"], ["Commands"], ["Rules"]],
-    commands: ["Commands"],
-    stack: ["Tech stack"],
-  },
-  skills: { purpose: ["Purpose"], skillNames: { index: "index" } },
-});
+const RECOMMENDED: Y8Config = recommended();
 
 const lintRepository = (
   files: Readonly<Record<string, string>>,
@@ -99,15 +92,12 @@ const FAILING: Readonly<Record<string, string>> = {
     "---\nname: other-skill\ndescription: Another skill.\n---\n\n# other-skill\n\n## Purpose\n\nAnother.\n",
 };
 
-test("each file kind gets its own rules", () =>
+test("each file kind gets its own rules, and agent documents are left to mdlct", () =>
   Effect.gen(function* failing() {
     const diagnostics = yield* lintRepository(FAILING);
 
     expect(errorsOf(diagnostics)).toStrictEqual([
       "AGENTS.md markdownlint/MD041",
-      "AGENTS.md agents-md/title",
-      "AGENTS.md agents-md/sections",
-      "AGENTS.md agents-md/skill-owned",
       "README.md readme/summary",
       "README.md readme/usage",
       "README.md readme/agent-skills",
@@ -115,55 +105,6 @@ test("each file kind gets its own rules", () =>
       "README.md readme/no-feature-list",
       "README.md readme/no-unshipped-links",
       "README.md docs/link-target-exists",
-      "pkg/AGENTS.md agents-md/workspace-shape",
-      "pkg/AGENTS.md agents-md/no-skill-names",
-      "pkg/AGENTS.md agents-md/code-paths-exist",
-      "pkg/AGENTS.md agents-md/english",
-      "skills/demo/SKILL.md skill-md/title",
-      "skills/demo/SKILL.md skill-md/purpose-first",
-      "skills/demo/SKILL.md skill-md/description-person",
-      "skills/demo/SKILL.md agnix/AS-004",
-      "skills/demo/SKILL.md agnix/AS-017",
-      "skills/demo/SKILL.md skill-md/no-when-section",
-    ]);
-  }).pipe(services.runPromise));
-
-test("a skill links another skill through a skill: link", () =>
-  Effect.gen(function* linked() {
-    const diagnostics = yield* lintRepository({
-      "package.json": PACKAGE,
-      "README.md": README,
-      "AGENTS.md": ROOT_AGENTS,
-      "skills/demo/SKILL.md": `${SKILL}\n## 前提\n\n- <skill:demo#other-skill>\n`,
-      "skills/other-skill/SKILL.md":
-        "---\nname: other-skill\ndescription: Another skill.\n---\n\n# other-skill\n\n## Purpose\n\nAnother.\n",
-      "dist/index.js": "",
-    });
-
-    expect(errorsOf(diagnostics)).toStrictEqual([]);
-  }).pipe(services.runPromise));
-
-test("skills and agent instructions carry no wording that expires", () =>
-  Effect.gen(function* dated() {
-    const diagnostics = yield* lintRepository({
-      "package.json": PACKAGE,
-      "README.md": `${README}\nReleased 2026-12-01.\n`,
-      "AGENTS.md": `${ROOT_AGENTS}- Use tabs. (owner, 2026-12-01)\n`,
-      "skills/demo/SKILL.md": `${SKILL}\nChecked (2026-11-28).\n`,
-      "skills/demo/references/facts.md":
-        "# Facts\n\n| Item | Value |\n| --- | --- |\n| Release | 2026-09-14 |\n",
-      "skills/demo/usecases/run.md": "# Run\n\nRun `vp check` as written in `2026-01-01.log`.\n",
-      "skills/demo/usecases/wait.md": "# Wait\n\nThis is slow as of now.\n",
-      "docs/notes.md": "# Notes\n\nWritten 2026-12-01.\n",
-      "dist/index.js": "",
-    });
-    const expiring = Str.includes("no-time-sensitive");
-
-    expect(pipe(errorsOf(diagnostics), Arr.filter(expiring))).toStrictEqual([
-      "AGENTS.md agents-md/no-time-sensitive",
-      "skills/demo/SKILL.md skill-md/no-time-sensitive",
-      "skills/demo/references/facts.md skill-md/no-time-sensitive",
-      "skills/demo/usecases/wait.md skill-md/no-time-sensitive",
     ]);
   }).pipe(services.runPromise));
 
@@ -241,34 +182,3 @@ test("a github: or npm: link must be written in a form that can be looked up", (
       ),
     ).toStrictEqual(["docs/pointers.md:5", "docs/pointers.md:7"]);
   }).pipe(services.runPromise));
-
-const LIST_FIRST = "skills/demo/SKILL.md skill-md/list-first";
-
-const skillWith = (section: string): string =>
-  `---\nname: demo\ndescription: Does a thing.\n---\n\n# demo\n\n## Purpose\n\nWhy.\n\n${section}\n`;
-
-test.each([
-  { section: "## Use cases\n\n- [a](usecases/a.md) when a happens", expected: [] },
-  {
-    section: "## References\n\n| File | When |\n| --- | --- |\n| [a](references/a.md) | a |",
-    expected: [],
-  },
-  { section: "## Use cases\n\nRead one of these:\n\n- [a](usecases/a.md)", expected: [LIST_FIRST] },
-  { section: "## References\n\nRead one of these.", expected: [LIST_FIRST] },
-  { section: "## Rules\n\nWrite a sentence here.", expected: [] },
-])("a list section starts with its list: $section", ({ section, expected }) =>
-  Effect.gen(function* listFirst() {
-    const diagnostics = yield* lintRepository({
-      "skills/demo/SKILL.md": skillWith(section),
-      "skills/demo/usecases/a.md": "# a\n",
-      "skills/demo/references/a.md": "# a\n",
-    });
-
-    expect(
-      pipe(
-        errorsOf(diagnostics),
-        Arr.filter((line) => line === LIST_FIRST),
-      ),
-    ).toStrictEqual(expected);
-  }).pipe(services.runPromise),
-);

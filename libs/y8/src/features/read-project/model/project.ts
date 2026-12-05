@@ -68,6 +68,12 @@ export const readProject = Effect.fn("y8.project")(function* readProject(input: 
     ),
   );
   return {
+    readText: (path): string | undefined =>
+      pipe(
+        Arr.head(addon.readTexts(input.root, [path])),
+        Option.flatMap(Option.fromNullishOr),
+        Option.getOrUndefined,
+      ),
     exists: (path): boolean => listed.has(path) || pipe(all, Arr.some(isUnder(path))),
     under: (directory): readonly string[] => pipe(all, Arr.filter(isUnder(directory))),
     manifestOf: (file): PackageManifest | undefined =>
