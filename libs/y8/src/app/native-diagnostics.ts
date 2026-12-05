@@ -30,7 +30,10 @@ export const fromNative =
   (diagnostic: NativeDiagnostic): Diagnostic => ({
     path,
     line: diagnostic.line,
-    rule: ruleIdOf(Option.getOrElse(Arr.head(diagnostic.ruleNames), () => "")),
+    rule: Arr.head(diagnostic.ruleNames).pipe(
+      Option.getOrElse(() => ""),
+      ruleIdOf,
+    ),
     message: diagnostic.description,
     severity: severityOf(diagnostic),
     ...rangeOf(diagnostic),
