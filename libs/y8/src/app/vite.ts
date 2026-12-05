@@ -5,3 +5,5 @@ declare module "vite" {
     readonly y8?: Y8Config;
   }
 }
+
+export type { Y8Config } from "#/shared/config/index.ts";
