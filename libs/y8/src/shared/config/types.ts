@@ -65,20 +65,10 @@ export interface Rule {
   readonly create: (context: RuleContext) => Visitors;
 }
 
-export interface MarkdownlintRule {
-  readonly names: readonly string[];
-  readonly description: string;
-  readonly tags: readonly string[];
-  readonly parser: string;
-  readonly function: unknown;
-  readonly [field: string]: unknown;
-}
-
 export type BuiltinPlugin = "agnix";
 
 export interface Plugin {
   readonly rules?: Readonly<Record<string, Rule>>;
-  readonly markdownlintRules?: readonly MarkdownlintRule[];
   readonly builtin?: BuiltinPlugin;
 }
 

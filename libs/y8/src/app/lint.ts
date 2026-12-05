@@ -23,7 +23,6 @@ const CACHE_DIRECTORY = "node_modules/.cache/y8";
 
 const needsText = (resolved: Resolved, config: Y8Config): boolean =>
   Arr.isReadonlyArrayNonEmpty(resolved.scripts) ||
-  Arr.isReadonlyArrayNonEmpty(resolved.compat) ||
   Arr.isReadonlyArrayNonEmpty(resolved.builtins) ||
   Boolean(config.reportUnusedDirectives);
 

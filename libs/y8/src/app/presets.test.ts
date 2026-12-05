@@ -16,7 +16,7 @@ import { lint } from "#/app/lint.ts";
 import type { Diagnostic, Y8Config } from "#/shared/config/index.ts";
 import type { Y8Error } from "#/shared/lib/errors.ts";
 
-import { readme, recommended } from "./presets.ts";
+import { recommended } from "./presets.ts";
 
 const services = ManagedRuntime.make(nodeServices);
 
@@ -164,25 +164,6 @@ test("skills and agent instructions carry no wording that expires", () =>
       "skills/demo/SKILL.md skill-md/no-time-sensitive",
       "skills/demo/references/facts.md skill-md/no-time-sensitive",
       "skills/demo/usecases/wait.md skill-md/no-time-sensitive",
-    ]);
-  }).pipe(services.runPromise));
-
-test("a config that extends one preset gets only the rules of that concern", () =>
-  Effect.gen(function* single() {
-    const diagnostics = yield* lintRepository(FAILING, { extends: [readme()] });
-
-    expect(
-      pipe(
-        errorsOf(diagnostics),
-        Arr.filter((line) => !Str.includes("markdownlint/")(line)),
-      ),
-    ).toStrictEqual([
-      "README.md readme/summary",
-      "README.md readme/usage",
-      "README.md readme/agent-skills",
-      "README.md readme/title",
-      "README.md readme/no-feature-list",
-      "README.md readme/no-unshipped-links",
     ]);
   }).pipe(services.runPromise));
 

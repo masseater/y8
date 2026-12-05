@@ -11,10 +11,11 @@ import {
   pipe,
 } from "effect";
 import type { PlatformError } from "effect/PlatformError";
-import type { Rule as MarkdownlintRule } from "markdownlint";
 import { afterAll, expect, test } from "vite-plus/test";
 
-import { agnix, definePlugin, defineRule, lint } from "./index.ts";
+import { agnix } from "#/entities/rule/index.ts";
+
+import { definePlugin, defineRule, lint } from "./index.ts";
 import type {
   Diagnostic,
   Y8Config,
@@ -32,7 +33,6 @@ afterAll(() => services.dispose());
 
 const DOCUMENT = "# Title\n\n## Section\n\nSome text here.   \n";
 const DEFAULT_MAX = 1;
-const NEXT_LINE = 1;
 
 const lintDocument = (
   config: Y8Config,
@@ -129,36 +129,6 @@ test("TypeScript rules visit the tree and report positions in UTF-16 columns", (
     expect(diagnostics).toMatchObject([
       { line: 3, column: 1, rule: "local/heading-count", message: "Too many headings: ## Section" },
     ]);
-  }).pipe(services.runPromise));
-
-const noHere: MarkdownlintRule = {
-  names: ["no-here"],
-  description: "Do not write here",
-  tags: ["text"],
-  parser: "none",
-  function: (params, onError) => {
-    for (const [index, line] of params.lines.entries()) {
-      if (Str.includes("here")(line)) {
-        onError({ lineNumber: index + NEXT_LINE, detail: "here" });
-      }
-    }
-  },
-};
-
-test("markdownlint custom rules run through markdownlint itself", () =>
-  Effect.gen(function* compat() {
-    const diagnostics = yield* lintDocument({
-      plugins: { legacy: definePlugin({ markdownlintRules: [noHere] }) },
-      rules: { "markdownlint/MD009": "off" },
-    });
-
-    expect(
-      pipe(
-        diagnostics,
-        Arr.map(({ rule }) => rule),
-      ),
-    ).toStrictEqual(["legacy/no-here"]);
-    expect(diagnostics).toMatchObject([{ line: 5, detail: "here" }]);
   }).pipe(services.runPromise));
 
 test("rules for a plugin that is not configured fail loudly", () =>

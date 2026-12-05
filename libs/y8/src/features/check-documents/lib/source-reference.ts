@@ -1,4 +1,4 @@
-import { groupOf } from "@masseater.dev/lint-host/collections";
+import { groupOf } from "@r_masseater/masseater-utils/text";
 import { Array as Arr, Match, Option, Result, String as Str, pipe } from "effect";
 
 export interface GithubReference {

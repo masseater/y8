@@ -9,7 +9,7 @@ import { readme } from "./readme-preset.ts";
 import { skillMd } from "./skill-md-preset.ts";
 import type { SkillMdOptions } from "./skill-md-preset.ts";
 
-export const markdownStyle = (): Y8Config => ({
+const markdownStyle = (): Y8Config => ({
   rules: {
     "markdownlint/MD013": "off",
     "markdownlint/MD033": ["error", { allowed_elements: ["img"] }],
@@ -20,7 +20,7 @@ export const markdownStyle = (): Y8Config => ({
   },
 });
 
-export const agentConfig = (): Y8Config => ({ plugins: { agnix } });
+const agentConfig = (): Y8Config => ({ plugins: { agnix }, rules: { "agnix/REF-002": "off" } });
 
 export interface RecommendedOptions extends DocumentsOptions {
   readonly agents?: AgentsMdOptions;

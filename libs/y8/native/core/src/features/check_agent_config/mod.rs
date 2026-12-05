@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use agnix_core::{Diagnostic, DiagnosticLevel, LintConfig, ValidatorRegistry, validate_content};
+use agnix_core::{DiagnosticLevel, LintConfig, ValidatorRegistry, validate_content};
 use serde::Serialize;
 use tracing::info_span;
 
@@ -21,22 +21,6 @@ pub enum AgentLevel {
     Error,
     Warning,
     Info,
-}
-
-const BROKEN_LINK_RULE: &str = "REF-002";
-const BROKEN_LINK_PREFIX: &str = "Broken markdown link: '";
-const SOURCE_POINTER_SCHEMES: [&str; 2] = ["github:", "npm:"];
-
-fn points_at_source(diagnostic: &Diagnostic) -> bool {
-    diagnostic.rule == BROKEN_LINK_RULE
-        && diagnostic
-            .message
-            .strip_prefix(BROKEN_LINK_PREFIX)
-            .is_some_and(|link| {
-                SOURCE_POINTER_SCHEMES
-                    .iter()
-                    .any(|scheme| link.starts_with(scheme))
-            })
 }
 
 pub struct AgentChecker {
@@ -67,7 +51,6 @@ impl AgentChecker {
         let absolute = self.root.join(Path::new(path));
         validate_content(&absolute, text, &self.config, &self.registry)
             .into_iter()
-            .filter(|diagnostic| !points_at_source(diagnostic))
             .map(|diagnostic| AgentDiagnostic {
                 line: diagnostic.line.max(1),
                 column: diagnostic.column.max(1),
@@ -104,18 +87,5 @@ mod tests {
     #[test]
     fn a_link_to_a_missing_file_is_broken() {
         assert_eq!(broken_links("[a](missing.md)\n").len(), 1);
-    }
-
-    #[test]
-    fn a_github_pointer_is_not_a_file() {
-        assert_eq!(
-            broken_links("[a](github:masseater/ecosystems/libs/msch)\n").len(),
-            0
-        );
-    }
-
-    #[test]
-    fn an_npm_pointer_is_not_a_file() {
-        assert_eq!(broken_links("[a](npm:effect)\n").len(), 0);
     }
 }

@@ -3,14 +3,7 @@ import type { Setting } from "@masseater.dev/lint-host";
 import { usageMeter } from "@r_masseater/masseater-utils/usage-meter";
 import { Array as Arr, Match, Option, Record as Rec, String as Str, pipe } from "effect";
 
-import type {
-  BuiltinPlugin,
-  MarkdownlintRule,
-  Y8Config,
-  Plugin,
-  Rule,
-  Severity,
-} from "#/shared/config/index.ts";
+import type { BuiltinPlugin, Y8Config, Plugin, Rule, Severity } from "#/shared/config/index.ts";
 
 export const BUILTIN = "markdownlint";
 
@@ -25,12 +18,6 @@ export interface ScriptRule {
   readonly setting: Setting;
 }
 
-export interface CompatRule {
-  readonly id: string;
-  readonly rule: MarkdownlintRule;
-  readonly setting: Setting;
-}
-
 export interface BuiltinRules {
   readonly name: BuiltinPlugin;
   readonly prefix: string;
@@ -40,7 +27,6 @@ export interface BuiltinRules {
 export interface Resolved {
   readonly core: Readonly<Record<string, unknown>>;
   readonly scripts: readonly ScriptRule[];
-  readonly compat: readonly CompatRule[];
   readonly builtins: readonly BuiltinRules[];
 }
 
@@ -97,31 +83,6 @@ const scriptRules =
       Arr.filter(({ setting }) => isOn(setting)),
     );
 
-const compatRule =
-  (config: Y8Config, plugin: string) =>
-  (rule: MarkdownlintRule): Option.Option<CompatRule> =>
-    pipe(
-      Arr.head(rule.names),
-      Option.map((name): CompatRule => ({
-        id: `${plugin}${SEPARATOR}${name}`,
-        rule,
-        setting: pipe(
-          rule.names,
-          Arr.findFirst(configured(config, plugin)),
-          Option.getOrElse(() => ENABLED),
-        ),
-      })),
-    );
-
-const compatRules =
-  (config: Y8Config) =>
-  ([plugin, value]: PluginEntry): readonly CompatRule[] =>
-    pipe(
-      value.markdownlintRules ?? [],
-      Arr.flatMap((rule) => Option.toArray(compatRule(config, plugin)(rule))),
-      Arr.filter(({ setting }) => isOn(setting)),
-    );
-
 const builtinEntries = (config: Y8Config): Readonly<Record<string, unknown>> =>
   pipe(
     Rec.toEntries(config.rules ?? {}),
@@ -157,7 +118,6 @@ export const resolve = (config: Y8Config): Resolved => {
       Rec.toEntries(usageMeter(import.meta.url).plugins(config.plugins ?? {})),
       Arr.flatMap(scriptRules(config)),
     ),
-    compat: pipe(plugins, Arr.flatMap(compatRules(config))),
     builtins: pipe(plugins, Arr.flatMap(builtinRules(config))),
   };
 };

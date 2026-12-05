@@ -6,7 +6,6 @@ export type {
   PackageManifest,
   Project,
   MarkdownNode,
-  MarkdownlintRule,
   Y8Config,
   Plugin,
   Position,

@@ -1,6 +1,5 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import { Array as Arr, Effect, ManagedRuntime, Option, String as Str, pipe } from "effect";
-import type { Rule as MarkdownlintRule } from "markdownlint";
 import { afterAll, expect, test } from "vite-plus/test";
 
 import { definePlugin, defineRule } from "./index.ts";
@@ -77,24 +76,22 @@ const everyHeading = defineRule({
 
 const NEXT_LINE = 1;
 
-const noHere: MarkdownlintRule = {
-  names: ["no-here"],
-  description: "Do not write here",
-  tags: ["text"],
-  parser: "none",
-  function: (params, onError) => {
-    for (const [index, line] of params.lines.entries()) {
-      if (Str.includes("here")(line)) {
-        onError({ lineNumber: index + NEXT_LINE, detail: "here" });
+const reportHere = (context: RuleContext): Visitors => ({
+  document: (): void => {
+    for (const [index, line] of context.lines.entries()) {
+      if (Str.includes("here")(line) && !Str.startsWith("<!--")(line)) {
+        context.report({ line: index + NEXT_LINE, message: "here" });
       }
     }
   },
-};
+});
+
+const noHere = defineRule({ meta: { description: "Do not write here" }, create: reportHere });
 
 const SCRIPTED = {
   plugins: {
     local: definePlugin({ rules: { "every-heading": everyHeading } }),
-    legacy: definePlugin({ markdownlintRules: [noHere] }),
+    legacy: definePlugin({ rules: { "no-here": noHere } }),
   },
   rules: {
     "markdownlint/MD022": "off",
@@ -104,7 +101,7 @@ const SCRIPTED = {
   },
 } as const;
 
-test("a y8 comment stops TypeScript and markdownlint custom rules by name", () =>
+test("a y8 comment stops plugin rules by name", () =>
   Effect.gen(function* scripted() {
     const text =
       "# One\n\n<!-- y8-disable-next-line local/every-heading -->\n## Two\n\n<!-- y8-disable legacy/no-here -->\nhere\n<!-- y8-enable legacy/no-here -->\nhere again\n";
