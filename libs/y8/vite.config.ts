@@ -19,7 +19,7 @@ export default defineConfig({
       verify: { command: [], dependsOn: ["build"] },
       ...(await addonTasks({
         directory: import.meta.dirname,
-        command: "node bin/build-native.ts",
+        command: "build-addon",
         crate: "y8",
         release: true,
         untrackedEnv: DOWNLOAD_ENV,
