@@ -49,7 +49,7 @@ Built-in plugins run inside the native engine, as oxlint's built-in plugins do. 
 ## Rules in TypeScript
 
 ```ts
-import { definePlugin, defineRule } from "@r_masseater/y8";
+import { definePlugin, defineRule } from "@r_masseater/y8/rules";
 
 const noTodo = defineRule({
   meta: { description: "No TODO left in the docs" },
@@ -69,12 +69,6 @@ Register it as `plugins: { local }` and turn it on with `"local/no-todo": "error
 keyed by node type, and `<type>:exit` runs after the children. The context also gives the parsed
 `frontmatter`, `exists(path)` and `filesUnder(directory)` for repository files, and the nearest
 `manifest` (package.json).
-
-## markdownlint custom rules
-
-Pass existing markdownlint custom rules as `definePlugin({ markdownlintRules: [rule] })`.
-Install `markdownlint` next to y8. They run through markdownlint itself under the plugin's
-name, such as `legacy/no-here`.
 
 ## Inline comments
 

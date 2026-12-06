@@ -14,7 +14,8 @@ import { FetchHttpClient } from "effect/http";
 import { Otlp, OtlpSerialization } from "effect/observability";
 import { afterAll, expect, test, vi } from "vite-plus/test";
 
-import { definePlugin, defineRule, lint } from "./index.ts";
+import { lint } from "./index.ts";
+import { definePlugin, defineRule } from "./rules.ts";
 
 const services = ManagedRuntime.make(nodeServices);
 

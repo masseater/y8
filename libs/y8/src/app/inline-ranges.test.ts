@@ -2,9 +2,9 @@ import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import { Array as Arr, Effect, ManagedRuntime, Option, String as Str, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
-import { definePlugin, defineRule } from "./index.ts";
 import type { MarkdownNode, RuleContext, Visitors } from "./index.ts";
 import { lintFiles } from "./lint.test.support.ts";
+import { definePlugin, defineRule } from "./rules.ts";
 
 const services = ManagedRuntime.make(nodeServices);
 

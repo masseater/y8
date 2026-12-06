@@ -9,7 +9,7 @@ Rules can also be written in TypeScript, and markdownlint custom rules run
 unchanged.
 
 ```ts
-import { definePlugin, defineRule } from "@r_masseater/y8";
+import { definePlugin, defineRule } from "@r_masseater/y8/rules";
 import "@r_masseater/y8/vite";
 import { defineConfig } from "vite-plus";
 

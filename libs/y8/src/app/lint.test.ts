@@ -15,7 +15,7 @@ import { afterAll, expect, test } from "vite-plus/test";
 
 import { agnix } from "#/entities/rule/index.ts";
 
-import { definePlugin, defineRule, lint } from "./index.ts";
+import { lint } from "./index.ts";
 import type {
   Diagnostic,
   Y8Config,
@@ -26,6 +26,7 @@ import type {
   Y8Error,
 } from "./index.ts";
 import { lintFiles } from "./lint.test.support.ts";
+import { definePlugin, defineRule } from "./rules.ts";
 
 const services = ManagedRuntime.make(nodeServices);
 
