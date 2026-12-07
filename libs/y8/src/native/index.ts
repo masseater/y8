@@ -1,4 +1,4 @@
-import { exposes, loadAddon } from "@masseater.dev/lint-host";
+import { exposes, loadAddon } from "@r_masseater/lint-host";
 import type { Effect } from "effect";
 
 import { failedWith } from "#/errors.ts";

@@ -1,4 +1,4 @@
-import { STRING_WORDS, WORD, aligned, fieldsOf, spanText, wordsOf } from "@masseater.dev/lint-host";
+import { STRING_WORDS, WORD, aligned, fieldsOf, spanText, wordsOf } from "@r_masseater/lint-host";
 
 import type { NodeType } from "./index.ts";
 

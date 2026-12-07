@@ -1,4 +1,4 @@
-import { callAddon, present } from "@masseater.dev/lint-host";
+import { callAddon, present } from "@r_masseater/lint-host";
 import { Array as Arr, Effect, Option, pipe } from "effect";
 
 import type { Diagnostic } from "#/config/index.ts";

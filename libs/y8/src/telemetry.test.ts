@@ -1,5 +1,5 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
-import { waitForSpans } from "@r_masseater/masseater-utils/vitest-otlp";
+import { waitForSpans } from "@r_masseater/workers-otel/vitest-otlp";
 import {
   Array as Arr,
   Config,

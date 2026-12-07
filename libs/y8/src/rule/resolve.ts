@@ -1,6 +1,6 @@
-import { settingOf } from "@masseater.dev/lint-host";
-import type { Setting } from "@masseater.dev/lint-host";
-import { usageMeter } from "@r_masseater/masseater-utils/usage-meter";
+import { settingOf } from "@r_masseater/lint-host";
+import type { Setting } from "@r_masseater/lint-host";
+import { usageMeter } from "@r_masseater/node-repo/usage-meter";
 import { Array as Arr, Match, Option, Record as Rec, String as Str, pipe } from "effect";
 
 import type { BuiltinPlugin, Y8Config, Plugin, Rule, Severity } from "#/config/index.ts";
@@ -10,7 +10,7 @@ export const BUILTIN = "markdownlint";
 const SEPARATOR = "/";
 const START = 0;
 
-export type { Setting } from "@masseater.dev/lint-host";
+export type { Setting } from "@r_masseater/lint-host";
 
 export interface ScriptRule {
   readonly id: string;

@@ -1,4 +1,4 @@
-import { present } from "@masseater.dev/lint-host";
+import { present } from "@r_masseater/lint-host";
 import { Array as Arr, Match, Option, pipe } from "effect";
 
 import type { Diagnostic } from "#/config/index.ts";

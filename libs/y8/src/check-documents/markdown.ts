@@ -1,4 +1,4 @@
-import { groupedUnder } from "@masseater.dev/lint-host/collections";
+import { groupedUnder } from "@r_masseater/lint-host/collections";
 import { Array as Arr, Option, Predicate, String as Str, pipe } from "effect";
 
 import type { MarkdownNode, RuleContext } from "#/config/index.ts";

@@ -1,4 +1,4 @@
-import { layersOf, mergedLayers } from "@masseater.dev/lint-host";
+import { layersOf, mergedLayers } from "@r_masseater/lint-host";
 import { Array as Arr, Option, pipe } from "effect";
 
 import type { Y8Config } from "#/config/index.ts";

@@ -1,4 +1,4 @@
-import { callAddon } from "@masseater.dev/lint-host";
+import { callAddon } from "@r_masseater/lint-host";
 import { Array as Arr, Effect, Option, pipe } from "effect";
 
 import type { MarkdownNode } from "#/config/index.ts";

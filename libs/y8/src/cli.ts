@@ -1,4 +1,4 @@
-import { formatDiagnostic as format, runCli as runLinter } from "@masseater.dev/lint-host";
+import { formatDiagnostic as format, runCli as runLinter } from "@r_masseater/lint-host";
 import manifest from "@r_masseater/y8/package.json" with { type: "json" };
 
 import { failedWith } from "#/errors.ts";

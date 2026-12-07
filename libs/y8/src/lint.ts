@@ -1,4 +1,4 @@
-import { callAddon, present, sortByPosition, traceparent } from "@masseater.dev/lint-host";
+import { callAddon, present, sortByPosition, traceparent } from "@r_masseater/lint-host";
 import { Array as Arr, Effect, Option, pipe } from "effect";
 
 import type { Diagnostic, Project, Y8Config } from "#/config/index.ts";

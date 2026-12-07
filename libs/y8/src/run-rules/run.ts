@@ -1,4 +1,4 @@
-import { present, reportedSeverity } from "@masseater.dev/lint-host";
+import { present, reportedSeverity } from "@r_masseater/lint-host";
 import { Array as Arr, Option, String as Str, pipe } from "effect";
 
 import type { Diagnostic, MarkdownNode, Project, Report, Visitors } from "#/config/index.ts";
