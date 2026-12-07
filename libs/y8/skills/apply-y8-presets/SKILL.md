@@ -42,4 +42,4 @@ Rules for `AGENTS.md`, `CLAUDE.md` and `SKILL.md` come from `mdlct()` of `@r_mas
 
 `@r_masseater/y8/rules` holds what the presets are built from, with no native code: `defineRule` and `definePlugin`, the Markdown helpers (`titleOf`, `sectionsOf`, `subHeadingsOf`, `linksOf`, `proseNodes` and the rest), the option readers (`stringsOption`, `numberOption`), rule shapes (`bannedHeading`, `maxLines`, `titleRule`, `noShouting`, `noTimeSensitive`) and the config helpers `turned`, `withOptions` and `whenGiven` that switch a whole plugin on or off.
 
-This skill describes [`src/app/presets.ts`](../../src/app/presets.ts), [`src/app/rules.ts`](../../src/app/rules.ts) and [`src/features/check-documents/model/recommended.ts`](../../src/features/check-documents/model/recommended.ts).
+This skill describes [`src/presets.ts`](../../src/presets.ts), [`src/rules.ts`](../../src/rules.ts) and [`src/check-documents/recommended.ts`](../../src/check-documents/recommended.ts).

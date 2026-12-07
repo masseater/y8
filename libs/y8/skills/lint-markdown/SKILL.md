@@ -93,4 +93,4 @@ Set `reportUnusedDirectives: true` to get a `y8/unused-directive` finding for ea
 that stops nothing, so a comment is removed once the text it protected is fixed. A finding of a
 TypeScript rule that a comment stops counts as use.
 
-This skill describes [`src/app/index.ts`](../../src/app/index.ts) and [`src/shared/config/types.ts`](../../src/shared/config/types.ts).
+This skill describes [`src/index.ts`](../../src/index.ts) and [`src/config/types.ts`](../../src/config/types.ts).
