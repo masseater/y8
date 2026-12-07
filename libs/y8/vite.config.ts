@@ -22,6 +22,7 @@ export default defineConfig({
   pack: await library({ directory: import.meta.dirname }),
   plugins: [otlp()],
   test: {
+    isolate: false,
     include: ["src/**/*.test.ts"],
     testTimeout: 60_000,
   },
