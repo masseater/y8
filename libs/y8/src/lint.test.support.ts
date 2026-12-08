@@ -4,17 +4,10 @@ import type { PlatformError } from "effect/PlatformError";
 import { lint } from "./index.ts";
 import type { Diagnostic, Y8Config, Y8Error } from "./index.ts";
 
-/**
- * Argument count that marks a data-first call of the dual fixture helper.
- * @hime5 y8.test.lint.data-first-arity
- */
+/** @hime5 y8.test.lint.data-first-arity Argument count that marks a data-first call of the dual fixture helper. */
 const DATA_FIRST_ARITY = 2;
 
-/**
- * Writes the given files into a temporary folder and lints them with a config, for tests that need
- * real files.
- * @internal
- */
+/** @internal */
 export const lintFiles: {
   (
     config: Y8Config,

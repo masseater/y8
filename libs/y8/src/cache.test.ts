@@ -7,37 +7,23 @@ import { afterAll, expect, test } from "vite-plus/test";
 import { lint } from "./index.ts";
 import type { Diagnostic, Y8Config, Y8Error } from "./index.ts";
 
-/**
- * Node platform runtime shared by every cache test and disposed after them.
- * @hime5 y8.test.cache.services
- */
+/** @hime5 y8.test.cache.services Node platform runtime shared by every cache test and disposed after them. */
 const services = ManagedRuntime.make(nodeServices);
 
 afterAll(() => services.dispose());
 
-/**
- * Markdown with a trailing-space line, so a lint run always finds something to cache.
- * @hime5 y8.test.cache.document
- */
+/** @hime5 y8.test.cache.document Markdown with a trailing-space line, so a lint run always finds something to cache. */
 const DOCUMENT = "# Title\n\n## Section\n\nSome text here.   \n";
 
-/**
- * Folder under the project where y8 stores cached lint results, checked for entries after the first
- * run.
- * @hime5 y8.test.cache.cache-directory
- */
+/** @hime5 y8.test.cache.cache-directory Folder under the project where y8 stores cached lint results, checked for entries after the first run. */
 const CACHE = "node_modules/.cache/y8";
 
-/** Lints the single sample file of a project directory with a given config. */
 const lintIn =
   (root: string) =>
   (config: Y8Config): Effect.Effect<readonly Diagnostic[], Y8Error> =>
     lint({ root, files: ["doc.md"], config });
 
-/**
- * Creates a scoped temporary project that holds the sample Markdown file and yields its root.
- * @hime5 y8.test.cache.project-with-document
- */
+/** @hime5 y8.test.cache.project-with-document Creates a scoped temporary project that holds the sample Markdown file and yields its root. */
 const projectWithDocument: Effect.Effect<
   string,
   PlatformError,

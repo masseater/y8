@@ -3,11 +3,7 @@ import { library } from "@r_masseater/msch/library";
 import { otlp } from "@r_masseater/workers-otel/vitest-otlp";
 import { defineConfig } from "vite-plus";
 
-/**
- * Proxy and certificate variables the addon build reads to download, kept out of the task cache
- * key.
- * @hime5 y8.vite-config.download-env
- */
+/** @hime5 y8.vite-config.download-env Proxy and certificate variables the addon build reads to download, kept out of the task cache key. */
 const DOWNLOAD_ENV = ["HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy", "SSL_CERT_FILE"];
 
 export default defineConfig({

@@ -18,10 +18,7 @@ import {
   readmeUsage,
 } from "./readme-rules.ts";
 
-/**
- * Rules for the structure of a README, such as its title, summary and usage sections.
- * @hime5 y8.readme-preset.readme
- */
+/** @hime5 y8.readme-preset.readme Rules for the structure of a README, such as its title, summary and usage sections. */
 const README: RuleSet = {
   plugin: "readme",
   rules: {
@@ -40,15 +37,9 @@ const README: RuleSet = {
   },
 };
 
-/**
- * Plugin exposing the README rules so configs can turn them on under their own prefix.
- * @hime5 y8.readme-preset.readme-plugin
- */
+/** @hime5 y8.readme-preset.readme-plugin Plugin exposing the README rules so configs can turn them on under their own prefix. */
 export const readmePlugin: Plugin = definePlugin({ rules: README.rules });
 
-/**
- * Preset that applies the README rules to README files only and keeps them off for other Markdown.
- */
 export const readme = (): Y8Config => ({
   plugins: { [README.plugin]: readmePlugin },
   rules: turned("off")(README),

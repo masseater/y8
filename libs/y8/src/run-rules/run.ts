@@ -9,25 +9,15 @@ import { documentOf, once } from "./document.ts";
 import type { Document } from "./document.ts";
 import { frontmatterOf } from "./frontmatter.ts";
 
-/**
- * Suffix of the visitor key called after a node's children have been walked.
- * @hime5 y8.run.exit-suffix
- */
+/** @hime5 y8.run.exit-suffix Suffix of the visitor key called after a node's children have been walked. */
 const EXIT = ":exit";
 
-/**
- * Line reported for a finding that carries no node or line of its own.
- * @hime5 y8.run.first-line
- */
+/** @hime5 y8.run.first-line Line reported for a finding that carries no node or line of its own. */
 const FIRST_LINE = 1;
 
-/**
- * Matches any line ending so a document can be split into its lines.
- * @hime5 y8.run.line-break
- */
+/** @hime5 y8.run.line-break Matches any line ending so a document can be split into its lines. */
 const LINE_BREAK = /\r\n|\r|\n/u;
 
-/** One document and the TypeScript rules to run on it within a project. */
 export interface ScriptInput {
   readonly path: string;
   readonly source: SourceView;
@@ -35,14 +25,11 @@ export interface ScriptInput {
   readonly project: Project;
 }
 
-/** Visitor callback invoked on a Markdown node. */
 type Handler = (node: MarkdownNode) => void;
 
-/** Looks up the callback a visitor registered for a node type, if any. */
 const handlerOf = (visitor: Visitors, key: keyof Visitors): Option.Option<Handler> =>
   Option.fromNullishOr(visitor[key]);
 
-/** Calls every visitor's callback for one node type on a node. */
 const visit = (visitors: readonly Visitors[], key: keyof Visitors, node: MarkdownNode): void => {
   for (const visitor of visitors) {
     for (const handler of Option.toArray(handlerOf(visitor, key))) {
@@ -51,7 +38,6 @@ const visit = (visitors: readonly Visitors[], key: keyof Visitors, node: Markdow
   }
 };
 
-/** Traverses a Markdown tree depth first, calling enter and exit visitors on each node. */
 const walk = (visitors: readonly Visitors[], node: MarkdownNode): void => {
   visit(visitors, node.type, node);
   for (const child of node.children) {
@@ -60,17 +46,12 @@ const walk = (visitors: readonly Visitors[], node: MarkdownNode): void => {
   visit(visitors, `${node.type}${EXIT}`, node);
 };
 
-/** Optional column, length and detail a finding may add to its line. */
 type Extras = Partial<{
   readonly column: number;
   readonly length: number;
   readonly detail: string;
 }>;
 
-/**
- * Collects the column, length and detail of a report, taking the column from its node when not
- * given.
- */
 const extras = (report: Report, position: Option.Option<{ readonly column: number }>): Extras => ({
   ...present(
     pipe(
@@ -88,7 +69,6 @@ const extras = (report: Report, position: Option.Option<{ readonly column: numbe
   ...present(Option.fromNullishOr(report.detail), (detail) => ({ detail })),
 });
 
-/** Turns a rule's report into a finding with the file, line and rule id. */
 const diagnosticOf =
   (path: string, document: Document, rule: ScriptRule) =>
   (report: Report): Diagnostic => {
@@ -116,7 +96,6 @@ const diagnosticOf =
     };
   };
 
-/** Runs the script rules over a parsed document and gathers their findings. */
 const runOn = (input: ScriptInput, document: Document): readonly Diagnostic[] => {
   const found: Diagnostic[] = [];
   const text = input.source.text();
@@ -154,10 +133,6 @@ const runOn = (input: ScriptInput, document: Document): readonly Diagnostic[] =>
   return found;
 };
 
-/**
- * Runs the TypeScript-defined rules on a document, giving no findings when it cannot be parsed or
- * has no such rules.
- */
 export const runScriptRules = (input: ScriptInput): readonly Diagnostic[] =>
   pipe(
     documentOf(input.source),

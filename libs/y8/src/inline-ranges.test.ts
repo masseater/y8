@@ -6,39 +6,22 @@ import type { MarkdownNode, RuleContext, Visitors } from "./index.ts";
 import { lintFiles } from "./lint.test.support.ts";
 import { definePlugin, defineRule } from "./rules.ts";
 
-/**
- * Node services the tests run their lint effects on, disposed after all tests.
- * @hime5 y8.test.inline-ranges.services
- */
+/** @hime5 y8.test.inline-ranges.services Node services the tests run their lint effects on, disposed after all tests. */
 const services = ManagedRuntime.make(nodeServices);
 
 afterAll(() => services.dispose());
 
-/**
- * Index of the line that holds the three test sentences.
- * @hime5 y8.test.inline-ranges.third-sentence-line
- */
+/** @hime5 y8.test.inline-ranges.third-sentence-line Index of the line that holds the three test sentences. */
 const THIRD_SENTENCE_LINE = 2;
 
-/**
- * Column assumed when a finding has none.
- * @hime5 y8.test.inline-ranges.first-column
- */
+/** @hime5 y8.test.inline-ranges.first-column Column assumed when a finding has none. */
 const FIRST_COLUMN = 0;
 
-/**
- * Markdown line whose middle sentence is wrapped in disable and enable comments, so findings before
- * and after must remain.
- * @hime5 y8.test.inline-ranges.sentences
- */
+/** @hime5 y8.test.inline-ranges.sentences Markdown line whose middle sentence is wrapped in disable and enable comments, so findings before and after must remain. */
 const SENTENCES =
   "# Title\n\nFirst * a * sentence. <!-- y8-disable MD037 -->Second * b * sentence.<!-- y8-enable MD037 --> Third * c * sentence.\n";
 
-/**
- * Column where the sentence after the enable comment starts, separating findings inside the range
- * from those after it.
- * @hime5 y8.test.inline-ranges.column-of-third
- */
+/** @hime5 y8.test.inline-ranges.column-of-third Column where the sentence after the enable comment starts, separating findings inside the range from those after it. */
 const columnOfThird = pipe(
   SENTENCES,
   Str.split("\n"),
@@ -86,32 +69,21 @@ test("reportUnusedDirectives reports a y8 comment that stops nothing", () =>
     ).toStrictEqual(["doc.md y8/unused-directive"]);
   }).pipe(services.runPromise));
 
-/** Reports each heading, giving a TypeScript rule that fires on nodes. */
 const reportHeading = (context: RuleContext): Visitors => ({
   heading: (node: MarkdownNode): void => {
     context.report({ node, message: "A heading" });
   },
 });
 
-/**
- * Plugin rule that flags every heading, to check comments stop node-based rules by name.
- * @hime5 y8.test.inline-ranges.every-heading
- */
+/** @hime5 y8.test.inline-ranges.every-heading Plugin rule that flags every heading, to check comments stop node-based rules by name. */
 const everyHeading = defineRule({
   meta: { description: "Report every heading" },
   create: reportHeading,
 });
 
-/**
- * Step from a zero-based line index to the one-based line number findings use.
- * @hime5 y8.test.inline-ranges.next-line
- */
+/** @hime5 y8.test.inline-ranges.next-line Step from a zero-based line index to the one-based line number findings use. */
 const NEXT_LINE = 1;
 
-/**
- * Reports each line that contains the word here outside a comment, giving a rule that reports by
- * line.
- */
 const reportHere = (context: RuleContext): Visitors => ({
   document: (): void => {
     for (const [index, line] of context.lines.entries()) {
@@ -122,17 +94,10 @@ const reportHere = (context: RuleContext): Visitors => ({
   },
 });
 
-/**
- * Plugin rule that flags the word here, to check range comments stop line-based rules by name.
- * @hime5 y8.test.inline-ranges.no-here
- */
+/** @hime5 y8.test.inline-ranges.no-here Plugin rule that flags the word here, to check range comments stop line-based rules by name. */
 const noHere = defineRule({ meta: { description: "Do not write here" }, create: reportHere });
 
-/**
- * Lint config that turns on the two test plugin rules and turns off heading rules that would add
- * noise.
- * @hime5 y8.test.inline-ranges.scripted
- */
+/** @hime5 y8.test.inline-ranges.scripted Lint config that turns on the two test plugin rules and turns off heading rules that would add noise. */
 const SCRIPTED = {
   plugins: {
     local: definePlugin({ rules: { "every-heading": everyHeading } }),

@@ -3,10 +3,6 @@ import { expect, it } from "vite-plus/test";
 
 import { branchLinkReference, describeReference, parseReference } from "./source-reference.ts";
 
-/**
- * Renders the outcome of parsing a link destination as text, with failures prefixed by error, so
- * expectations read as strings.
- */
 const written = (destination: string): string =>
   Result.match(parseReference(destination), {
     onFailure: (message) => `error: ${message}`,
@@ -83,10 +79,6 @@ it("parseReference rejects what is not an owner and repository or a package", ()
   expect(written("npm:Not A Package")).toContain("not a package name");
 });
 
-/**
- * Renders a link to a branch as its reference text, or nothing when the link does not point at a
- * branch.
- */
 const described = (destination: string): Option.Option<string> =>
   Option.map(branchLinkReference(destination), describeReference);
 

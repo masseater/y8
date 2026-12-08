@@ -4,47 +4,25 @@ import type { MarkdownNode, Position } from "#/config/index.ts";
 import { FIELD, NODE_WORDS, TAGS } from "#/native/index.ts";
 import type { NodeType, SourceView } from "#/native/index.ts";
 
-/**
- * Zero value the native tree uses for a missing link, an empty field or no nodes at all.
- * @hime5 y8.document.none
- */
+/** @hime5 y8.document.none Zero value the native tree uses for a missing link, an empty field or no nodes at all. */
 const NONE = 0;
 
-/**
- * Index of the document's root node and lowest line index.
- * @hime5 y8.document.root
- */
+/** @hime5 y8.document.root Index of the document's root node and lowest line index. */
 const ROOT = 0;
 
-/**
- * Shift between the one-based ids the native tree stores and zero-based node indexes or line
- * numbers.
- * @hime5 y8.document.next
- */
+/** @hime5 y8.document.next Shift between the one-based ids the native tree stores and zero-based node indexes or line numbers. */
 const NEXT = 1;
 
-/**
- * Field value the native tree uses for a true flag, such as ordered, fenced or checked.
- * @hime5 y8.document.set
- */
+/** @hime5 y8.document.set Field value the native tree uses for a true flag, such as ordered, fenced or checked. */
 const SET = 1;
 
-/**
- * Offset from a link's destination string to its title string in the native string table.
- * @hime5 y8.document.title
- */
+/** @hime5 y8.document.title Offset from a link's destination string to its title string in the native string table. */
 const TITLE = 1;
 
-/**
- * Offset from a link's destination string to its reference label in the native string table.
- * @hime5 y8.document.label
- */
+/** @hime5 y8.document.label Offset from a link's destination string to its reference label in the native string table. */
 const LABEL = 2;
 
-/**
- * Link kinds in the order the native parser numbers them.
- * @hime5 y8.document.links
- */
+/** @hime5 y8.document.links Link kinds in the order the native parser numbers them. */
 const LINKS = [
   "inline",
   "reference",
@@ -55,20 +33,14 @@ const LINKS = [
   "wiki",
 ] as const;
 
-/**
- * A parsed Markdown file as rules see it: its node tree and ways to read the source text and
- * positions.
- */
 export interface Document {
   readonly root: MarkdownNode;
   readonly textOf: (node: MarkdownNode) => string;
   readonly positionOf: (offset: number) => Position;
 }
 
-/** Kind-specific attributes of a node, such as a heading's level or a link's destination. */
 type Data = Readonly<Record<string, unknown>>;
 
-/** Raw values the native tree stores for one node, before they are decoded into attributes. */
 interface Fields {
   readonly view: SourceView;
   readonly type: NodeType;
@@ -76,7 +48,6 @@ interface Fields {
   readonly second: number;
 }
 
-/** Decodes the kind, destination, title and label of a link or image. */
 const linkData = ({ view, first, second }: Fields): Data => ({
   link: pipe(
     LINKS,
@@ -88,7 +59,6 @@ const linkData = ({ view, first, second }: Fields): Data => ({
   label: view.stringAt(second + LABEL),
 });
 
-/** Decodes whether a list is ordered and the number it starts at. */
 const listData = ({ first, second }: Fields): Data => ({
   ordered: first === SET,
   ...pipe(
@@ -101,7 +71,6 @@ const listData = ({ first, second }: Fields): Data => ({
   ),
 });
 
-/** Decodes the attributes of a node according to its kind. */
 const dataOf = (fields: Fields): Data =>
   Match.value(fields.type).pipe(
     Match.when("heading", (): Data => ({ level: fields.first, setext: fields.second === SET })),
@@ -119,7 +88,6 @@ const dataOf = (fields: Fields): Data =>
     Match.orElse((): Data => ({})),
   );
 
-/** Wraps a computation so it runs only on first use and later calls reuse the result. */
 export const once = <Value>(make: () => Value): (() => Value) => {
   const made: Value[] = [];
   return () =>
@@ -133,13 +101,11 @@ export const once = <Value>(make: () => Value): (() => Value) => {
     );
 };
 
-/** Access to the native node table: raw fields by id and memoized nodes. */
 interface Tree {
   readonly at: (id: number) => MarkdownNode;
   readonly field: (id: number, field: number) => number;
 }
 
-/** Follows a stored one-based reference to the node it names, or nothing when it is empty. */
 const linked =
   (tree: Tree) =>
   (plusOne: number): Option.Option<MarkdownNode> =>
@@ -149,7 +115,6 @@ const linked =
       Option.map((value) => tree.at(value - NEXT)),
     );
 
-/** Walks a node's first child and sibling chain to list its children in order. */
 const childrenOf = (tree: Tree, id: number): readonly MarkdownNode[] => {
   const found: MarkdownNode[] = [];
   for (
@@ -162,7 +127,6 @@ const childrenOf = (tree: Tree, id: number): readonly MarkdownNode[] => {
   return found;
 };
 
-/** Builds a node whose parent, children and attributes are decoded lazily from the native table. */
 const nodeOf = (tree: Tree, view: SourceView, id: number): MarkdownNode => {
   const type = pipe(
     TAGS,
@@ -195,7 +159,6 @@ const nodeOf = (tree: Tree, view: SourceView, id: number): MarkdownNode => {
   };
 };
 
-/** Wraps the native node table so each node object is created once and shared. */
 const treeOf = (view: SourceView): Tree => {
   const made = new Map<number, MarkdownNode>();
   const tree: Tree = {
@@ -205,7 +168,6 @@ const treeOf = (view: SourceView): Tree => {
   return tree;
 };
 
-/** Converts a source offset into a one-based line and column. */
 const positionIn =
   (view: SourceView) =>
   (offset: number): Position => {
@@ -217,7 +179,6 @@ const positionIn =
     return { line: line + NEXT, column: view.slice(start, offset).length + NEXT };
   };
 
-/** Turns the native parse of a file into a document, or nothing for an empty source. */
 export const documentOf = (view: SourceView): Option.Option<Document> =>
   pipe(
     Option.some(view),

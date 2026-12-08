@@ -17,30 +17,18 @@ import { afterAll, expect, test, vi } from "vite-plus/test";
 import { lint } from "./index.ts";
 import { definePlugin, defineRule } from "./rules.ts";
 
-/**
- * Node file system and path runtime shared by the tests and disposed after them.
- * @hime5 y8.test.telemetry.services
- */
+/** @hime5 y8.test.telemetry.services Node file system and path runtime shared by the tests and disposed after them. */
 const services = ManagedRuntime.make(nodeServices);
 
 afterAll(() => services.dispose());
 
-/**
- * Count of built-in rule spans the Rust side exports for one lint of a Markdown file.
- * @hime5 y8.test.telemetry.builtin-rules
- */
+/** @hime5 y8.test.telemetry.builtin-rules Count of built-in rule spans the Rust side exports for one lint of a Markdown file. */
 const BUILTIN_RULES = 53;
 
-/**
- * One entry span is expected per lint call under the caller's trace.
- * @hime5 y8.test.telemetry.entry-spans
- */
+/** @hime5 y8.test.telemetry.entry-spans One entry span is expected per lint call under the caller's trace. */
 const ENTRY_SPANS = 1;
 
-/**
- * Scoped temporary repository holding a single Markdown heading file to lint.
- * @hime5 y8.test.telemetry.temp-root
- */
+/** @hime5 y8.test.telemetry.temp-root Scoped temporary repository holding a single Markdown heading file to lint. */
 const tempRoot = Effect.gen(function* tempRoot() {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -90,29 +78,16 @@ test("the Rust side exports its spans under the caller's trace", () =>
     expect(entries).toHaveLength(ENTRY_SPANS);
   }).pipe(Effect.scoped, services.runPromise));
 
-/**
- * Line where the script rule's heading finding is expected.
- * @hime5 y8.test.telemetry.first-line
- */
+/** @hime5 y8.test.telemetry.first-line Line where the script rule's heading finding is expected. */
 const FIRST_LINE = 1;
 
-/**
- * Column where the script rule's heading finding is expected.
- * @hime5 y8.test.telemetry.first-column
- */
+/** @hime5 y8.test.telemetry.first-column Column where the script rule's heading finding is expected. */
 const FIRST_COLUMN = 1;
 
-/**
- * Spans expected when the syntax tree is handed to TypeScript rules and those rules run.
- * @hime5 y8.test.telemetry.transfer-spans
- */
+/** @hime5 y8.test.telemetry.transfer-spans Spans expected when the syntax tree is handed to TypeScript rules and those rules run. */
 const TRANSFER_SPANS = ["y8.encode_tree", "y8.to_js", "y8.script_rules"];
 
-/**
- * Node services plus an OTLP exporter configured from the environment, so the test run exports its
- * own spans.
- * @hime5 y8.test.telemetry.traced-layer
- */
+/** @hime5 y8.test.telemetry.traced-layer Node services plus an OTLP exporter configured from the environment, so the test run exports its own spans. */
 const traced = Layer.mergeAll(
   nodeServices,
   Otlp.layerFromConfig({ resource: { serviceName: "y8-test" } }).pipe(
@@ -121,10 +96,7 @@ const traced = Layer.mergeAll(
   ),
 );
 
-/**
- * Script rule reporting every heading, used to prove TypeScript rules receive the tree.
- * @hime5 y8.test.telemetry.visited-rule
- */
+/** @hime5 y8.test.telemetry.visited-rule Script rule reporting every heading, used to prove TypeScript rules receive the tree. */
 const visited = defineRule({
   meta: { description: "Reports every heading" },
   create: (context) => ({
@@ -134,10 +106,7 @@ const visited = defineRule({
   }),
 });
 
-/**
- * Lints the temporary file with the heading-reporting script rule turned on, inside a caller span.
- * @hime5 y8.test.telemetry.lint-with-script-rule
- */
+/** @hime5 y8.test.telemetry.lint-with-script-rule Lints the temporary file with the heading-reporting script rule turned on, inside a caller span. */
 const lintWithScriptRule = Effect.gen(function* withScriptRule() {
   const root = yield* tempRoot;
   return yield* lint({

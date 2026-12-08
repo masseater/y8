@@ -12,10 +12,6 @@ import type { FileGroup, Resolved } from "#/rule/index.ts";
 import { externalDiagnostics } from "./external-rules.ts";
 import { builtinOf } from "./native-diagnostics.ts";
 
-/**
- * What a Markdown lint run needs: the repository root, the files to check, extra project files
- * rules may read, and the config.
- */
 export interface LintInput {
   readonly root: string;
   readonly files: readonly string[];
@@ -23,25 +19,14 @@ export interface LintInput {
   readonly config?: Y8Config;
 }
 
-/**
- * Folder under the root where the native linter keeps its results between runs.
- * @hime5 y8.lint.cache-directory
- */
+/** @hime5 y8.lint.cache-directory Folder under the root where the native linter keeps its results between runs. */
 const CACHE_DIRECTORY = "node_modules/.cache/y8";
 
-/**
- * Tells whether the native side must return file text, because script rules, built-in plugins or
- * unused-directive reporting read it.
- */
 const needsText = (resolved: Resolved, config: Y8Config): boolean =>
   Arr.isReadonlyArrayNonEmpty(resolved.scripts) ||
   Arr.isReadonlyArrayNonEmpty(resolved.builtins) ||
   Boolean(config.reportUnusedDirectives);
 
-/**
- * Builds the options for the native addon from the resolved rules and config, passing the trace
- * parent and cache folder when present.
- */
 const nativeOptions = (
   root: string,
   resolved: Resolved,
@@ -63,7 +48,6 @@ const nativeOptions = (
     })),
   );
 
-/** Fails early when rules refer to plugins that the config never registers. */
 const checkPlugins = (config: Y8Config): Effect.Effect<void, Y8Error> =>
   Arr.match(unknownPlugins(config), {
     onEmpty: () => Effect.void,
@@ -75,10 +59,6 @@ const checkPlugins = (config: Y8Config): Effect.Effect<void, Y8Error> =>
       ),
   });
 
-/**
- * Lints one group of files that share an override config, combining native and script-rule
- * findings.
- */
 const lintGroup = (
   root: string,
   project: Project,
@@ -103,10 +83,6 @@ const lintGroup = (
     return [...builtin, ...external];
   });
 
-/**
- * Entry point of y8: flattens the config, reads the project, lints each override group in turn and
- * returns findings in position order.
- */
 export const lint = Effect.fn("y8.lint")(function* lint(input: LintInput) {
   const config = flattenConfig(input.config ?? {});
   yield* checkPlugins(config);

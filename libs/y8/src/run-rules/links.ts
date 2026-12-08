@@ -9,27 +9,21 @@ import type { NativeResult, SourceFile } from "#/native/index.ts";
 
 import { documentOf } from "./document.ts";
 
-/** A link destination found in a document, with the file and line it sits on. */
 export interface LinkAt {
   readonly path: string;
   readonly line: number;
   readonly destination: string;
 }
 
-/**
- * Native config that disables every built-in rule, used when only the parsed tree is wanted.
- * @hime5 y8.links.no-rules
- */
+/** @hime5 y8.links.no-rules Native config that disables every built-in rule, used when only the parsed tree is wanted. */
 const NO_RULES = { default: false };
 
-/** Reads the target URL stored on a link node. */
 const destinationOf = (node: MarkdownNode): Option.Option<string> =>
   pipe(
     Option.fromNullishOr(node.data["destination"]),
     Option.filter((value): value is string => typeof value === "string"),
   );
 
-/** Collects every link node in a subtree. */
 const linkNodes = (node: MarkdownNode): readonly MarkdownNode[] => {
   const below = pipe(node.children, Arr.flatMap(linkNodes));
   if (node.type === "link") {
@@ -38,7 +32,6 @@ const linkNodes = (node: MarkdownNode): readonly MarkdownNode[] => {
   return below;
 };
 
-/** Lists the links of one parsed file with their lines. */
 const linksOfResult = (result: NativeResult): readonly LinkAt[] =>
   pipe(
     Option.fromNullishOr(result.source),
@@ -63,7 +56,6 @@ const linksOfResult = (result: NativeResult): readonly LinkAt[] =>
     Option.getOrElse((): readonly LinkAt[] => []),
   );
 
-/** Parses files with the native addon and lists every link they contain. */
 export const linksIn = (files: readonly SourceFile[]): Effect.Effect<readonly LinkAt[], Y8Error> =>
   pipe(
     callAddon({

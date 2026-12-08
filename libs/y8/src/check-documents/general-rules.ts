@@ -12,50 +12,27 @@ import { referenceProblem } from "#/check-documents/source-reference.ts";
 import type { MarkdownNode, Rule } from "#/config/index.ts";
 import { defineRule } from "#/rule/index.ts";
 
-/**
- * Windows path separator that link paths must not use.
- * @hime5 y8.general-rules.backslash
- */
+/** @hime5 y8.general-rules.backslash Windows path separator that link paths must not use. */
 const BACKSLASH = "\\";
 
-/**
- * Offset from a zero-based line index to the one-based line number reported.
- * @hime5 y8.general-rules.next-line
- */
+/** @hime5 y8.general-rules.next-line Offset from a zero-based line index to the one-based line number reported. */
 const NEXT_LINE = 1;
 
-/**
- * Absolute path inside a home folder on Linux, macOS or Windows, which leaks a personal machine.
- * @hime5 y8.general-rules.local-path
- */
+/** @hime5 y8.general-rules.local-path Absolute path inside a home folder on Linux, macOS or Windows, which leaks a personal machine. */
 const LOCAL_PATH = /(?:^|[\s`'"(<[])(?:\/home\/[^/\s]+\/|\/Users\/[^/\s]+\/|[A-Za-z]:\\Users\\)/u;
 
-/**
- * Email address anywhere in a line.
- * @hime5 y8.general-rules.email
- */
+/** @hime5 y8.general-rules.email Email address anywhere in a line. */
 const EMAIL = /[\w.%+-]+@[a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,}/giu;
 
-/**
- * Markers of unfinished writing, such as TODO, FIXME, TBD, WIP and coming soon.
- * @hime5 y8.general-rules.placeholder
- */
+/** @hime5 y8.general-rules.placeholder Markers of unfinished writing, such as TODO, FIXME, TBD, WIP and coming soon. */
 const PLACEHOLDER = /\b(?:TODO|FIXME|TBD|WIP)\b|\bcoming soon\b/u;
 
-/**
- * Addresses allowed in documents unless configured otherwise, such as the git SSH user and commit
- * trailers.
- * @hime5 y8.general-rules.default-allowed-emails
- */
+/** @hime5 y8.general-rules.default-allowed-emails Addresses allowed in documents unless configured otherwise, such as the git SSH user and commit trailers. */
 const DEFAULT_ALLOWED_EMAILS: readonly string[] = ["git@github.com", "noreply@anthropic.com"];
 
-/** Reads the addresses a config allows, falling back to the default ones. */
 const allowedEmails = stringsOption({ key: "allow", fallback: DEFAULT_ALLOWED_EMAILS });
 
-/**
- * Rule that reports a relative link or image whose file is missing from the repository.
- * @hime5 y8.general-rules.link-target-exists
- */
+/** @hime5 y8.general-rules.link-target-exists Rule that reports a relative link or image whose file is missing from the repository. */
 export const linkTargetExists: Rule = defineRule({
   meta: { description: "A relative link or image points to a file in the repository" },
   create: (context) => ({
@@ -71,10 +48,7 @@ export const linkTargetExists: Rule = defineRule({
   }),
 });
 
-/**
- * Rule that reports github: and npm: links msch refs cannot look up.
- * @hime5 y8.general-rules.source-reference
- */
+/** @hime5 y8.general-rules.source-reference Rule that reports github: and npm: links msch refs cannot look up. */
 export const sourceReference: Rule = defineRule({
   meta: { description: "A github: or npm: link is written in the form msch refs can look up" },
   create: (context) => ({
@@ -89,14 +63,10 @@ export const sourceReference: Rule = defineRule({
   }),
 });
 
-/** Tells whether an internal link path contains a Windows separator. */
 const hasBackslash = (node: MarkdownNode): boolean =>
   pipe(internalDestinationOf(node), Option.exists(Str.includes(BACKSLASH)));
 
-/**
- * Rule that reports link paths written with Windows separators.
- * @hime5 y8.general-rules.link-forward-slash
- */
+/** @hime5 y8.general-rules.link-forward-slash Rule that reports link paths written with Windows separators. */
 export const linkForwardSlash: Rule = defineRule({
   meta: { description: "Link paths use forward slashes" },
   create: (context) => ({
@@ -108,10 +78,7 @@ export const linkForwardSlash: Rule = defineRule({
   }),
 });
 
-/**
- * Rule that reports absolute paths from a personal machine.
- * @hime5 y8.general-rules.no-local-path
- */
+/** @hime5 y8.general-rules.no-local-path Rule that reports absolute paths from a personal machine. */
 export const noLocalPath: Rule = defineRule({
   meta: { description: "No absolute path from a personal machine" },
   create: (context) => ({
@@ -128,17 +95,13 @@ export const noLocalPath: Rule = defineRule({
   }),
 });
 
-/** Lists the email addresses found in a text. */
 const emailsIn = (text: string): readonly string[] =>
   pipe(
     Arr.fromIterable(Str.matchAll(EMAIL)(text)),
     Arr.map(([match]) => match),
   );
 
-/**
- * Rule that reports email addresses other than the allowed ones.
- * @hime5 y8.general-rules.no-email
- */
+/** @hime5 y8.general-rules.no-email Rule that reports email addresses other than the allowed ones. */
 export const noEmail: Rule = defineRule({
   meta: { description: "No email addresses" },
   create: (context) => ({
@@ -160,10 +123,7 @@ export const noEmail: Rule = defineRule({
   }),
 });
 
-/**
- * Rule that reports unfinished-writing markers in prose outside code.
- * @hime5 y8.general-rules.no-placeholder
- */
+/** @hime5 y8.general-rules.no-placeholder Rule that reports unfinished-writing markers in prose outside code. */
 export const noPlaceholder: Rule = defineRule({
   meta: { description: "No TODO, FIXME, TBD, WIP or coming soon outside code" },
   create: (context) => ({

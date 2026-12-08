@@ -4,25 +4,15 @@ import type { PackageManifest, Project } from "#/config/index.ts";
 import { failedWith } from "#/errors.ts";
 import { native } from "#/native/index.ts";
 
-/**
- * File name that marks a directory as a package.
- * @hime5 y8.project.manifest
- */
+/** @hime5 y8.project.manifest File name that marks a directory as a package. */
 const MANIFEST = "package.json";
 
-/**
- * Path separator used when splitting and joining repository paths.
- * @hime5 y8.project.separator
- */
+/** @hime5 y8.project.separator Path separator used when splitting and joining repository paths. */
 const SEPARATOR = "/";
 
-/**
- * Step that leaves out the file name itself when listing its parent directories.
- * @hime5 y8.project.one
- */
+/** @hime5 y8.project.one Step that leaves out the file name itself when listing its parent directories. */
 const ONE = 1;
 
-/** Lists the directories that contain a file, from its own up to the repository root. */
 const ancestorsOf = (file: string): readonly string[] => {
   const parts = Str.split(file, SEPARATOR);
   return Arr.makeBy(parts.length, (index) =>
@@ -30,14 +20,11 @@ const ancestorsOf = (file: string): readonly string[] => {
   );
 };
 
-/** Gives the path of the package.json a directory would hold. */
 const manifestFileOf = (directory: string): string =>
   pipe([directory, MANIFEST], Arr.filter(Str.isNonEmpty), Arr.join(SEPARATOR));
 
-/** Parses JSON text without failing, giving nothing when it is malformed. */
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
 
-/** Reads a package.json text into the package found in a directory, when it holds a JSON object. */
 const manifestFrom =
   (directory: string) =>
   (text: string | null): Option.Option<PackageManifest> =>
@@ -48,14 +35,12 @@ const manifestFrom =
       Option.map((data): PackageManifest => ({ directory, data })),
     );
 
-/** Repository root and the files of the project and of the run that rules may look up. */
 export interface ProjectInput {
   readonly root: string;
   readonly projectFiles: readonly string[];
   readonly files: readonly string[];
 }
 
-/** Gives the path prefix that files inside a directory start with, empty for the root. */
 const prefixOf = (directory: string): string =>
   pipe(
     Option.liftPredicate(directory, Str.isNonEmpty),
@@ -63,11 +48,9 @@ const prefixOf = (directory: string): string =>
     Option.getOrElse(() => ""),
   );
 
-/** Tells whether a path lies inside a directory. */
 const isUnder = (directory: string): ((path: string) => boolean) =>
   Str.startsWith(prefixOf(directory));
 
-/** Reads the package manifests around the linted files and exposes file lookups that rules use. */
 export const readProject = Effect.fn("y8.project")(function* readProject(input: ProjectInput) {
   const listed: ReadonlySet<string> = new Set([...input.projectFiles, ...input.files]);
   const all = Arr.fromIterable(listed);
