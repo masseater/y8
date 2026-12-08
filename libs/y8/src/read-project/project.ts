@@ -4,13 +4,13 @@ import type { PackageManifest, Project } from "#/config/index.ts";
 import { failedWith } from "#/errors.ts";
 import { native } from "#/native/index.ts";
 
-/** @hime5 y8.project.manifest File name that marks a directory as a package. */
+/** @hime5 y8.project.manifest */
 const MANIFEST = "package.json";
 
-/** @hime5 y8.project.separator Path separator used when splitting and joining repository paths. */
+/** @hime5 y8.project.separator */
 const SEPARATOR = "/";
 
-/** @hime5 y8.project.one Step that leaves out the file name itself when listing its parent directories. */
+/** @hime5 y8.project.one */
 const ONE = 1;
 
 const ancestorsOf = (file: string): readonly string[] => {

@@ -4,25 +4,25 @@ import type { MarkdownNode, Position } from "#/config/index.ts";
 import { FIELD, NODE_WORDS, TAGS } from "#/native/index.ts";
 import type { NodeType, SourceView } from "#/native/index.ts";
 
-/** @hime5 y8.document.none Zero value the native tree uses for a missing link, an empty field or no nodes at all. */
+/** @hime5 y8.document.none */
 const NONE = 0;
 
-/** @hime5 y8.document.root Index of the document's root node and lowest line index. */
+/** @hime5 y8.document.root */
 const ROOT = 0;
 
-/** @hime5 y8.document.next Shift between the one-based ids the native tree stores and zero-based node indexes or line numbers. */
+/** @hime5 y8.document.next */
 const NEXT = 1;
 
-/** @hime5 y8.document.set Field value the native tree uses for a true flag, such as ordered, fenced or checked. */
+/** @hime5 y8.document.set */
 const SET = 1;
 
-/** @hime5 y8.document.title Offset from a link's destination string to its title string in the native string table. */
+/** @hime5 y8.document.title */
 const TITLE = 1;
 
-/** @hime5 y8.document.label Offset from a link's destination string to its reference label in the native string table. */
+/** @hime5 y8.document.label */
 const LABEL = 2;
 
-/** @hime5 y8.document.links Link kinds in the order the native parser numbers them. */
+/** @hime5 y8.document.links */
 const LINKS = [
   "inline",
   "reference",

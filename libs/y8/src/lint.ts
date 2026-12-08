@@ -19,7 +19,7 @@ export interface LintInput {
   readonly config?: Y8Config;
 }
 
-/** @hime5 y8.lint.cache-directory Folder under the root where the native linter keeps its results between runs. */
+/** @hime5 y8.lint.cache-directory */
 const CACHE_DIRECTORY = "node_modules/.cache/y8";
 
 const needsText = (resolved: Resolved, config: Y8Config): boolean =>

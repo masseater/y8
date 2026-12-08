@@ -1,24 +1,24 @@
 import { STRING_WORDS, WORD, aligned, fieldsOf, spanText, wordsOf } from "@r_masseater/lint-host";
 
-/** @hime5 y8.source.empty Word offset where the header starts and the index of the first word of a string span. */
+/** @hime5 y8.source.empty */
 const EMPTY = 0;
 
-/** @hime5 y8.source.byte Index of the word that holds a string span's byte length. */
+/** @hime5 y8.source.byte */
 const BYTE = 1;
 
-/** @hime5 y8.source.utf8 Encoding the native addon writes its strings in. */
+/** @hime5 y8.source.utf8 */
 const UTF8 = "utf8";
 
-/** @hime5 y8.source.header-words Number of 32-bit words at the start of the buffer before the node table. */
+/** @hime5 y8.source.header-words */
 const HEADER_WORDS = 5;
 
-/** @hime5 y8.source.header Word positions in the header of the node, string and line counts and the text length. */
+/** @hime5 y8.source.header */
 const HEADER = { nodeCount: 0, stringCount: 1, lineCount: 2, textLength: 3 } as const;
 
-/** @hime5 y8.source.node-words Number of 32-bit words each Markdown node takes in the node table. */
+/** @hime5 y8.source.node-words */
 export const NODE_WORDS = 8;
 
-/** @hime5 y8.source.field Word positions inside a node record: its tag, span, tree links and two extra slots. */
+/** @hime5 y8.source.field */
 export const FIELD = {
   tag: 0,
   start: 1,
@@ -30,7 +30,7 @@ export const FIELD = {
   second: 7,
 } as const;
 
-/** @hime5 y8.source.tags Markdown node kinds in the order of the numeric tags the native parser writes. */
+/** @hime5 y8.source.tags */
 export const TAGS = [
   "document",
   "paragraph",
@@ -73,7 +73,7 @@ export interface SourceView {
   readonly stringAt: (index: number) => string;
 }
 
-/** @hime5 y8.source.decoder Shared UTF-8 decoder that turns slices of the buffer into text. */
+/** @hime5 y8.source.decoder */
 const decoder = new TextDecoder();
 
 const padded = (length: number): number => Math.ceil(length / WORD) * WORD;

@@ -101,7 +101,7 @@ export interface Native {
   readonly readTexts: (root: string, paths: readonly string[]) => readonly (string | null)[];
 }
 
-/** @hime5 y8.native.native-functions Functions a loaded module must export to count as the y8 addon. */
+/** @hime5 y8.native.native-functions */
 const NATIVE_FUNCTIONS = [
   "lint",
   "lintPaths",
@@ -112,7 +112,7 @@ const NATIVE_FUNCTIONS = [
 
 const isNative = exposes<Native>(NATIVE_FUNCTIONS);
 
-/** @hime5 y8.native.addon Loads the compiled y8 addon for this platform, failing with a y8 error when it is missing or incomplete. */
+/** @hime5 y8.native.addon */
 export const native: Effect.Effect<Native, Y8Error> = loadAddon({
   packageName: "@r_masseater/y8",
   binary: "y8",

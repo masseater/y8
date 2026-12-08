@@ -3,37 +3,37 @@ import { Array as Arr, Option, Predicate, String as Str, pipe } from "effect";
 
 import type { MarkdownNode, RuleContext } from "#/config/index.ts";
 
-/** @hime5 y8.markdown.separator Path separator used when joining and splitting repository paths. */
+/** @hime5 y8.markdown.separator */
 const SEPARATOR = "/";
 
-/** @hime5 y8.markdown.parent Path segment that steps up one directory. */
+/** @hime5 y8.markdown.parent */
 const PARENT = "..";
 
-/** @hime5 y8.markdown.current Path segment that refers to the same directory. */
+/** @hime5 y8.markdown.current */
 const CURRENT = ".";
 
-/** @hime5 y8.markdown.scheme URL scheme prefix that marks a link as external. */
+/** @hime5 y8.markdown.scheme */
 const SCHEME = /^[a-z][a-z\d+.-]*:/iu;
 
-/** @hime5 y8.markdown.protocol-relative Prefix of a protocol-relative URL, which also points outside the repository. */
+/** @hime5 y8.markdown.protocol-relative */
 const PROTOCOL_RELATIVE = "//";
 
-/** @hime5 y8.markdown.suffix Fragment or query at the end of a link, stripped before resolving a local file. */
+/** @hime5 y8.markdown.suffix */
 const SUFFIX = /[#?].*$/u;
 
-/** @hime5 y8.markdown.backticks Backticks around inline code, stripped so headings compare by their plain words. */
+/** @hime5 y8.markdown.backticks */
 const BACKTICKS = /^`+|`+$/gu;
 
-/** @hime5 y8.markdown.sentence-end Sentence-ending punctuation in English and Japanese, used to count sentences. */
+/** @hime5 y8.markdown.sentence-end */
 const SENTENCE_END = /[.!?。！？](?=\s|$)/gu;
 
-/** @hime5 y8.markdown.title-level Heading depth of a document title, also assumed when a heading's depth is unknown. */
+/** @hime5 y8.markdown.title-level */
 const TITLE_LEVEL = 1;
 
-/** @hime5 y8.markdown.section-level Heading depth of top-level sections below the title. */
+/** @hime5 y8.markdown.section-level */
 const SECTION_LEVEL = 2;
 
-/** @hime5 y8.markdown.one Count of one, used for the block after the title, dropping a path's last part and the minimum sentence count. */
+/** @hime5 y8.markdown.one */
 const ONE = 1;
 
 export interface Heading {
@@ -99,7 +99,7 @@ export const subHeadingsOf = (context: RuleContext): readonly Heading[] =>
     Arr.filter(({ level }) => level >= SECTION_LEVEL),
   );
 
-/** @hime5 y8.markdown.exported-section-level Exported heading depth of top-level sections for rules that look for sections. */
+/** @hime5 y8.markdown.exported-section-level */
 export const sectionLevel = SECTION_LEVEL;
 
 const isHeadingAtMost =
@@ -144,7 +144,7 @@ const isBadge = (node: MarkdownNode): boolean =>
     ),
   );
 
-/** @hime5 y8.markdown.html-images HTML block made only of img tags, treated as an image block like a badge row. */
+/** @hime5 y8.markdown.html-images */
 const HTML_IMAGES = /^(?:\s*<img\b[^>]*>)+\s*$/iu;
 
 export const isImageBlock =
@@ -239,10 +239,10 @@ const isInCode = (node: MarkdownNode): boolean =>
 
 export const proseNodes = nodesWhere((node) => node.type === "text" && !isInCode(node));
 
-/** @hime5 y8.markdown.skill-file Path of a skill's entry file, capturing the skill's name from its directory. */
+/** @hime5 y8.markdown.skill-file */
 export const SKILL_FILE = /(?:^|\/)skills\/(?<name>[^/]+)\/SKILL\.md$/u;
 
-/** @hime5 y8.markdown.skill-names-by Cache of skill names per project file lister, so they are found once per lint run. */
+/** @hime5 y8.markdown.skill-names-by */
 const skillNamesBy = new WeakMap<RuleContext["filesUnder"], readonly string[]>();
 
 const skillNamesOf = (filesUnder: RuleContext["filesUnder"]): readonly string[] =>

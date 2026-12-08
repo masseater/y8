@@ -15,7 +15,7 @@ export interface LinkAt {
   readonly destination: string;
 }
 
-/** @hime5 y8.links.no-rules Native config that disables every built-in rule, used when only the parsed tree is wanted. */
+/** @hime5 y8.links.no-rules */
 const NO_RULES = { default: false };
 
 const destinationOf = (node: MarkdownNode): Option.Option<string> =>

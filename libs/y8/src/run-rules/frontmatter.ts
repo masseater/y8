@@ -3,7 +3,7 @@ import { parse } from "yaml";
 
 import type { Frontmatter } from "#/config/index.ts";
 
-/** @hime5 y8.frontmatter.block Matches a YAML block fenced by dashes at the very start of a document and captures its body. */
+/** @hime5 y8.frontmatter.block */
 const BLOCK = /^---\r?\n(?<body>[\s\S]*?)\r?\n---(?:\r?\n|$)/u;
 
 const parsed = (body: string): Option.Option<unknown> =>

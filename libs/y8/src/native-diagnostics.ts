@@ -17,7 +17,7 @@ const severityOf = (diagnostic: NativeDiagnostic): Diagnostic["severity"] =>
     Match.orElse((): Diagnostic["severity"] => "error"),
   );
 
-/** @hime5 y8.native-diagnostics.unused-directive Name the native addon gives a finding about an inline directive that suppressed nothing. */
+/** @hime5 y8.native-diagnostics.unused-directive */
 const UNUSED_DIRECTIVE = "y8-unused-directive";
 
 const ruleIdOf = (name: string): string =>

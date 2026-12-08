@@ -6,13 +6,13 @@ import { defineRule } from "#/rule/index.ts";
 import { proseNodes, subHeadingsOf, titleOf } from "./markdown.ts";
 import { numberOption } from "./options.ts";
 
-/** @hime5 y8.shapes.next-line Offset from a line limit to the first line past it, and the line a missing title is reported on. */
+/** @hime5 y8.shapes.next-line */
 const NEXT_LINE = 1;
 
-/** @hime5 y8.shapes.shouting Capitalized emphasis words that read as shouting in agent instructions. */
+/** @hime5 y8.shapes.shouting */
 const SHOUTING = /\b(?:MUST|CRITICAL|MANDATORY|IMPORTANT)\b/u;
 
-/** @hime5 y8.shapes.expiring Wording that goes stale over time, such as dates, months with years and as of, in English and Japanese. */
+/** @hime5 y8.shapes.expiring */
 const EXPIRING =
   /\b(?:as of|currently|until (?:january|february|march|april|may|june|july|august|september|october|november|december|\d{4}))\b|\b(?:january|february|march|april|may|june|july|august|september|october|november|december) \d{4}\b|\b\d{4}-\d{2}-\d{2}\b|\d{4}年\d{1,2}月|現時点|現在のところ/iu;
 
@@ -60,7 +60,7 @@ export const maxLines = ({ fallback, description }: MaxLines): Rule =>
     }),
   });
 
-/** @hime5 y8.shapes.no-shouting Rule that reports prose using capitalized emphasis words instead of plain instructions. */
+/** @hime5 y8.shapes.no-shouting */
 export const noShouting: Rule = defineRule({
   meta: { description: "No MUST, CRITICAL, MANDATORY or IMPORTANT in capitals as emphasis" },
   create: (context) => ({
@@ -79,7 +79,7 @@ export const noShouting: Rule = defineRule({
   }),
 });
 
-/** @hime5 y8.shapes.no-time-sensitive Rule that reports prose whose wording expires, so documents state what holds without dates. */
+/** @hime5 y8.shapes.no-time-sensitive */
 export const noTimeSensitive: Rule = defineRule({
   meta: { description: "No wording that expires, such as dates or as of" },
   create: (context) => ({

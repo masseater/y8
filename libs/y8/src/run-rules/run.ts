@@ -9,13 +9,13 @@ import { documentOf, once } from "./document.ts";
 import type { Document } from "./document.ts";
 import { frontmatterOf } from "./frontmatter.ts";
 
-/** @hime5 y8.run.exit-suffix Suffix of the visitor key called after a node's children have been walked. */
+/** @hime5 y8.run.exit-suffix */
 const EXIT = ":exit";
 
-/** @hime5 y8.run.first-line Line reported for a finding that carries no node or line of its own. */
+/** @hime5 y8.run.first-line */
 const FIRST_LINE = 1;
 
-/** @hime5 y8.run.line-break Matches any line ending so a document can be split into its lines. */
+/** @hime5 y8.run.line-break */
 const LINE_BREAK = /\r\n|\r|\n/u;
 
 export interface ScriptInput {

@@ -3,10 +3,10 @@ import { Array as Arr, Function as Fn, Option, Record as Rec, pipe } from "effec
 
 import type { Override, RuleEntry, Y8Config } from "#/config/index.ts";
 
-/** @hime5 y8.override.key-separator Joins the indexes of the overrides that apply to a file into one grouping key. */
+/** @hime5 y8.override.key-separator */
 const KEY_SEPARATOR = ",";
 
-/** @hime5 y8.override.data-first-arity Argument count of the data-first call, which lets the grouping be called either way. */
+/** @hime5 y8.override.data-first-arity */
 const DATA_FIRST_ARITY = 2;
 
 export interface FileGroup {

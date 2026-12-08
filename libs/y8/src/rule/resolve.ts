@@ -5,13 +5,13 @@ import { Array as Arr, Match, Option, Record as Rec, String as Str, pipe } from 
 
 import type { BuiltinPlugin, Y8Config, Plugin, Rule, Severity } from "#/config/index.ts";
 
-/** @hime5 y8.resolve.builtin Prefix of rules that markdownlint itself implements, which also applies to rule ids with no prefix. */
+/** @hime5 y8.resolve.builtin */
 export const BUILTIN = "markdownlint";
 
-/** @hime5 y8.resolve.separator Delimiter between a plugin prefix and a rule name in a rule id. */
+/** @hime5 y8.resolve.separator */
 const SEPARATOR = "/";
 
-/** @hime5 y8.resolve.start Index where the plugin prefix begins in a rule id. */
+/** @hime5 y8.resolve.start */
 const START = 0;
 
 export type { Setting } from "@r_masseater/lint-host";
@@ -67,7 +67,7 @@ const coreEntry = (setting: Setting): unknown =>
     Match.orElse((severity): unknown => ({ ...setting.options, severity: coreSeverity(severity) })),
   );
 
-/** @hime5 y8.resolve.enabled Setting a script rule gets when the config does not mention it. */
+/** @hime5 y8.resolve.enabled */
 const ENABLED: Setting = settingOf("error");
 
 const configured =

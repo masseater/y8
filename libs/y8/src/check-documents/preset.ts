@@ -2,7 +2,7 @@ import { Array as Arr, Option, Record as Rec, pipe } from "effect";
 
 import type { Rule, RuleEntry } from "#/config/index.ts";
 
-/** @hime5 y8.preset.rule-id-separator Character placed between a plugin name and a rule name to form a full rule id. */
+/** @hime5 y8.preset.rule-id-separator */
 const SEPARATOR = "/";
 
 export type Rules = Readonly<Record<string, RuleEntry>>;

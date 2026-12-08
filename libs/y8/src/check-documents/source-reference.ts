@@ -18,46 +18,46 @@ export interface NpmReference {
 
 export type Reference = GithubReference | NpmReference;
 
-/** @hime5 y8.source-reference.reference-scheme Matches the github: or npm: prefix that marks a link as a source pointer. */
+/** @hime5 y8.source-reference.reference-scheme */
 export const REFERENCE_SCHEME = /^(?<scheme>github|npm):/u;
 
-/** @hime5 y8.source-reference.branch-link Matches a github.com tree or blob URL so a link to a branch can be suggested as a stable pointer instead. */
+/** @hime5 y8.source-reference.branch-link */
 const BRANCH_LINK =
   /^https:\/\/github\.com\/(?<owner>[A-Za-z\d](?:[A-Za-z\d-]*[A-Za-z\d])?)\/(?<repo>[\w.-]+)\/(?:tree|blob)\/(?<ref>[^/#?]+)(?:\/(?<path>[^#?]*[^/#?]))?(?:[#?].*)?$/u;
 
-/** @hime5 y8.source-reference.commit-hash Matches a full commit hash, which pins a link and so is not a branch. */
+/** @hime5 y8.source-reference.commit-hash */
 const COMMIT = /^[0-9a-f]{40}$/u;
 
-/** @hime5 y8.source-reference.github-reference Grammar of a github: pointer with owner, repository, optional path and optional symbol. */
+/** @hime5 y8.source-reference.github-reference */
 const GITHUB_REFERENCE =
   /^github:(?<owner>[A-Za-z\d](?:[A-Za-z\d-]*[A-Za-z\d])?)\/(?<repo>[\w.-]+)(?:\/(?<path>[^#]+))?(?:#(?<symbol>.+))?$/u;
 
-/** @hime5 y8.source-reference.npm-reference Grammar of an npm: pointer with a package name and an optional version. */
+/** @hime5 y8.source-reference.npm-reference */
 const NPM_REFERENCE =
   /^npm:(?<name>(?:@[a-z\d~-][a-z\d._~-]*\/)?[a-z\d~-][a-z\d._~-]*)(?:@(?<version>\S+))?$/u;
 
-/** @hime5 y8.source-reference.exact-version Matches a full semantic version with optional prerelease and build parts. */
+/** @hime5 y8.source-reference.exact-version */
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[\da-z.-]+)?(?:\+[\da-z.-]+)?$/iu;
 
-/** @hime5 y8.source-reference.dist-tag Matches a dist-tag such as latest, the other accepted form of an npm version. */
+/** @hime5 y8.source-reference.dist-tag */
 const DIST_TAG = /^[a-z][\w.-]*$/iu;
 
-/** @hime5 y8.source-reference.symbol Matches a declared name, optionally dotted, that a pointer may target. */
+/** @hime5 y8.source-reference.symbol */
 const SYMBOL = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/u;
 
-/** @hime5 y8.source-reference.line-anchor Matches a GitHub line anchor, rejected because line numbers go stale when the file changes. */
+/** @hime5 y8.source-reference.line-anchor */
 const LINE_ANCHOR = /^L\d+(?:-L\d+)?$/u;
 
-/** @hime5 y8.source-reference.unusable-segment Matches an empty, current or parent path segment, none of which may appear in a pointer path. */
+/** @hime5 y8.source-reference.unusable-segment */
 const UNUSABLE_SEGMENT = /^\.{0,2}$/u;
 
-/** @hime5 y8.source-reference.path-separator Character that splits a pointer path into segments. */
+/** @hime5 y8.source-reference.path-separator */
 const SEPARATOR = "/";
 
-/** @hime5 y8.source-reference.no-path Path recorded for a pointer that names the repository root rather than a file. */
+/** @hime5 y8.source-reference.no-path */
 export const NO_PATH = "";
 
-/** @hime5 y8.source-reference.grammar Human-readable form of an accepted pointer, quoted in messages that reject a malformed one. */
+/** @hime5 y8.source-reference.grammar */
 export const GRAMMAR =
   "`github:<owner>/<repo>[/<path>][#<symbol>]` or `npm:<package>[@<version>]`, where the path names a file or directory of the default branch and the symbol is a declared name such as `Config` or `Config.validate`, and the version is an exact version such as `1.2.3` or a dist-tag such as `latest`";
 

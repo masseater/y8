@@ -28,15 +28,15 @@ import type {
 import { lintFiles } from "./lint.test.support.ts";
 import { definePlugin, defineRule } from "./rules.ts";
 
-/** @hime5 y8.test.lint.services Node platform runtime shared by every lint test and disposed after them. */
+/** @hime5 y8.test.lint.services */
 const services = ManagedRuntime.make(nodeServices);
 
 afterAll(() => services.dispose());
 
-/** @hime5 y8.test.lint.document Markdown with two headings and a trailing-space line, giving rules something to report. */
+/** @hime5 y8.test.lint.document */
 const DOCUMENT = "# Title\n\n## Section\n\nSome text here.   \n";
 
-/** @hime5 y8.test.lint.default-max-headings Headings the sample counting rule allows when it is configured without a limit. */
+/** @hime5 y8.test.lint.default-max-headings */
 const DEFAULT_MAX = 1;
 
 const lintDocument = (
@@ -119,7 +119,7 @@ const countHeadings = (context: RuleContext): Visitors => {
   };
 };
 
-/** @hime5 y8.test.lint.heading-count-rule Sample TypeScript rule that limits headings, used to check tree visits and UTF-16 columns. */
+/** @hime5 y8.test.lint.heading-count-rule */
 const headingCount = defineRule({
   meta: { description: "Limit the number of headings" },
   create: countHeadings,
@@ -173,7 +173,7 @@ const nameOf = (context: RuleContext): string =>
     Option.getOrElse(() => "none"),
   );
 
-/** @hime5 y8.test.lint.frontmatter-name-rule Sample rule that reports the frontmatter name, used to check that rules see parsed YAML. */
+/** @hime5 y8.test.lint.frontmatter-name-rule */
 const frontmatterName = defineRule({
   meta: { description: "Report the frontmatter name" },
   create: (context) => ({
@@ -198,7 +198,7 @@ test("rules read the parsed YAML frontmatter", () =>
     ).toStrictEqual(["doc.md demo", "plain.md none"]);
   }).pipe(services.runPromise));
 
-/** @hime5 y8.test.lint.invalid-skill Skill file with an invalid name, so agnix reports findings that can then be switched off. */
+/** @hime5 y8.test.lint.invalid-skill */
 const SKILL = "---\nname: Not_A_Name\ndescription: Demo skill.\n---\n\n# Demo\n";
 
 test("agnix checks agent files and its rules can be turned off by id", () =>

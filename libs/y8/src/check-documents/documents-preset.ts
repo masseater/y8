@@ -12,7 +12,7 @@ import {
   sourceReference,
 } from "./general-rules.ts";
 
-/** @hime5 y8.documents-preset.documents Rules checking links, source references and email addresses in every Markdown document. */
+/** @hime5 y8.documents-preset.documents */
 const DOCUMENTS: RuleSet = {
   plugin: "docs",
   rules: {
@@ -25,7 +25,7 @@ const DOCUMENTS: RuleSet = {
   },
 };
 
-/** @hime5 y8.documents-preset.documents-plugin Plugin exposing the document rules so configs can turn them on under their own prefix. */
+/** @hime5 y8.documents-preset.documents-plugin */
 export const documentsPlugin: Plugin = definePlugin({ rules: DOCUMENTS.rules });
 
 export interface DocumentsOptions {
