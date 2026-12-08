@@ -18,12 +18,21 @@ import { lint } from "#/lint.ts";
 
 import { recommended } from "./presets.ts";
 
+/**
+ * Node file system and path runtime shared by the preset tests.
+ * @hime5 y8.test.presets.services
+ */
 const services = ManagedRuntime.make(nodeServices);
 
 afterAll(() => services.dispose());
 
+/**
+ * Recommended preset that the repository fixtures are linted with by default.
+ * @hime5 y8.test.presets.recommended
+ */
 const RECOMMENDED: Y8Config = recommended();
 
+/** Writes files into a temporary repository and lints its Markdown with a config. */
 const lintRepository = (
   files: Readonly<Record<string, string>>,
   config: Y8Config = RECOMMENDED,
@@ -49,6 +58,7 @@ const lintRepository = (
     });
   }).pipe(Effect.scoped);
 
+/** Lists each error finding as its path and rule. */
 const errorsOf = (diagnostics: readonly Diagnostic[]): readonly string[] =>
   pipe(
     diagnostics,
@@ -56,11 +66,30 @@ const errorsOf = (diagnostics: readonly Diagnostic[]): readonly string[] =>
     Arr.map(({ path, rule }) => `${path} ${rule}`),
   );
 
+/**
+ * Manifest of a published package that ships only dist.
+ * @hime5 y8.test.presets.package-manifest
+ */
 const PACKAGE = `{ "name": "@scope/demo", "files": ["dist"] }`;
+
+/**
+ * Readme that meets every readme rule of the preset.
+ * @hime5 y8.test.presets.readme
+ */
 const README =
   "# @scope/demo\n\nDemo does one thing.\n\n```sh\nnpm i @scope/demo\n```\n\nThe package ships agent skills for coding agents.\n";
+
+/**
+ * Root AGENTS.md in the expected shape with stack, commands and rules sections.
+ * @hime5 y8.test.presets.root-agents
+ */
 const ROOT_AGENTS =
   "# demo\n\nDemo repository.\n\n## Tech stack\n\nTypeScript.\n\n## Commands\n\n```sh\nvp check\n```\n\n## Rules\n\n- Keep it short.\n";
+
+/**
+ * Skill file with valid frontmatter and a purpose section.
+ * @hime5 y8.test.presets.skill
+ */
 const SKILL =
   "---\nname: demo\ndescription: Demonstrates the preset.\n---\n\n# demo\n\n## Purpose\n\nShow the shape.\n";
 
@@ -77,6 +106,11 @@ test("documents that follow the preset pass", () =>
     expect(errorsOf(diagnostics)).toStrictEqual([]);
   }).pipe(services.runPromise));
 
+/**
+ * Repository whose documents each break a different rule, to check which rules apply to which file
+ * kind.
+ * @hime5 y8.test.presets.failing-tree
+ */
 const FAILING: Readonly<Record<string, string>> = {
   "package.json": PACKAGE,
   "README.md":
@@ -108,6 +142,7 @@ test("each file kind gets its own rules, and agent documents are left to mdlct",
     ]);
   }).pipe(services.runPromise));
 
+/** Lints a readme alone and keeps only its summary and inline HTML errors. */
 const readmeErrors = (
   text: string,
 ): Effect.Effect<readonly string[], Y8Error | PlatformError, FileSystem.FileSystem | Path.Path> =>
@@ -120,9 +155,23 @@ const readmeErrors = (
     ),
   );
 
+/**
+ * Readme text after the title, placed under a logo to test summary detection.
+ * @hime5 y8.test.presets.readme-body
+ */
 const BODY =
   "Demo does one thing.\n\n```sh\nnpm i @scope/demo\n```\n\nThe package ships agent skills for coding agents.\n";
+
+/**
+ * Logo written as an HTML image tag under a readme title.
+ * @hime5 y8.test.presets.html-logo
+ */
 const HTML_LOGO = '<img src="logo.svg" alt="demo logo" width="256">';
+
+/**
+ * Logo written as a Markdown image under a readme title.
+ * @hime5 y8.test.presets.markdown-logo
+ */
 const MARKDOWN_LOGO = "![demo logo](logo.svg)";
 
 test.each([
@@ -147,8 +196,17 @@ test("inline HTML other than images is still reported", () =>
     expect(errors).toStrictEqual(["README.md markdownlint/MD033", "README.md markdownlint/MD033"]);
   }).pipe(services.runPromise));
 
+/**
+ * Japanese sentence far past eighty columns that the preset must not report for its length.
+ * @hime5 y8.test.presets.japanese-long-line
+ */
 const ONE_SENTENCE_LINE =
   "この文は日本語を 1 文 1 行で書くリポジトリの段落を表し、80 桁を大きく超えても折り返さずに 1 行のまま書き切ることを、プリセットが行の長さの規則で咎めないことを確かめるためにある。";
+
+/**
+ * English sentence far past eighty columns that the preset must not report for its length.
+ * @hime5 y8.test.presets.english-long-line
+ */
 const ENGLISH_LINE =
   "Write each sentence on its own line and never wrap it at eighty columns, because a wrapped sentence splits across lines and every later edit reflows the whole paragraph into a noisy diff.";
 

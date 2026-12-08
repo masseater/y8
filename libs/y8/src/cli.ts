@@ -6,6 +6,10 @@ import { failedWith } from "#/errors.ts";
 import { lint } from "./index.ts";
 import { markdownPathspecs, y8Section } from "./section.ts";
 
+/**
+ * Entry point of the executable that runs the shared linter command line with the y8 settings
+ * section.
+ */
 export const runCli = (): void => {
   runLinter({
     name: "y8",

@@ -6,17 +6,34 @@ import { defineRule } from "#/rule/index.ts";
 import { proseNodes, subHeadingsOf, titleOf } from "./markdown.ts";
 import { numberOption } from "./options.ts";
 
+/**
+ * Offset from a line limit to the first line past it, and the line a missing title is reported on.
+ * @hime5 y8.shapes.next-line
+ */
 const NEXT_LINE = 1;
+
+/**
+ * Capitalized emphasis words that read as shouting in agent instructions.
+ * @hime5 y8.shapes.shouting
+ */
 const SHOUTING = /\b(?:MUST|CRITICAL|MANDATORY|IMPORTANT)\b/u;
+
+/**
+ * Wording that goes stale over time, such as dates, months with years and as of, in English and
+ * Japanese.
+ * @hime5 y8.shapes.expiring
+ */
 const EXPIRING =
   /\b(?:as of|currently|until (?:january|february|march|april|may|june|july|august|september|october|november|december|\d{4}))\b|\b(?:january|february|march|april|may|june|july|august|september|october|november|december) \d{4}\b|\b\d{4}-\d{2}-\d{2}\b|\d{4}年\d{1,2}月|現時点|現在のところ/iu;
 
+/** Settings for a rule that forbids section headings matching a pattern. */
 export interface BannedHeading {
   readonly pattern: RegExp;
   readonly description: string;
   readonly message: string;
 }
 
+/** Builds a rule that reports every section heading matching a forbidden pattern. */
 export const bannedHeading = ({ pattern, description, message }: BannedHeading): Rule =>
   defineRule({
     meta: { description },
@@ -33,11 +50,16 @@ export const bannedHeading = ({ pattern, description, message }: BannedHeading):
     }),
   });
 
+/** Settings for a length rule: a default limit and the rule's description. */
 export interface MaxLines {
   readonly fallback: number;
   readonly description: string;
 }
 
+/**
+ * Builds a rule that reports a document longer than its configured limit, ignoring trailing blank
+ * lines.
+ */
 export const maxLines = ({ fallback, description }: MaxLines): Rule =>
   defineRule({
     meta: { description },
@@ -55,6 +77,10 @@ export const maxLines = ({ fallback, description }: MaxLines): Rule =>
     }),
   });
 
+/**
+ * Rule that reports prose using capitalized emphasis words instead of plain instructions.
+ * @hime5 y8.shapes.no-shouting
+ */
 export const noShouting: Rule = defineRule({
   meta: { description: "No MUST, CRITICAL, MANDATORY or IMPORTANT in capitals as emphasis" },
   create: (context) => ({
@@ -73,6 +99,10 @@ export const noShouting: Rule = defineRule({
   }),
 });
 
+/**
+ * Rule that reports prose whose wording expires, so documents state what holds without dates.
+ * @hime5 y8.shapes.no-time-sensitive
+ */
 export const noTimeSensitive: Rule = defineRule({
   meta: { description: "No wording that expires, such as dates or as of" },
   create: (context) => ({
@@ -88,11 +118,13 @@ export const noTimeSensitive: Rule = defineRule({
   }),
 });
 
+/** Settings for a title rule: its description and how to compute the title a file should have. */
 export interface TitleRule {
   readonly description: string;
   readonly expected: (context: RuleContext) => Option.Option<string>;
 }
 
+/** Builds a rule requiring a level 1 title and, when one is expected, that the title matches it. */
 export const titleRule = ({ description, expected }: TitleRule): Rule =>
   defineRule({
     meta: { description },

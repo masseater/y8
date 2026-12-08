@@ -28,13 +28,27 @@ import type {
 import { lintFiles } from "./lint.test.support.ts";
 import { definePlugin, defineRule } from "./rules.ts";
 
+/**
+ * Node platform runtime shared by every lint test and disposed after them.
+ * @hime5 y8.test.lint.services
+ */
 const services = ManagedRuntime.make(nodeServices);
 
 afterAll(() => services.dispose());
 
+/**
+ * Markdown with two headings and a trailing-space line, giving rules something to report.
+ * @hime5 y8.test.lint.document
+ */
 const DOCUMENT = "# Title\n\n## Section\n\nSome text here.   \n";
+
+/**
+ * Headings the sample counting rule allows when it is configured without a limit.
+ * @hime5 y8.test.lint.default-max-headings
+ */
 const DEFAULT_MAX = 1;
 
+/** Lints the sample Markdown in a fresh temporary project with a given config. */
 const lintDocument = (
   config: Y8Config,
 ): Effect.Effect<
@@ -101,6 +115,7 @@ test("a rule can be turned off by any of its names", () =>
     expect(diagnostics).toStrictEqual([]);
   }).pipe(services.runPromise));
 
+/** Visitor of the sample TypeScript rule that reports every heading past the configured limit. */
 const countHeadings = (context: RuleContext): Visitors => {
   const found: string[] = [];
   const max = Number(context.options["max"] ?? DEFAULT_MAX);
@@ -115,6 +130,10 @@ const countHeadings = (context: RuleContext): Visitors => {
   };
 };
 
+/**
+ * Sample TypeScript rule that limits headings, used to check tree visits and UTF-16 columns.
+ * @hime5 y8.test.lint.heading-count-rule
+ */
 const headingCount = defineRule({
   meta: { description: "Limit the number of headings" },
   create: countHeadings,
@@ -139,6 +158,7 @@ test("rules for a plugin that is not configured fail loudly", () =>
     expect(failure.message).toContain("missing");
   }).pipe(services.runPromise));
 
+/** Pairs each finding's path with its rule, for comparing which files a rule fired in. */
 const rulesOf = (diagnostics: readonly Diagnostic[]): readonly string[] =>
   pipe(
     diagnostics,
@@ -160,6 +180,7 @@ test("overrides change the rules only for the files they match", () =>
     expect(rulesOf(diagnostics)).toStrictEqual(["docs/doc.md markdownlint/MD009"]);
   }).pipe(services.runPromise));
 
+/** Reads the frontmatter name of the document being linted, or none when it has no frontmatter. */
 const nameOf = (context: RuleContext): string =>
   pipe(
     Option.fromNullishOr(context.frontmatter),
@@ -168,6 +189,10 @@ const nameOf = (context: RuleContext): string =>
     Option.getOrElse(() => "none"),
   );
 
+/**
+ * Sample rule that reports the frontmatter name, used to check that rules see parsed YAML.
+ * @hime5 y8.test.lint.frontmatter-name-rule
+ */
 const frontmatterName = defineRule({
   meta: { description: "Report the frontmatter name" },
   create: (context) => ({
@@ -192,6 +217,10 @@ test("rules read the parsed YAML frontmatter", () =>
     ).toStrictEqual(["doc.md demo", "plain.md none"]);
   }).pipe(services.runPromise));
 
+/**
+ * Skill file with an invalid name, so agnix reports findings that can then be switched off.
+ * @hime5 y8.test.lint.invalid-skill
+ */
 const SKILL = "---\nname: Not_A_Name\ndescription: Demo skill.\n---\n\n# Demo\n";
 
 test("agnix checks agent files and its rules can be turned off by id", () =>

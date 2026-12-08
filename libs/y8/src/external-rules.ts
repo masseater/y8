@@ -10,9 +10,11 @@ import { runScriptRules } from "#/run-rules/index.ts";
 
 import { fromNative } from "./native-diagnostics.ts";
 
+/** Gives a view of the source the native addon kept for a file, if it kept one. */
 const viewOf = (result: NativeResult): Option.Option<SourceView> =>
   pipe(Option.fromNullishOr(result.source), Option.map(sourceView));
 
+/** Runs the TypeScript rules on one linted file. */
 const scriptedOne =
   (resolved: Resolved, project: Project) =>
   (result: NativeResult): readonly Diagnostic[] =>
@@ -29,6 +31,10 @@ const scriptedOne =
       Option.getOrElse((): readonly Diagnostic[] => []),
     );
 
+/**
+ * Gathers findings of plugin and TypeScript rules for linted files and applies inline directives to
+ * them.
+ */
 export const externalDiagnostics = Effect.fn("y8.external")(function* externalDiagnostics(input: {
   readonly results: readonly NativeResult[];
   readonly resolved: Resolved;
