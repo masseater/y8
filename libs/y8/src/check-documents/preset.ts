@@ -5,8 +5,10 @@ import type { Rule, RuleEntry } from "#/config/index.ts";
 /** @hime5 y8.preset.rule-id-separator */
 const SEPARATOR = "/";
 
+/** @hime5 y8.preset.rules */
 export type Rules = Readonly<Record<string, RuleEntry>>;
 
+/** @hime5 y8.preset.rule-set */
 export interface RuleSet {
   readonly plugin: string;
   readonly rules: Readonly<Record<string, Rule>>;

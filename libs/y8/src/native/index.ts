@@ -12,8 +12,10 @@ export { nativeDiagnosticsIn } from "./diagnostics.ts";
 
 export type NodeType = (typeof TAGS)[number];
 
+/** @hime5 y8.native.level */
 export type Level = "error" | "warning" | "info";
 
+/** @hime5 y8.native.native-diagnostic */
 export interface NativeDiagnostic {
   readonly line: number;
   readonly ruleNames: readonly string[];
@@ -24,6 +26,7 @@ export interface NativeDiagnostic {
   readonly severity: Exclude<Level, "info">;
 }
 
+/** @hime5 y8.native.plugin-diagnostic */
 export interface PluginDiagnostic {
   readonly rule: string;
   readonly line: number;
@@ -33,12 +36,14 @@ export interface PluginDiagnostic {
   readonly severity: Exclude<Level, "info">;
 }
 
+/** @hime5 y8.native.plugin-options */
 export interface PluginOptions {
   readonly name: string;
   readonly prefix: string;
   readonly rules: Readonly<Record<string, string>>;
 }
 
+/** @hime5 y8.native.native-result */
 export interface NativeResult {
   readonly path: string;
   readonly diagnostics: string;
@@ -47,6 +52,7 @@ export interface NativeResult {
   readonly source?: Uint8Array | null;
 }
 
+/** @hime5 y8.native.native-options */
 export interface NativeOptions {
   readonly config?: Readonly<Record<string, unknown>>;
   readonly inlineConfig?: boolean;
@@ -59,33 +65,39 @@ export interface NativeOptions {
   readonly cacheDir?: string;
 }
 
+/** @hime5 y8.native.external-finding */
 export interface ExternalFinding {
   readonly rule: string;
   readonly line: number;
   readonly column?: number;
 }
 
+/** @hime5 y8.native.finish-input */
 export interface FinishInput {
   readonly text: string;
   readonly used: string;
   readonly findings: readonly ExternalFinding[];
 }
 
+/** @hime5 y8.native.finish-options */
 export interface FinishOptions {
   readonly inlineConfig: boolean;
   readonly reportUnusedDirectives: boolean;
 }
 
+/** @hime5 y8.native.finish-output */
 export interface FinishOutput {
   readonly suppressed: readonly boolean[];
   readonly unused: string;
 }
 
+/** @hime5 y8.native.source-file */
 export interface SourceFile {
   readonly path: string;
   readonly text: string;
 }
 
+/** @hime5 y8.native.native */
 export interface Native {
   readonly lint: (files: readonly SourceFile[], options: NativeOptions) => readonly NativeResult[];
   readonly lintPaths: (

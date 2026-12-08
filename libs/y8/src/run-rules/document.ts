@@ -33,14 +33,17 @@ const LINKS = [
   "wiki",
 ] as const;
 
+/** @hime5 y8.document.document */
 export interface Document {
   readonly root: MarkdownNode;
   readonly textOf: (node: MarkdownNode) => string;
   readonly positionOf: (offset: number) => Position;
 }
 
+/** @hime5 y8.document.data */
 type Data = Readonly<Record<string, unknown>>;
 
+/** @hime5 y8.document.fields */
 interface Fields {
   readonly view: SourceView;
   readonly type: NodeType;
@@ -101,6 +104,7 @@ export const once = <Value>(make: () => Value): (() => Value) => {
     );
 };
 
+/** @hime5 y8.document.tree */
 interface Tree {
   readonly at: (id: number) => MarkdownNode;
   readonly field: (id: number, field: number) => number;

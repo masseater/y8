@@ -18,6 +18,7 @@ const FIRST_LINE = 1;
 /** @hime5 y8.run.line-break */
 const LINE_BREAK = /\r\n|\r|\n/u;
 
+/** @hime5 y8.run.script-input */
 export interface ScriptInput {
   readonly path: string;
   readonly source: SourceView;
@@ -25,6 +26,7 @@ export interface ScriptInput {
   readonly project: Project;
 }
 
+/** @hime5 y8.run.handler */
 type Handler = (node: MarkdownNode) => void;
 
 const handlerOf = (visitor: Visitors, key: keyof Visitors): Option.Option<Handler> =>
@@ -46,6 +48,7 @@ const walk = (visitors: readonly Visitors[], node: MarkdownNode): void => {
   visit(visitors, `${node.type}${EXIT}`, node);
 };
 
+/** @hime5 y8.run.extras */
 type Extras = Partial<{
   readonly column: number;
   readonly length: number;

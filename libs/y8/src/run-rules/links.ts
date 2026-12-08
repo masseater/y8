@@ -9,6 +9,7 @@ import type { NativeResult, SourceFile } from "#/native/index.ts";
 
 import { documentOf } from "./document.ts";
 
+/** @hime5 y8.links.link-at */
 export interface LinkAt {
   readonly path: string;
   readonly line: number;

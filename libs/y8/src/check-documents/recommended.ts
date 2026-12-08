@@ -15,6 +15,7 @@ const markdownStyle = (): Y8Config => ({
   },
 });
 
+/** @hime5 y8.recommended.recommended-options */
 export type RecommendedOptions = DocumentsOptions;
 
 export const recommended = (options: RecommendedOptions = {}): Y8Config => ({

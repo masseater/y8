@@ -16,29 +16,34 @@ const START = 0;
 
 export type { Setting } from "@r_masseater/lint-host";
 
+/** @hime5 y8.resolve.script-rule */
 export interface ScriptRule {
   readonly id: string;
   readonly rule: Rule;
   readonly setting: Setting;
 }
 
+/** @hime5 y8.resolve.builtin-rules */
 export interface BuiltinRules {
   readonly name: BuiltinPlugin;
   readonly prefix: string;
   readonly rules: Readonly<Record<string, Severity>>;
 }
 
+/** @hime5 y8.resolve.resolved */
 export interface Resolved {
   readonly core: Readonly<Record<string, unknown>>;
   readonly scripts: readonly ScriptRule[];
   readonly builtins: readonly BuiltinRules[];
 }
 
+/** @hime5 y8.resolve.rule-id */
 interface RuleId {
   readonly plugin: string;
   readonly name: string;
 }
 
+/** @hime5 y8.resolve.plugin-entry */
 type PluginEntry = readonly [string, Plugin];
 
 const ruleIdOf = (id: string): RuleId =>

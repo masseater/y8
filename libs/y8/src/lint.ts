@@ -12,6 +12,7 @@ import type { FileGroup, Resolved } from "#/rule/index.ts";
 import { externalDiagnostics } from "./external-rules.ts";
 import { builtinOf } from "./native-diagnostics.ts";
 
+/** @hime5 y8.lint.lint-input */
 export interface LintInput {
   readonly root: string;
   readonly files: readonly string[];

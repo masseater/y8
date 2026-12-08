@@ -1,6 +1,7 @@
 import { groupOf } from "@r_masseater/node-repo/text";
 import { Array as Arr, Match, Option, Result, String as Str, pipe } from "effect";
 
+/** @hime5 y8.source-reference.github-reference-type */
 export interface GithubReference {
   readonly kind: "github";
   readonly owner: string;
@@ -10,12 +11,14 @@ export interface GithubReference {
   readonly ref: Option.Option<string>;
 }
 
+/** @hime5 y8.source-reference.npm-reference-type */
 export interface NpmReference {
   readonly kind: "npm";
   readonly name: string;
   readonly version: Option.Option<string>;
 }
 
+/** @hime5 y8.source-reference.reference */
 export type Reference = GithubReference | NpmReference;
 
 /** @hime5 y8.source-reference.reference-scheme */

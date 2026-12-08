@@ -6,6 +6,7 @@ import { nativeDiagnosticsIn } from "#/native/index.ts";
 import type { NativeDiagnostic, NativeResult } from "#/native/index.ts";
 import { BUILTIN } from "#/rule/index.ts";
 
+/** @hime5 y8.native-diagnostics.range-fields */
 type RangeFields = Partial<{ readonly column: number; readonly length: number }>;
 
 const rangeOf = (diagnostic: NativeDiagnostic): RangeFields =>

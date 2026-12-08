@@ -16,6 +16,7 @@ const SHOUTING = /\b(?:MUST|CRITICAL|MANDATORY|IMPORTANT)\b/u;
 const EXPIRING =
   /\b(?:as of|currently|until (?:january|february|march|april|may|june|july|august|september|october|november|december|\d{4}))\b|\b(?:january|february|march|april|may|june|july|august|september|october|november|december) \d{4}\b|\b\d{4}-\d{2}-\d{2}\b|\d{4}年\d{1,2}月|現時点|現在のところ/iu;
 
+/** @hime5 y8.shapes.banned-heading */
 export interface BannedHeading {
   readonly pattern: RegExp;
   readonly description: string;
@@ -38,6 +39,7 @@ export const bannedHeading = ({ pattern, description, message }: BannedHeading):
     }),
   });
 
+/** @hime5 y8.shapes.max-lines */
 export interface MaxLines {
   readonly fallback: number;
   readonly description: string;
@@ -95,6 +97,7 @@ export const noTimeSensitive: Rule = defineRule({
   }),
 });
 
+/** @hime5 y8.shapes.title-rule */
 export interface TitleRule {
   readonly description: string;
   readonly expected: (context: RuleContext) => Option.Option<string>;

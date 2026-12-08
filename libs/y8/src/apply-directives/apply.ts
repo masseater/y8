@@ -13,6 +13,7 @@ import type {
   NativeResult,
 } from "#/native/index.ts";
 
+/** @hime5 y8.apply.target */
 interface Target {
   readonly path: string;
   readonly text: string;

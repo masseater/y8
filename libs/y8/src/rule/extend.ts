@@ -3,8 +3,10 @@ import { Array as Arr, Option, pipe } from "effect";
 
 import type { Y8Config } from "#/config/index.ts";
 
+/** @hime5 y8.extend.layer */
 type Layer = Omit<Y8Config, "extends">;
 
+/** @hime5 y8.extend.switch */
 type Switch = "inlineConfig" | "reportUnusedDirectives" | "cache";
 
 const lastOf =

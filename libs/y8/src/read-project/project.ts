@@ -35,6 +35,7 @@ const manifestFrom =
       Option.map((data): PackageManifest => ({ directory, data })),
     );
 
+/** @hime5 y8.project.project-input */
 export interface ProjectInput {
   readonly root: string;
   readonly projectFiles: readonly string[];

@@ -9,13 +9,16 @@ const KEY_SEPARATOR = ",";
 /** @hime5 y8.override.data-first-arity */
 const DATA_FIRST_ARITY = 2;
 
+/** @hime5 y8.override.file-group */
 export interface FileGroup {
   readonly config: Y8Config;
   readonly files: readonly string[];
 }
 
+/** @hime5 y8.override.rules */
 type Rules = Readonly<Record<string, RuleEntry>>;
 
+/** @hime5 y8.override.member */
 interface Member {
   readonly path: string;
   readonly indexes: readonly number[];

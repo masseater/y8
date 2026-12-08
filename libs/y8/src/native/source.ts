@@ -64,6 +64,7 @@ export const TAGS = [
   "other",
 ] as const;
 
+/** @hime5 y8.source.source-view */
 export interface SourceView {
   readonly nodeCount: number;
   readonly nodes: Uint32Array;

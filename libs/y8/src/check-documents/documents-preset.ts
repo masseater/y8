@@ -28,6 +28,7 @@ const DOCUMENTS: RuleSet = {
 /** @hime5 y8.documents-preset.documents-plugin */
 export const documentsPlugin: Plugin = definePlugin({ rules: DOCUMENTS.rules });
 
+/** @hime5 y8.documents-preset.documents-options */
 export interface DocumentsOptions {
   readonly emails?: readonly string[];
 }

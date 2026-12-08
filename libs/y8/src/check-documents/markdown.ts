@@ -36,12 +36,14 @@ const SECTION_LEVEL = 2;
 /** @hime5 y8.markdown.one */
 const ONE = 1;
 
+/** @hime5 y8.markdown.heading */
 export interface Heading {
   readonly node: MarkdownNode;
   readonly level: number;
   readonly text: string;
 }
 
+/** @hime5 y8.markdown.section */
 export interface Section {
   readonly heading: Heading;
   readonly blocks: readonly MarkdownNode[];
