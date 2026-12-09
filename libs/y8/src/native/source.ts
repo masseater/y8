@@ -64,7 +64,6 @@ export const TAG = {
   other: "other",
 } as const;
 
-/** @hime5 y8.source.tags */
 export const TAGS = [
   TAG.document,
   TAG.paragraph,
