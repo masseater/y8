@@ -21,6 +21,7 @@ import type { Section } from "#/check-documents/markdown.ts";
 import { numberOption } from "#/check-documents/options.ts";
 import { bannedHeading, maxLines, titleRule } from "#/check-documents/shapes.ts";
 import type { MarkdownNode, PackageManifest, Rule, RuleContext } from "#/config/index.ts";
+import { TAG } from "#/native/index.ts";
 import { defineRule } from "#/rule/index.ts";
 
 /** @hime5 y8.readme-rules.summary-sentences */
@@ -87,7 +88,7 @@ export const readmeSummary: Rule = defineRule({
       const next = pipe(
         leadingBlocks(context),
         Arr.drop(ONE),
-        Arr.dropWhile((node) => node.type === "blockQuote" || isImageBlock(context)(node)),
+        Arr.dropWhile((node) => node.type === TAG.blockQuote || isImageBlock(context)(node)),
         Arr.head,
       );
       const isSummary = pipe(
@@ -111,7 +112,7 @@ export const readmeSummary: Rule = defineRule({
 const isDocsLink =
   (context: RuleContext) =>
   (node: MarkdownNode): boolean =>
-    node.type === "link" &&
+    node.type === TAG.link &&
     pipe(
       externalDestinationOf(node),
       Option.exists(
@@ -129,7 +130,7 @@ export const readmeUsage: Rule = defineRule({
       const nodes = descendants(context.root);
       const hasCode = pipe(
         nodes,
-        Arr.some((node) => node.type === "codeBlock"),
+        Arr.some((node) => node.type === TAG.codeBlock),
       );
       const hasDocs = pipe(nodes, Arr.some(isDocsLink(context)));
       if (Option.isSome(publishedManifest(context)) && !hasCode && !hasDocs) {
@@ -220,7 +221,7 @@ const linkCount = (section: Section): number =>
   pipe(
     section.blocks,
     Arr.flatMap(descendants),
-    Arr.filter((node) => node.type === "link"),
+    Arr.filter((node) => node.type === TAG.link),
   ).length;
 
 /** @hime5 y8.readme-rules.readme-no-inline-project-docs */

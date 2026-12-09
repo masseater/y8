@@ -4,7 +4,7 @@ import { Array as Arr, Effect, Option, pipe } from "effect";
 import type { MarkdownNode } from "#/config/index.ts";
 import { failedWith } from "#/errors.ts";
 import type { Y8Error } from "#/errors.ts";
-import { native, sourceView } from "#/native/index.ts";
+import { native, sourceView, TAG } from "#/native/index.ts";
 import type { NativeResult, SourceFile } from "#/native/index.ts";
 
 import { documentOf } from "./document.ts";
@@ -27,7 +27,7 @@ const destinationOf = (node: MarkdownNode): Option.Option<string> =>
 
 const linkNodes = (node: MarkdownNode): readonly MarkdownNode[] => {
   const below = pipe(node.children, Arr.flatMap(linkNodes));
-  if (node.type === "link") {
+  if (node.type === TAG.link) {
     return [node, ...below];
   }
   return below;

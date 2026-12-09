@@ -5,6 +5,7 @@ export { NO_PATH, describeReference, referenceOf } from "#/check-documents/index
 export type { GithubReference, NpmReference, Reference } from "#/check-documents/index.ts";
 export type { LintInput } from "./lint.ts";
 export { Y8Error } from "#/errors.ts";
+export { TAG } from "#/native/index.ts";
 export type {
   Diagnostic,
   Frontmatter,

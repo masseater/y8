@@ -1,7 +1,7 @@
 import { Array as Arr, Match, Option, pipe } from "effect";
 
 import type { MarkdownNode, Position } from "#/config/index.ts";
-import { FIELD, NODE_WORDS, TAGS } from "#/native/index.ts";
+import { FIELD, NODE_WORDS, TAG, TAGS } from "#/native/index.ts";
 import type { NodeType, SourceView } from "#/native/index.ts";
 
 /** @hime5 y8.document.none */
@@ -135,7 +135,7 @@ const nodeOf = (tree: Tree, view: SourceView, id: number): MarkdownNode => {
   const type = pipe(
     TAGS,
     Arr.get(tree.field(id, FIELD.tag)),
-    Option.getOrElse((): NodeType => "other"),
+    Option.getOrElse((): NodeType => TAG.other),
   );
   const children = once(() => childrenOf(tree, id));
   const data = once(() =>

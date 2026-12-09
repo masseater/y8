@@ -6,7 +6,7 @@ import type { Y8Error } from "#/errors.ts";
 
 import type { TAGS } from "./source.ts";
 
-export { FIELD, NODE_WORDS, TAGS, sourceView } from "./source.ts";
+export { FIELD, NODE_WORDS, TAG, TAGS, sourceView } from "./source.ts";
 export type { SourceView } from "./source.ts";
 export { nativeDiagnosticsIn } from "./diagnostics.ts";
 

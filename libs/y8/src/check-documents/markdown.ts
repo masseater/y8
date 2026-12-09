@@ -2,6 +2,7 @@ import { groupedUnder } from "@r_masseater/lint-host/collections";
 import { Array as Arr, Option, Predicate, String as Str, pipe } from "effect";
 
 import type { MarkdownNode, RuleContext } from "#/config/index.ts";
+import { TAG } from "#/native/index.ts";
 
 /** @hime5 y8.markdown.separator */
 const SEPARATOR = "/";
@@ -60,7 +61,7 @@ export const descendants = (node: MarkdownNode): readonly MarkdownNode[] => {
   return found;
 };
 
-const isTextual = (node: MarkdownNode): boolean => node.type === "text" || node.type === "code";
+const isTextual = (node: MarkdownNode): boolean => node.type === TAG.text || node.type === TAG.code;
 
 export const plainText =
   (context: RuleContext) =>
@@ -91,7 +92,7 @@ export const headingOf =
 export const headingsOf = (context: RuleContext): readonly Heading[] =>
   pipe(
     descendants(context.root),
-    Arr.filter((node) => node.type === "heading"),
+    Arr.filter((node) => node.type === TAG.heading),
     Arr.map(headingOf(context)),
   );
 
@@ -107,10 +108,10 @@ export const sectionLevel = SECTION_LEVEL;
 const isHeadingAtMost =
   (level: number) =>
   (node: MarkdownNode): boolean =>
-    node.type === "heading" && levelOf(node) <= level;
+    node.type === TAG.heading && levelOf(node) <= level;
 
 const asHeadingNode = (node: MarkdownNode): Option.Option<MarkdownNode> =>
-  Option.liftPredicate(node, (block) => block.type === "heading");
+  Option.liftPredicate(node, (block) => block.type === TAG.heading);
 
 const sectionsUnder = groupedUnder(asHeadingNode)((block: MarkdownNode, next: MarkdownNode) =>
   isHeadingAtMost(levelOf(block))(next),
@@ -131,16 +132,16 @@ export const matchesAny =
     );
 
 const isBadge = (node: MarkdownNode): boolean =>
-  node.type === "paragraph" &&
+  node.type === TAG.paragraph &&
   pipe(
     descendants(node),
-    Arr.some((child) => child.type === "image"),
+    Arr.some((child) => child.type === TAG.image),
   ) &&
   pipe(
     descendants(node),
     Arr.every((child) =>
       pipe(
-        ["image", "link", "text", "softBreak"],
+        [TAG.image, TAG.link, TAG.text, TAG.softBreak],
         Arr.some((type) => type === child.type),
       ),
     ),
@@ -152,7 +153,7 @@ const HTML_IMAGES = /^(?:\s*<img\b[^>]*>)+\s*$/iu;
 export const isImageBlock =
   (context: RuleContext) =>
   (node: MarkdownNode): boolean =>
-    isBadge(node) || (node.type === "htmlBlock" && HTML_IMAGES.test(context.textOf(node)));
+    isBadge(node) || (node.type === TAG.htmlBlock && HTML_IMAGES.test(context.textOf(node)));
 
 export const leadingBlocks = (context: RuleContext): readonly MarkdownNode[] =>
   pipe(context.root.children, Arr.dropWhile(isBadge));
@@ -160,7 +161,7 @@ export const leadingBlocks = (context: RuleContext): readonly MarkdownNode[] =>
 export const titleOf = (context: RuleContext): Option.Option<Heading> =>
   pipe(
     Arr.head(leadingBlocks(context)),
-    Option.filter((node) => node.type === "heading" && levelOf(node) === TITLE_LEVEL),
+    Option.filter((node) => node.type === TAG.heading && levelOf(node) === TITLE_LEVEL),
     Option.map((node) => headingOf(context)(node)),
   );
 
@@ -217,7 +218,7 @@ const nodesWhere =
   (context: RuleContext): readonly MarkdownNode[] =>
     pipe(descendants(context.root), Arr.filter(accepts));
 
-export const linksOf = nodesWhere((node) => node.type === "link" || node.type === "image");
+export const linksOf = nodesWhere((node) => node.type === TAG.link || node.type === TAG.image);
 
 export const localTargetOf =
   (context: RuleContext) =>
@@ -235,11 +236,11 @@ const isInCode = (node: MarkdownNode): boolean =>
     Option.fromNullishOr(node.parent),
     Option.match({
       onNone: () => false,
-      onSome: (parent) => parent.type === "codeBlock" || isInCode(parent),
+      onSome: (parent) => parent.type === TAG.codeBlock || isInCode(parent),
     }),
   );
 
-export const proseNodes = nodesWhere((node) => node.type === "text" && !isInCode(node));
+export const proseNodes = nodesWhere((node) => node.type === TAG.text && !isInCode(node));
 
 /** @hime5 y8.markdown.skill-file */
 export const SKILL_FILE = /(?:^|\/)skills\/(?<name>[^/]+)\/SKILL\.md$/u;
