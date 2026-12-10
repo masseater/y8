@@ -3,7 +3,6 @@ export type { RecommendedOptions } from "./recommended.ts";
 export { NO_PATH, describeReference, referenceOf } from "./source-reference.ts";
 export type { GithubReference, NpmReference, Reference } from "./source-reference.ts";
 export {
-  SKILL_FILE,
   afterTitle,
   descendants,
   destinationOf,
@@ -25,6 +24,7 @@ export {
   sectionLevel,
   sectionsOf,
   sentenceCount,
+  skillNameFromPath,
   skillNamesIn,
   subHeadingsOf,
   titleOf,

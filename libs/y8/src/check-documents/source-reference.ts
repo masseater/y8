@@ -1,5 +1,5 @@
 import { groupOf } from "@r_masseater/node-repo/text";
-import { Array as Arr, Match, Option, Result, String as Str, pipe } from "effect";
+import { Array as Arr, Match, Option, Predicate, Result, String as Str, pipe } from "effect";
 
 /** @hime5 y8.source-reference.github-reference-type */
 export interface GithubReference {
@@ -22,11 +22,31 @@ export interface NpmReference {
 export type Reference = GithubReference | NpmReference;
 
 /** @hime5 y8.source-reference.reference-scheme */
-export const REFERENCE_SCHEME = /^(?<scheme>github|npm):/u;
+const GITHUB_SCHEME = "github:";
+
+/** @hime5 y8.source-reference.npm-scheme */
+const NPM_SCHEME = "npm:";
+
+export const hasReferenceScheme = (text: string): boolean =>
+  Str.startsWith(GITHUB_SCHEME)(text) || Str.startsWith(NPM_SCHEME)(text);
 
 /** @hime5 y8.source-reference.branch-link */
-const BRANCH_LINK =
-  /^https:\/\/github\.com\/(?<owner>[A-Za-z\d](?:[A-Za-z\d-]*[A-Za-z\d])?)\/(?<repo>[\w.-]+)\/(?:tree|blob)\/(?<ref>[^/#?]+)(?:\/(?<path>[^#?]*[^/#?]))?(?:[#?].*)?$/u;
+const GITHUB_HOST = "github.com";
+
+/** @hime5 y8.source-reference.owner-pattern */
+const OWNER_PATTERN = /^[A-Za-z\d](?:[A-Za-z\d-]*[A-Za-z\d])?$/u;
+
+/** @hime5 y8.source-reference.repo-pattern */
+const REPO_PATTERN = /^[\w.-]+$/u;
+
+/** @hime5 y8.source-reference.branch-kinds */
+const BRANCH_KINDS: ReadonlySet<string> = new Set(["tree", "blob"]);
+
+/** @hime5 y8.source-reference.min-branch-segments */
+const MIN_BRANCH_SEGMENTS = 4;
+
+/** @hime5 y8.source-reference.trailing-segment */
+const TRAILING_SEGMENT = 1;
 
 /** @hime5 y8.source-reference.commit-hash */
 const COMMIT = /^[0-9a-f]{40}$/u;
@@ -52,7 +72,7 @@ const SYMBOL = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/u;
 const LINE_ANCHOR = /^L\d+(?:-L\d+)?$/u;
 
 /** @hime5 y8.source-reference.unusable-segment */
-const UNUSABLE_SEGMENT = /^\.{0,2}$/u;
+const UNUSABLE_SEGMENTS: ReadonlySet<string> = new Set(["", ".", ".."]);
 
 /** @hime5 y8.source-reference.path-separator */
 const SEPARATOR = "/";
@@ -71,7 +91,7 @@ const pathProblem = (path: string): Option.Option<string> => {
     () =>
       pipe(
         segments,
-        Arr.some((segment) => UNUSABLE_SEGMENT.test(segment)),
+        Arr.some((segment) => UNUSABLE_SEGMENTS.has(segment)),
       ),
   );
 };
@@ -149,7 +169,7 @@ const npmReference = (destination: string): Result.Result<Reference, string> => 
 };
 
 export const parseReference = (destination: string): Result.Result<Reference, string> => {
-  if (Option.contains(groupOf("scheme")(REFERENCE_SCHEME.exec(destination)), "npm")) {
+  if (Str.startsWith(NPM_SCHEME)(destination)) {
     return npmReference(destination);
   }
   return githubReference(destination);
@@ -185,35 +205,76 @@ export const describeReference = (reference: Reference): string =>
     }),
   );
 
-export const branchLinkReference = (destination: string): Option.Option<Reference> => {
-  const found = BRANCH_LINK.exec(destination);
-  const branch = pipe(
-    groupOf("ref")(found),
-    Option.filter((ref) => !COMMIT.test(ref)),
-  );
-  return pipe(
-    Option.all({ owner: groupOf("owner")(found), repo: groupOf("repo")(found), ref: branch }),
-    Option.map(({ owner, repo, ref }): Reference => ({
-      kind: "github",
-      owner,
-      repo,
-      path: Option.getOrElse(groupOf("path")(found), () => NO_PATH),
-      symbol: Option.none(),
-      ref: Option.some(ref),
-    })),
-  );
+const trimTrailingEmpty = (rest: readonly string[]): readonly string[] => {
+  if (Option.contains(Arr.last(rest), "")) {
+    return Arr.dropRight(rest, TRAILING_SEGMENT);
+  }
+  return rest;
 };
+
+const pathOf = (rest: readonly string[]): string => {
+  const trimmed = trimTrailingEmpty(rest);
+  if (Arr.isReadonlyArrayNonEmpty(trimmed)) {
+    return Arr.join(trimmed, SEPARATOR);
+  }
+  return NO_PATH;
+};
+
+const isValidBranchHeader = (
+  owner: string | undefined,
+  repo: string | undefined,
+  kind: string | undefined,
+): owner is string =>
+  Predicate.isString(owner) &&
+  Predicate.isString(repo) &&
+  Predicate.isString(kind) &&
+  OWNER_PATTERN.test(owner) &&
+  REPO_PATTERN.test(repo) &&
+  BRANCH_KINDS.has(kind);
+
+const isValidBranchRef = (ref: string | undefined): ref is string =>
+  Predicate.isString(ref) && Str.isNonEmpty(ref) && !COMMIT.test(ref);
+
+const branchReferenceOf = (url: URL): Option.Option<Reference> => {
+  if (url.protocol !== "https:" || url.hostname !== GITHUB_HOST) {
+    return Option.none();
+  }
+  const rawParts = Str.split(url.pathname, SEPARATOR);
+  const [, owner, repo, kind, ref, ...rest] = rawParts;
+  if (
+    rawParts.length <= MIN_BRANCH_SEGMENTS ||
+    !isValidBranchHeader(owner, repo, kind) ||
+    !Predicate.isString(repo) ||
+    !isValidBranchRef(ref)
+  ) {
+    return Option.none();
+  }
+  return Option.some({
+    kind: "github",
+    owner,
+    repo,
+    path: pathOf(rest),
+    symbol: Option.none(),
+    ref: Option.some(ref),
+  });
+};
+
+export const branchLinkReference = (destination: string): Option.Option<Reference> =>
+  pipe(
+    Option.liftThrowable((raw: string) => new URL(raw))(destination),
+    Option.flatMap(branchReferenceOf),
+  );
 
 export const referenceOf = (destination: string): Option.Option<Reference> =>
   pipe(
-    Option.liftPredicate(destination, (text) => REFERENCE_SCHEME.test(text)),
+    Option.liftPredicate(destination, hasReferenceScheme),
     Option.flatMap((text) => Result.getSuccess(parseReference(text))),
     Option.orElse(() => branchLinkReference(destination)),
   );
 
 export const referenceProblem = (destination: string): Option.Option<string> =>
   pipe(
-    Option.liftPredicate(destination, (text) => REFERENCE_SCHEME.test(text)),
+    Option.liftPredicate(destination, hasReferenceScheme),
     Option.flatMap((text) =>
       Result.match(parseReference(text), {
         onFailure: Option.some,

@@ -1,5 +1,6 @@
 import { groupedUnder } from "@r_masseater/lint-host/collections";
 import { Array as Arr, Option, Predicate, String as Str, pipe } from "effect";
+import { parseFragment } from "parse5";
 
 import type { MarkdownNode, RuleContext } from "#/config/index.ts";
 import { TAG } from "#/native/index.ts";
@@ -13,17 +14,24 @@ const PARENT = "..";
 /** @hime5 y8.markdown.current */
 const CURRENT = ".";
 
-/** @hime5 y8.markdown.scheme */
-const SCHEME = /^[a-z][a-z\d+.-]*:/iu;
-
 /** @hime5 y8.markdown.protocol-relative */
 const PROTOCOL_RELATIVE = "//";
 
-/** @hime5 y8.markdown.suffix */
-const SUFFIX = /[#?].*$/u;
+const stripSuffix = (destination: string): string =>
+  pipe(
+    Str.split(destination, "#"),
+    Arr.head,
+    Option.getOrElse(() => ""),
+    (withoutHash) =>
+      pipe(
+        Str.split(withoutHash, "?"),
+        Arr.head,
+        Option.getOrElse(() => ""),
+      ),
+  );
 
 /** @hime5 y8.markdown.backticks */
-const BACKTICKS = /^`+|`+$/gu;
+const BACKTICK = "`";
 
 /** @hime5 y8.markdown.sentence-end */
 const SENTENCE_END = /[.!?。！？](?=\s|$)/gu;
@@ -36,6 +44,18 @@ const SECTION_LEVEL = 2;
 
 /** @hime5 y8.markdown.one */
 const ONE = 1;
+
+const stripEdgeBackticks = (text: string): string => {
+  let start = 0;
+  let end = text.length;
+  while (start < end && text[start] === BACKTICK) {
+    start += ONE;
+  }
+  while (end > start && text[end - ONE] === BACKTICK) {
+    end -= ONE;
+  }
+  return Str.slice(start, end)(text);
+};
 
 /** @hime5 y8.markdown.heading */
 export interface Heading {
@@ -69,7 +89,7 @@ export const plainText =
     pipe(
       descendants(node),
       Arr.filter(isTextual),
-      Arr.map((part) => Str.replaceAll(BACKTICKS, "")(context.textOf(part))),
+      Arr.map((part) => stripEdgeBackticks(context.textOf(part))),
       Arr.join(""),
       Str.trim,
     );
@@ -147,13 +167,27 @@ const isBadge = (node: MarkdownNode): boolean =>
     ),
   );
 
-/** @hime5 y8.markdown.html-images */
-const HTML_IMAGES = /^(?:\s*<img\b[^>]*>)+\s*$/iu;
+const isHtmlImages = (html: string): boolean => {
+  const { childNodes } = parseFragment(html);
+  let hasImage = false;
+  for (const child of childNodes) {
+    if (child.nodeName === "img") {
+      hasImage = true;
+    } else if (!(
+      child.nodeName === "#text" &&
+      "value" in child &&
+      Str.isEmpty(Str.trim(child.value))
+    )) {
+      return false;
+    }
+  }
+  return hasImage;
+};
 
 export const isImageBlock =
   (context: RuleContext) =>
   (node: MarkdownNode): boolean =>
-    isBadge(node) || (node.type === TAG.htmlBlock && HTML_IMAGES.test(context.textOf(node)));
+    isBadge(node) || (node.type === TAG.htmlBlock && isHtmlImages(context.textOf(node)));
 
 export const leadingBlocks = (context: RuleContext): readonly MarkdownNode[] =>
   pipe(context.root.children, Arr.dropWhile(isBadge));
@@ -199,7 +233,7 @@ const decoded = (path: string): string =>
   );
 
 const isExternal = (destination: string): boolean =>
-  SCHEME.test(destination) || Str.startsWith(PROTOCOL_RELATIVE)(destination);
+  URL.canParse(destination) || Str.startsWith(PROTOCOL_RELATIVE)(destination);
 
 export const destinationOf = (node: MarkdownNode): Option.Option<string> =>
   pipe(Option.fromNullishOr(node.data["destination"]), Option.filter(Predicate.isString));
@@ -226,7 +260,7 @@ export const localTargetOf =
     pipe(
       internalDestinationOf(node),
       Option.filter((destination) => !Str.startsWith(SEPARATOR)(destination)),
-      Option.map((destination) => decoded(Str.replace(SUFFIX, "")(destination))),
+      Option.map((destination) => decoded(stripSuffix(destination))),
       Option.filter(Str.isNonEmpty),
       Option.flatMap((target) => normalized(joinPath(directoryOf(context.filename), target))),
     );
@@ -243,7 +277,30 @@ const isInCode = (node: MarkdownNode): boolean =>
 export const proseNodes = nodesWhere((node) => node.type === TAG.text && !isInCode(node));
 
 /** @hime5 y8.markdown.skill-file */
-export const SKILL_FILE = /(?:^|\/)skills\/(?<name>[^/]+)\/SKILL\.md$/u;
+const SKILL_DIRECTORY = "skills";
+
+/** @hime5 y8.markdown.skill-filename */
+const SKILL_FILENAME = "SKILL.md";
+
+/** @hime5 y8.markdown.skill-segments */
+const SKILL_SEGMENTS = 3;
+
+/** @hime5 y8.markdown.skill-name-offset */
+const TWO = 2;
+
+export const skillNameFromPath = (path: string): Option.Option<string> => {
+  const parts = Str.split(path, SEPARATOR);
+  if (parts.length < SKILL_SEGMENTS) {
+    return Option.none();
+  }
+  const file = Arr.get(parts, parts.length - ONE);
+  const name = Arr.get(parts, parts.length - TWO);
+  const directory = Arr.get(parts, parts.length - SKILL_SEGMENTS);
+  if (!Option.contains(file, SKILL_FILENAME) || !Option.contains(directory, SKILL_DIRECTORY)) {
+    return Option.none();
+  }
+  return pipe(name, Option.filter(Str.isNonEmpty));
+};
 
 /** @hime5 y8.markdown.skill-names-by */
 const skillNamesBy = new WeakMap<RuleContext["filesUnder"], readonly string[]>();
@@ -251,14 +308,7 @@ const skillNamesBy = new WeakMap<RuleContext["filesUnder"], readonly string[]>()
 const skillNamesOf = (filesUnder: RuleContext["filesUnder"]): readonly string[] =>
   pipe(
     filesUnder(""),
-    Arr.flatMap((path) =>
-      pipe(
-        Option.fromNullishOr(SKILL_FILE.exec(path)),
-        Option.flatMap((match) => Option.fromNullishOr(match.groups)),
-        Option.flatMap((groups) => Option.fromNullishOr(groups["name"])),
-        Option.toArray,
-      ),
-    ),
+    Arr.flatMap((path) => Option.toArray(skillNameFromPath(path))),
     Arr.dedupe,
   );
 

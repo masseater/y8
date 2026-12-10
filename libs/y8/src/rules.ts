@@ -1,6 +1,5 @@
 export { definePlugin, defineRule } from "#/rule/index.ts";
 export {
-  SKILL_FILE,
   afterTitle,
   descendants,
   destinationOf,
@@ -22,6 +21,7 @@ export {
   sectionLevel,
   sectionsOf,
   sentenceCount,
+  skillNameFromPath,
   skillNamesIn,
   subHeadingsOf,
   titleOf,

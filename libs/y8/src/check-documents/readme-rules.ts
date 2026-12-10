@@ -36,21 +36,72 @@ const ONE = 1;
 /** @hime5 y8.readme-rules.separator */
 const SEPARATOR = "/";
 
-/** @hime5 y8.readme-rules.docs-link */
-const DOCS_LINK = /doc|guide|ドキュメント/iu;
+/** @hime5 y8.readme-rules.docs-keywords */
+const DOCS_KEYWORDS = ["doc", "guide", "ドキュメント"] as const;
 
-/** @hime5 y8.readme-rules.skills-heading */
-const SKILLS_HEADING = /skill|スキル/iu;
+/** @hime5 y8.readme-rules.skills-keywords */
+const SKILLS_KEYWORDS = ["skill", "スキル"] as const;
 
 /** @hime5 y8.readme-rules.skill-file */
-const SKILL_FILE = /(?:^|\/)SKILL\.md$/u;
+const SKILL_FILE = "SKILL.md";
 
-/** @hime5 y8.readme-rules.project-docs */
-const PROJECT_DOCS =
-  /^(?:contribut\w*|changelog|change log|security|code of conduct|貢献|コントリビュー\w*|変更履歴|セキュリティ|行動規範)$/iu;
+const isSkillFile = (path: string): boolean =>
+  path === SKILL_FILE || Str.endsWith(`${SEPARATOR}${SKILL_FILE}`)(path);
 
-/** @hime5 y8.readme-rules.always-shipped */
-const ALWAYS_SHIPPED = /^(?:package\.json|readme[^/]*|license[^/]*|licence[^/]*)$/iu;
+/** @hime5 y8.readme-rules.project-doc-headings */
+const PROJECT_DOC_HEADINGS = new Set([
+  "changelog",
+  "change log",
+  "security",
+  "code of conduct",
+  "貢献",
+  "変更履歴",
+  "セキュリティ",
+  "行動規範",
+]);
+
+/** @hime5 y8.readme-rules.project-doc-prefixes */
+const PROJECT_DOC_PREFIXES = ["contribut", "コントリビュー"] as const;
+
+const hasDocsKeyword = (text: string): boolean => {
+  const lower = Str.toLowerCase(text);
+  return pipe(
+    DOCS_KEYWORDS,
+    Arr.some((keyword) => Str.includes(keyword)(lower)),
+  );
+};
+
+const isSkillsHeading = (text: string): boolean => {
+  const lower = Str.toLowerCase(text);
+  return pipe(
+    SKILLS_KEYWORDS,
+    Arr.some((keyword) => Str.includes(keyword)(lower)),
+  );
+};
+
+const isProjectDocsHeading = (text: string): boolean => {
+  const lower = Str.toLowerCase(text);
+  if (PROJECT_DOC_HEADINGS.has(lower)) {
+    return true;
+  }
+  return pipe(
+    PROJECT_DOC_PREFIXES,
+    Arr.some((prefix) => Str.startsWith(prefix)(lower)),
+  );
+};
+
+const isAlwaysShipped = (path: string): boolean => {
+  if (Str.includes(SEPARATOR)(path)) {
+    return false;
+  }
+  const lower = Str.toLowerCase(path);
+  return (
+    lower === "package.json" ||
+    Str.startsWith("readme")(lower) ||
+    Str.startsWith("license")(lower) ||
+    Str.startsWith("licence")(lower)
+  );
+};
 
 /** @hime5 y8.readme-rules.summary-types */
 const SUMMARY_TYPES: readonly string[] = ["paragraph"];
@@ -116,7 +167,7 @@ const isDocsLink =
     pipe(
       externalDestinationOf(node),
       Option.exists(
-        (destination) => DOCS_LINK.test(destination) || DOCS_LINK.test(plainText(context)(node)),
+        (destination) => hasDocsKeyword(destination) || hasDocsKeyword(plainText(context)(node)),
       ),
     );
 
@@ -144,10 +195,7 @@ export const readmeUsage: Rule = defineRule({
 });
 
 const shipsSkills = (context: RuleContext, manifest: PackageManifest): boolean =>
-  pipe(
-    context.filesUnder(joinPath(manifest.directory, "skills")),
-    Arr.some((path) => SKILL_FILE.test(path)),
-  );
+  pipe(context.filesUnder(joinPath(manifest.directory, "skills")), Arr.some(isSkillFile));
 
 /** @hime5 y8.readme-rules.readme-agent-skills */
 export const readmeAgentSkills: Rule = defineRule({
@@ -160,7 +208,7 @@ export const readmeAgentSkills: Rule = defineRule({
         Option.filter(() =>
           pipe(
             proseNodes(context),
-            Arr.every((node) => !SKILLS_HEADING.test(context.textOf(node))),
+            Arr.every((node) => !isSkillsHeading(context.textOf(node))),
           ),
         ),
       );
@@ -231,7 +279,7 @@ export const readmeNoInlineProjectDocs: Rule = defineRule({
     document: (): void => {
       const found = pipe(
         sectionsOf(context),
-        Arr.filter(({ heading }) => PROJECT_DOCS.test(heading.text)),
+        Arr.filter(({ heading }) => isProjectDocsHeading(heading.text)),
         Arr.filter((section) => section.blocks.length > ONE || linkCount(section) > ONE),
       );
       for (const section of found) {
@@ -252,7 +300,7 @@ const filesOf = (manifest: PackageManifest): Option.Option<readonly string[]> =>
   );
 
 const isShipped = (patterns: readonly string[], path: string): boolean =>
-  ALWAYS_SHIPPED.test(path) ||
+  isAlwaysShipped(path) ||
   pipe(
     patterns,
     Arr.some(
