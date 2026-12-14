@@ -30,8 +30,8 @@
     "LICENSE",
     "dist",
     "logo.svg",
-    "skills/apply-y8-presets",
-    "skills/lint-markdown"
+    "skills/lint-markdown",
+    "skills/write-markdown-rules"
   ],
   "type": "module",
   "sideEffects": false,
