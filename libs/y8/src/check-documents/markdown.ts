@@ -33,8 +33,8 @@ const stripSuffix = (destination: string): string =>
 /** @hime5 y8.markdown.backticks */
 const BACKTICK = "`";
 
-/** @hime5 y8.markdown.sentence-end */
-const SENTENCE_END = /[.!?。！？](?=\s|$)/gu;
+/** @hime5 y8.markdown.sentence-ends */
+const SENTENCE_ENDS = ".!?。！？";
 
 /** @hime5 y8.markdown.title-level */
 const TITLE_LEVEL = 1;
@@ -202,8 +202,25 @@ export const titleOf = (context: RuleContext): Option.Option<Heading> =>
 export const afterTitle = (context: RuleContext): Option.Option<MarkdownNode> =>
   Arr.get(leadingBlocks(context), ONE);
 
+export const characterAt = (text: string, at: number): string =>
+  pipe(
+    text,
+    Str.charAt(at),
+    Option.getOrElse(() => ""),
+  );
+
+const endsSentence = (text: string, at: number): boolean =>
+  Str.includes(characterAt(text, at))(SENTENCE_ENDS) &&
+  Str.isEmpty(Str.trim(characterAt(text, at + ONE)));
+
 export const sentenceCount = (text: string): number =>
-  Math.max(ONE, Arr.fromIterable(Str.matchAll(SENTENCE_END)(text)).length);
+  Math.max(
+    ONE,
+    pipe(
+      Arr.makeBy(text.length, (at) => at),
+      Arr.filter((at) => endsSentence(text, at)),
+    ).length,
+  );
 
 export const directoryOf = (file: string): string =>
   pipe(Str.split(file, SEPARATOR), Arr.dropRight(ONE), Arr.join(SEPARATOR));
