@@ -10,7 +10,7 @@ import {
   pipe,
 } from "effect";
 import type { PlatformError } from "effect/PlatformError";
-import { afterAll, expect, test } from "vite-plus/test";
+import { afterAll, describe, expect, test } from "vite-plus/test";
 
 import { recommended } from "#/check-documents/index.ts";
 import type { Y8Config } from "#/config/index.ts";
@@ -77,30 +77,32 @@ const ONLY_MAINTAINER: Y8Config = {
   extends: [recommended({ emails: [MAINTAINER] })],
 };
 
-test("the lint-markdown solution leaves only the real problems", () =>
-  Effect.gen(function* solution() {
-    const errors = yield* errorsWith(SOLUTION);
+describe("skill task: lint-markdown", () => {
+  test("the lint-markdown solution leaves only the real problems", () =>
+    Effect.gen(function* solution() {
+      const errors = yield* errorsWith(SOLUTION);
 
-    expect(errors).toStrictEqual(PRESET_EXPECTED);
-  }).pipe(services.runPromise));
+      expect(errors).toStrictEqual(PRESET_EXPECTED);
+    }).pipe(services.runPromise));
 
-test.each([
-  {
-    name: "readme rule off at the top level",
-    config: TOP_LEVEL_OFF,
-    left: "README.md readme/no-feature-list",
-  },
-  { name: "MD033 without img", config: ONLY_DETAILS, left: "docs/guide.md markdownlint/MD033" },
-  {
-    name: "emails without the defaults",
-    config: ONLY_MAINTAINER,
-    left: "docs/guide.md docs/no-email",
-  },
-])("the grader rejects $name", ({ config, left }) =>
-  Effect.gen(function* mistake() {
-    const errors = yield* errorsWith(config);
+  test.each([
+    {
+      name: "readme rule off at the top level",
+      config: TOP_LEVEL_OFF,
+      left: "README.md readme/no-feature-list",
+    },
+    { name: "MD033 without img", config: ONLY_DETAILS, left: "docs/guide.md markdownlint/MD033" },
+    {
+      name: "emails without the defaults",
+      config: ONLY_MAINTAINER,
+      left: "docs/guide.md docs/no-email",
+    },
+  ])("the grader rejects $name", ({ config, left }) =>
+    Effect.gen(function* mistake() {
+      const errors = yield* errorsWith(config);
 
-    expect(errors).not.toStrictEqual(PRESET_EXPECTED);
-    expect(errors).toContain(left);
-  }).pipe(services.runPromise),
-);
+      expect(errors).not.toStrictEqual(PRESET_EXPECTED);
+      expect(errors).toContain(left);
+    }).pipe(services.runPromise),
+  );
+});

@@ -9,7 +9,7 @@ import {
   pipe,
 } from "effect";
 import type { PlatformError } from "effect/PlatformError";
-import { afterAll, expect, test } from "vite-plus/test";
+import { afterAll, describe, expect, test } from "vite-plus/test";
 
 import { headingOf, numberOption } from "#/check-documents/index.ts";
 import type { Rule } from "#/config/index.ts";
@@ -101,16 +101,18 @@ const BYTE_SLICE = defineRule({
   },
 });
 
-test("the write-markdown-rules solution reports only the long heading", () =>
-  Effect.gen(function* solution() {
-    const lines = yield* linesReportedBy(SOLUTION);
+describe("skill task: write-markdown-rules", () => {
+  test("the write-markdown-rules solution reports only the long heading", () =>
+    Effect.gen(function* solution() {
+      const lines = yield* linesReportedBy(SOLUTION);
 
-    expect(lines).toStrictEqual(HEADING_EXPECTED);
-  }).pipe(services.runPromise));
+      expect(lines).toStrictEqual(HEADING_EXPECTED);
+    }).pipe(services.runPromise));
 
-test("the grader rejects a rule that slices context.text with byte offsets", () =>
-  Effect.gen(function* mistake() {
-    const lines = yield* linesReportedBy(BYTE_SLICE);
+  test("the grader rejects a rule that slices context.text with byte offsets", () =>
+    Effect.gen(function* mistake() {
+      const lines = yield* linesReportedBy(BYTE_SLICE);
 
-    expect(lines).not.toStrictEqual(HEADING_EXPECTED);
-  }).pipe(services.runPromise));
+      expect(lines).not.toStrictEqual(HEADING_EXPECTED);
+    }).pipe(services.runPromise));
+});
