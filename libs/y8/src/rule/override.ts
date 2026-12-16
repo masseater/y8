@@ -1,4 +1,4 @@
-import { selects } from "@r_masseater/path-kit";
+import { selects } from "@r_masseater/quinvaro/glob";
 import { Array as Arr, Function as Fn, Option, Record as Rec, pipe } from "effect";
 
 import type { Override, RuleEntry, Y8Config } from "#/config/index.ts";
