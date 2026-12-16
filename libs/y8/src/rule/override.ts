@@ -1,4 +1,4 @@
-import { selects } from "@r_masseater/quinvaro/glob";
+import { appliesTo } from "@r_masseater/lint-host";
 import { Array as Arr, Function as Fn, Option, Record as Rec, pipe } from "effect";
 
 import type { Override, RuleEntry, Y8Config } from "#/config/index.ts";
@@ -24,16 +24,11 @@ interface Member {
   readonly indexes: readonly number[];
 }
 
-const applies =
-  (path: string) =>
-  (override: Override): boolean =>
-    selects(override.files)(path);
-
 const matchingIndexes = (config: Y8Config, path: string): readonly number[] =>
   pipe(
     config.overrides ?? [],
     Arr.flatMap((override, index) =>
-      Option.toArray(Option.liftPredicate(index, () => applies(path)(override))),
+      Option.toArray(Option.liftPredicate(index, () => appliesTo(path)(override))),
     ),
   );
 

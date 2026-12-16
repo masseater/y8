@@ -4,6 +4,7 @@ export { NO_PATH, describeReference, referenceOf } from "./source-reference.ts";
 export type { GithubReference, NpmReference, Reference } from "./source-reference.ts";
 export {
   afterTitle,
+  codeTextOf,
   descendants,
   destinationOf,
   directoryOf,

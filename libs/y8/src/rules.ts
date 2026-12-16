@@ -1,6 +1,7 @@
 export { definePlugin, defineRule } from "#/rule/index.ts";
 export {
   afterTitle,
+  codeTextOf,
   descendants,
   destinationOf,
   directoryOf,

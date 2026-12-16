@@ -1,8 +1,8 @@
-import type { RuleEntry, RuleOptions, Severity } from "@r_masseater/lint-host";
+import type { Override, RuleEntry, RuleOptions, Severity } from "@r_masseater/lint-host";
 
 import type { NodeType } from "#/native/index.ts";
 
-export type { RuleEntry, RuleOptions, Severity } from "@r_masseater/lint-host";
+export type { Override, RuleEntry, RuleOptions, Severity } from "@r_masseater/lint-host";
 
 /** @hime5 y8.types.position */
 export interface Position {
@@ -84,12 +84,6 @@ export type BuiltinPlugin = "agnix";
 export interface Plugin {
   readonly rules?: Readonly<Record<string, Rule>>;
   readonly builtin?: BuiltinPlugin;
-}
-
-/** @hime5 y8.types.override */
-export interface Override {
-  readonly files: readonly string[];
-  readonly rules: Readonly<Record<string, RuleEntry>>;
 }
 
 /** @hime5 y8.types.y8-config */

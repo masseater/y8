@@ -83,13 +83,18 @@ export const descendants = (node: MarkdownNode): readonly MarkdownNode[] => {
 
 const isTextual = (node: MarkdownNode): boolean => node.type === TAG.text || node.type === TAG.code;
 
+export const codeTextOf =
+  (context: RuleContext) =>
+  (node: MarkdownNode): string =>
+    stripEdgeBackticks(context.textOf(node));
+
 export const plainText =
   (context: RuleContext) =>
   (node: MarkdownNode): string =>
     pipe(
       descendants(node),
       Arr.filter(isTextual),
-      Arr.map((part) => stripEdgeBackticks(context.textOf(part))),
+      Arr.map(codeTextOf(context)),
       Arr.join(""),
       Str.trim,
     );

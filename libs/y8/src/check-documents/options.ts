@@ -1,3 +1,4 @@
+import { numberOption as optionNumber } from "@r_masseater/lint-host";
 import { Array as Arr, Option, Predicate, pipe } from "effect";
 
 import type { RuleContext } from "#/config/index.ts";
@@ -39,9 +40,6 @@ export const stringListsOption =
     );
 
 export const numberOption =
-  ({ key, fallback }: OptionKey<number>) =>
+  (key: OptionKey<number>) =>
   (context: RuleContext): number =>
-    pipe(
-      optionAs(Predicate.isNumber)(key)(context),
-      Option.getOrElse(() => fallback),
-    );
+    optionNumber(key)(context.options);
