@@ -1,3 +1,4 @@
+import { ancestors } from "@r_masseater/quinvaro/path";
 import { Array as Arr, Effect, Option, Predicate, Schema, String as Str, pipe } from "effect";
 
 import type { PackageManifest, Project } from "#/config/index.ts";
@@ -9,16 +10,6 @@ const MANIFEST = "package.json";
 
 /** @hime5 y8.project.separator */
 const SEPARATOR = "/";
-
-/** @hime5 y8.project.one */
-const ONE = 1;
-
-const ancestorsOf = (file: string): readonly string[] => {
-  const parts = Str.split(file, SEPARATOR);
-  return Arr.makeBy(parts.length, (index) =>
-    pipe(parts, Arr.take(parts.length - ONE - index), Arr.join(SEPARATOR)),
-  );
-};
 
 const manifestFileOf = (directory: string): string =>
   pipe([directory, MANIFEST], Arr.filter(Str.isNonEmpty), Arr.join(SEPARATOR));
@@ -57,7 +48,7 @@ export const readProject = Effect.fn("y8.project")(function* readProject(input: 
   const all = Arr.fromIterable(listed);
   const directories = pipe(
     input.files,
-    Arr.flatMap(ancestorsOf),
+    Arr.flatMap(ancestors),
     Arr.dedupe,
     Arr.filter((directory) => listed.has(manifestFileOf(directory))),
   );
@@ -84,7 +75,7 @@ export const readProject = Effect.fn("y8.project")(function* readProject(input: 
     under: (directory): readonly string[] => pipe(all, Arr.filter(isUnder(directory))),
     manifestOf: (file): PackageManifest | undefined =>
       pipe(
-        ancestorsOf(file),
+        ancestors(file),
         Arr.findFirst((directory) => Option.fromNullishOr(manifests.get(directory))),
         Option.getOrUndefined,
       ),

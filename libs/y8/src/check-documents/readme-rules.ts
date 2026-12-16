@@ -1,3 +1,4 @@
+import { below } from "@r_masseater/quinvaro/path";
 import { Array as Arr, Option, Predicate, String as Str, pipe } from "effect";
 import { minimatch } from "minimatch";
 
@@ -309,19 +310,6 @@ const isShipped = (patterns: readonly string[], path: string): boolean =>
     ),
   );
 
-const relativeTo = (directory: string, path: string): Option.Option<string> =>
-  pipe(
-    Option.liftPredicate(directory, Str.isNonEmpty),
-    Option.match({
-      onNone: () => Option.some(path),
-      onSome: (base) =>
-        pipe(
-          Option.liftPredicate(path, Str.startsWith(`${base}${SEPARATOR}`)),
-          Option.map(Str.slice(base.length + SEPARATOR.length)),
-        ),
-    }),
-  );
-
 /** @hime5 y8.readme-rules.readme-no-unshipped-links */
 export const readmeNoUnshippedLinks: Rule = defineRule({
   meta: { description: "A published README links only files that the package ships" },
@@ -335,7 +323,7 @@ export const readmeNoUnshippedLinks: Rule = defineRule({
               target,
               Option.filter((path) =>
                 pipe(
-                  relativeTo(manifest.directory, path),
+                  below(manifest.directory)(path),
                   Option.match({
                     onNone: () => true,
                     onSome: (inner) => !isShipped(patterns, inner),
