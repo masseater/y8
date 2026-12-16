@@ -1,4 +1,4 @@
-import { ancestors } from "@r_masseater/quinvaro/path";
+import { ancestors } from "@r_masseater/quinvaro";
 import { Array as Arr, Effect, Option, Predicate, Schema, String as Str, pipe } from "effect";
 
 import type { PackageManifest, Project } from "#/config/index.ts";

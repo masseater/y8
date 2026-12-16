@@ -1,4 +1,4 @@
-import { below } from "@r_masseater/quinvaro/path";
+import { below } from "@r_masseater/quinvaro";
 import { Array as Arr, Option, Predicate, String as Str, pipe } from "effect";
 import { minimatch } from "minimatch";
 
