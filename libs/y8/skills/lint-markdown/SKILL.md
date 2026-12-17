@@ -10,7 +10,7 @@ Its built-in rules are markdownlint's MD001 to MD060 and give the same results.
 
 ## Setup
 
-Install `@r_masseater/y8` with its peers `effect`, `@effect/platform-node` and `vite-plus`, then add the `y8` section.
+Install `@r_masseater/y8` with its peers `effect`, `@effect/platform-node-shared` and `vite-plus`, then add the `y8` section.
 The side-effect import of `@r_masseater/y8/vite` types the `y8` key; without it `defineConfig` rejects the key.
 
 ```ts
