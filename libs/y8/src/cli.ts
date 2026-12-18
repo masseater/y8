@@ -13,6 +13,7 @@ export const runCli = (): void => {
     description: manifest.description,
     section: y8Section,
     pathspecs: markdownPathspecs,
+    needsProjectFiles: true,
     lint,
     format,
     failWith: failedWith,
