@@ -68,7 +68,7 @@ export default defineConfig({
 ```
 
 The rule's ID is `<plugin key>/<rule key>`, here `local/heading-length`.
-Check: `npx y8` prints `local/heading-length` findings for headings over 60 characters.
+Check: `vp exec y8` prints `local/heading-length` findings for headings over 60 characters.
 
 ## Core Patterns
 
@@ -228,5 +228,5 @@ Set `"local/<rule>": "off"` for rules you do not want, or keep them in a plugin 
 ## Completion
 
 1. A Vitest test calls `lint` with a fixture that breaks the rule and one that follows it, with `projectFiles` listing every file, and asserts the rule ID and line of each finding.
-2. `npx y8` in the project prints the rule's findings with the ID `<plugin key>/<rule key>`.
+2. `vp exec y8` in the project prints the rule's findings with the ID `<plugin key>/<rule key>`.
 3. A `<!-- y8-disable-next-line <plugin key>/<rule key> -->` comment above a finding silences it, which shows the ID is the one users will write.

@@ -29,7 +29,7 @@ export default defineConfig({
 Run it from the directory that holds `vite.config.ts`:
 
 ```sh
-npx y8
+vp exec y8
 ```
 
 Check: the command prints one line per finding as `path:line:column severity rule message`, and exits 0 when no finding has severity `error`.
@@ -133,7 +133,7 @@ Set `inlineConfig: false` to ignore all such comments.
 ### Run the command
 
 `y8` with no arguments lints the files `git ls-files -co --exclude-standard -- '*.md'` lists: tracked and untracked files that `.gitignore` does not exclude, in every directory.
-Arguments are git pathspecs that replace `*.md`, so give Markdown patterns: `npx y8 'docs/*.md'`.
+Arguments are git pathspecs that replace `*.md`, so give Markdown patterns: `vp exec y8 'docs/*.md'`.
 The directory must be inside a git work tree.
 
 Results of the built-in rules are cached in `node_modules/.cache/y8`, keyed by file content, config and y8 build; set `cache: false` in the `y8` section to turn the cache off.
@@ -204,8 +204,8 @@ A program that calls `lint({ root, files })` must leave those files out of `file
 
 ## Completion
 
-1. Run `npx y8` in the project; it exits 0 and prints no `error` line.
-2. Break one rule you changed on purpose in a scratch Markdown file and run `npx y8 <that file>`; the finding appears with the rule ID and severity you configured.
+1. Run `vp exec y8` in the project; it exits 0 and prints no `error` line.
+2. Break one rule you changed on purpose in a scratch Markdown file and run `vp exec y8 <that file>`; the finding appears with the rule ID and severity you configured.
 3. If the run stops with `rules name plugins that are not configured`, the named prefix is missing from `plugins` or misspelled in `rules` or `overrides`.
 
 ## 出典
