@@ -64,7 +64,7 @@ const settledOf =
     return Arr.appendAll(keptOf(target, output), unused);
   };
 
-export const applyDirectives = Effect.fn("y8.directives")(function* applyDirectives({
+export const applyDirectives = Effect.fn(function* applyDirectives({
   results,
   external,
   options,

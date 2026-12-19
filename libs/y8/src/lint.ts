@@ -64,7 +64,7 @@ const lintGroup = (
   root: string,
   project: Project,
 ): ((group: FileGroup) => Effect.Effect<readonly Diagnostic[], Y8Error>) =>
-  Effect.fn("y8.lint.group")(function* group(input: FileGroup) {
+  Effect.fn(function* group(input: FileGroup) {
     const resolved = resolve(input.config);
     const options = yield* nativeOptions(root, resolved, input.config);
     const results = yield* callAddon({
@@ -84,7 +84,7 @@ const lintGroup = (
     return [...builtin, ...external];
   });
 
-export const lint = Effect.fn("y8.lint")(function* lint(input: LintInput) {
+export const lint = Effect.fn(function* lint(input: LintInput) {
   const config = flattenConfig(input.config ?? {});
   yield* checkPlugins(config);
   const project = yield* readProject({

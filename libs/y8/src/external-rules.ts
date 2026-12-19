@@ -29,7 +29,7 @@ const scriptedOne =
       Option.getOrElse((): readonly Diagnostic[] => []),
     );
 
-export const externalDiagnostics = Effect.fn("y8.external")(function* externalDiagnostics(input: {
+export const externalDiagnostics = Effect.fn(function* externalDiagnostics(input: {
   readonly results: readonly NativeResult[];
   readonly resolved: Resolved;
   readonly project: Project;

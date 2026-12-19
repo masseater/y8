@@ -43,7 +43,7 @@ const prefixOf = (directory: string): string =>
 const isUnder = (directory: string): ((path: string) => boolean) =>
   Str.startsWith(prefixOf(directory));
 
-export const readProject = Effect.fn("y8.project")(function* readProject(input: ProjectInput) {
+export const readProject = Effect.fn(function* readProject(input: ProjectInput) {
   const listed: ReadonlySet<string> = new Set([...input.projectFiles, ...input.files]);
   const all = Arr.fromIterable(listed);
   const directories = pipe(
