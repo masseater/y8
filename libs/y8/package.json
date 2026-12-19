@@ -65,7 +65,7 @@
     "provenance": true
   },
   "dependencies": {
-    "@r_masseater/node-repo": "workspace:^",
+    "@r_masseater/node-repo": "workspace:*",
     "mdast-util-from-markdown": "catalog:",
     "mdast-util-frontmatter": "catalog:",
     "micromark-extension-frontmatter": "catalog:",
@@ -78,7 +78,7 @@
     "@effect/platform-node-shared": "catalog:",
     "@r_masseater/lint-host": "workspace:*",
     "@r_masseater/quinvaro": "workspace:*",
-    "@r_masseater/workers-otel": "workspace:>=0.1.0",
+    "@r_masseater/workers-otel": "workspace:*",
     "@types/node": "catalog:",
     "effect": "catalog:stack",
     "vite": "catalog:",
