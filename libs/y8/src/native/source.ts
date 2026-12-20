@@ -1,4 +1,11 @@
-import { STRING_WORDS, WORD, aligned, fieldsOf, spanText, wordsOf } from "@r_masseater/lint-host";
+import {
+  STRING_WORDS,
+  WORD,
+  aligned,
+  fieldsOf,
+  spanText,
+  wordsOf,
+} from "@r_masseater/vpa-lintframe/addon";
 
 /** @hime5 y8.source.empty */
 const EMPTY = 0;

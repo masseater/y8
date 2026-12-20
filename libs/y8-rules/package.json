@@ -1,0 +1,90 @@
+{
+  "name": "@r_masseater/y8-rules",
+  "version": "0.1.0",
+  "description": "The official rules of @r_masseater/y8: the rules of markdownlint, agent configuration checks from agnix, checks for documents and READMEs, and recommended() that turns them on.",
+  "keywords": [
+    "agents-md",
+    "lint",
+    "markdown",
+    "markdownlint",
+    "readme",
+    "skill-md",
+    "tanstack-intent",
+    "vite-plus"
+  ],
+  "homepage": "https://github.com/masseater/y8/tree/main/libs/y8-rules#readme",
+  "bugs": {
+    "url": "https://github.com/masseater/y8/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/masseater/y8.git",
+    "directory": "libs/y8-rules"
+  },
+  "files": [
+    "LICENSE",
+    "dist",
+    "skills"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#/*": "./src/*",
+    "#native": "./native/node/plugin.ts",
+    "#package.json": "./package.json"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": "./dist/index.mjs",
+      "./package.json": "./package.json"
+    },
+    "access": "public",
+    "provenance": true
+  },
+  "dependencies": {
+    "@r_masseater/node-repo": "catalog:",
+    "@r_masseater/quinvaro": "catalog:",
+    "minimatch": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@r_masseater/vpa": "catalog:",
+    "@r_masseater/vpa-lintframe": "catalog:",
+    "@r_masseater/y8": "workspace:*",
+    "@types/node": "catalog:",
+    "effect": "catalog:stack",
+    "publint": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:stack"
+  },
+  "peerDependencies": {
+    "@effect/platform-node-shared": "^4.1.0",
+    "@r_masseater/vpa-lintframe": "catalog:",
+    "@r_masseater/y8": "workspace:*",
+    "effect": "^4.1.0",
+    "vite": "*",
+    "vite-plus": ">=1.10.0"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=26.13.1"
+  },
+  "native": {
+    "binary": "y8-rules",
+    "targets": [
+      "darwin-arm64",
+      "linux-x64-gnu",
+      "win32-x64-msvc"
+    ]
+  }
+}

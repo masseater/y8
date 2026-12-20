@@ -1,8 +1,8 @@
-import type { Override, RuleEntry, RuleOptions, Severity } from "@r_masseater/lint-host";
+import type { RuleMeta, RuleOptions } from "@r_masseater/vpa-lintframe";
 
 import type { NodeType } from "#/native/index.ts";
 
-export type { Override, RuleEntry, RuleOptions, Severity } from "@r_masseater/lint-host";
+export type { RuleOptions } from "@r_masseater/vpa-lintframe";
 
 /** @hime5 y8.types.position */
 export interface Position {
@@ -72,41 +72,11 @@ export type Visitors = Readonly<
 >;
 
 /** @hime5 y8.types.rule */
-export interface Rule {
-  readonly meta: { readonly description: string; readonly tags?: readonly string[] };
+export interface Rule extends RuleMeta {
+  readonly meta: {
+    readonly description: string;
+    readonly readsOtherFiles?: boolean;
+    readonly tags?: readonly string[];
+  };
   readonly create: (context: RuleContext) => Visitors;
-}
-
-/** @hime5 y8.types.builtin-plugin */
-export type BuiltinPlugin = "agnix";
-
-/** @hime5 y8.types.plugin */
-export interface Plugin {
-  readonly rules?: Readonly<Record<string, Rule>>;
-  readonly builtin?: BuiltinPlugin;
-}
-
-/** @hime5 y8.types.y8-config */
-export interface Y8Config {
-  readonly extends?: readonly Y8Config[];
-  readonly plugins?: Readonly<Record<string, Plugin>>;
-  readonly rules?: Readonly<Record<string, RuleEntry>>;
-  readonly ignores?: readonly string[];
-  readonly inlineConfig?: boolean;
-  readonly reportUnusedDirectives?: boolean;
-  readonly cache?: boolean;
-  readonly overrides?: readonly Override[];
-}
-
-/** @hime5 y8.types.diagnostic */
-export interface Diagnostic {
-  readonly path: string;
-  readonly line: number;
-  readonly column?: number;
-  readonly length?: number;
-  readonly rule: string;
-  readonly message: string;
-  readonly detail?: string;
-  readonly context?: string;
-  readonly severity: Exclude<Severity, "off">;
 }

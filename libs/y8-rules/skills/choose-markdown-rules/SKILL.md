@@ -1,0 +1,102 @@
+---
+name: choose-markdown-rules
+description: Use when deciding which Markdown rules a repository's y8 config turns on with @r_masseater/y8-rules, such as starting from recommended(), adding the agnix rules for agent files, turning on only the documents or readme rules, or changing the options and the files of one rule. Covers recommended(), documents(), readme(), markdownlint(), markdownStyle(), agnix(), the rule ids and options of the docs and readme rules, and the factories bannedHeading, maxLines, noShouting, noTimeSensitive and titleRule that build custom rules. For the y8 key, overrides and comments, use the lint-markdown skill of @r_masseater/y8.
+---
+
+# choose-markdown-rules
+
+`@r_masseater/y8-rules` holds the official rules for y8 as functions that return a config to put in `extends`.
+Each function registers its plugins and turns its rules on, so nothing runs until a function is in `extends` or a rule is in `rules`.
+
+## Setup
+
+Install `@r_masseater/y8-rules` next to `@r_masseater/y8`, then list the functions you want.
+
+```ts
+import { defineConfig } from "@r_masseater/vpa";
+import { y8 } from "@r_masseater/y8";
+import { agnix, recommended } from "@r_masseater/y8-rules";
+
+export default defineConfig({
+  y8: { extends: [recommended(), agnix()] },
+  run: { tasks: { y8: y8.task } },
+});
+```
+
+Check: `vp run y8` exits 0, or prints one line per finding with its rule id.
+
+## Core Patterns
+
+### Pick the functions
+
+- `recommended(options)` extends `markdownlint()`, `markdownStyle()`, `documents(options)` and `readme()`; this is the usual start.
+- `markdownlint()` turns on every markdownlint rule as `markdownlint/MD001` and so on, with markdownlint's defaults.
+- `markdownStyle()` adjusts them for prose that keeps one sentence per line: it turns off `MD013`, `MD034` and `MD060` and sets options for `MD024`, `MD026` and `MD033`.
+- `documents(options)` turns on the `docs/*` rules for every file; `options.emails` replaces the addresses `docs/no-email` allows.
+- `readme()` registers the `readme/*` rules, off at the top level and on for `**/README.md`.
+- `agnix()` turns on the agnix rules that check agent files such as `SKILL.md` and `AGENTS.md`, each as `agnix/<id>`; only agnix's errors are reported.
+
+[The rules of recommended()](references/preset-rules.md) lists every `docs/*` and `readme/*` rule with its options.
+
+### Change one rule
+
+Put the change after the function in the same config: a top-level `rules` entry beats the extended configs, and an `overrides` entry limits a change to some files.
+
+```ts
+import { recommended } from "@r_masseater/y8-rules";
+
+export const y8 = {
+  extends: [recommended()],
+  rules: { "docs/no-placeholder": "off" },
+  overrides: [
+    { files: ["docs/**"], rules: { "markdownlint/MD013": ["error", { line_length: 80 }] } },
+  ],
+};
+```
+
+A `readme/*` rule is changed only by an `overrides` entry for `**/README.md`, because `readme()` itself turns them on in an override.
+
+### Build a rule of your own
+
+The factories return a rule to register under your own plugin.
+
+```ts
+import { definePlugin } from "@r_masseater/y8";
+import { bannedHeading, maxLines } from "@r_masseater/y8-rules";
+
+export const local = definePlugin({
+  rules: {
+    "no-faq": bannedHeading({
+      pattern: /^faq$/iu,
+      description: "No FAQ heading",
+      message: "put the answer in the text",
+    }),
+    "short-file": maxLines({ fallback: 200, description: "A file stays short" }),
+  },
+});
+```
+
+`noShouting` and `noTimeSensitive` are ready-made rules, and `titleRule` builds a rule on the first heading.
+To write a rule that none of these fit, use <skill:@r_masseater/y8#write-markdown-rules>.
+
+## Common Mistakes
+
+### HIGH: setting a markdownlint alias
+
+Rule ids use the number: write `markdownlint/MD013`, not `markdownlint/line-length`; an unknown id stops the run before any file is read.
+
+### HIGH: expecting agnix warnings
+
+`agnix()` reports only the findings agnix gives as errors, so there is no `"warn"` and no way to see its warnings.
+
+## Completion
+
+1. Run `vp run y8`; the findings you expect appear with the rule ids you configured.
+2. Turn a rule off by its id from a finding and run again; that finding is gone and the others remain.
+
+## 出典
+
+- [index.ts](https://github.com/masseater/y8/blob/SHA/libs/y8-rules/src/index.ts)
+- [recommended.ts](https://github.com/masseater/y8/blob/SHA/libs/y8-rules/src/recommended.ts)
+- [markdownlint.ts](https://github.com/masseater/y8/blob/SHA/libs/y8-rules/src/markdownlint.ts)
+- [shapes.ts](https://github.com/masseater/y8/blob/SHA/libs/y8-rules/src/shapes.ts)

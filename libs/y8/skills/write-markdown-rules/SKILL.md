@@ -1,6 +1,6 @@
 ---
 name: write-markdown-rules
-description: Use when a project needs a Markdown check that markdownlint's rules do not cover and wants it as a TypeScript rule run by @r_masseater/y8, such as limiting heading length, requiring a section, or checking links against the files in the repository, and when testing such a rule from code with lint(). Covers defineRule and definePlugin, the visitors and node data of the Markdown tree, reading options, reporting positions, the helpers in @r_masseater/y8/rules, and what the rule can see of the repository. For turning rules on and off in vite.config.ts, use the lint-markdown skill of the same package.
+description: Use when a project needs a Markdown check that markdownlint's rules do not cover and wants it as a TypeScript rule run by @r_masseater/y8, such as limiting heading length, requiring a section, or checking links against the files in the repository, and when testing such a rule from code. Covers defineRule and definePlugin, the visitors and node data of the Markdown tree, reading options, reporting positions, the helpers of @r_masseater/y8, and what the rule can see of the repository. For turning rules on and off in vite.config.ts, use the lint-markdown skill of the same package.
 ---
 
 # write-markdown-rules
@@ -11,25 +11,15 @@ Rules are grouped in a plugin, and the plugin is registered under a key in the `
 
 ## 前提
 
-- <skill:@r_masseater/y8#lint-markdown> for the `y8` section, rule IDs, severities and overrides
-- [src/config/types.ts](https://github.com/masseater/ecosystems/blob/1d3bb83167ae97c8823d06ca779ba56b0f84759d/libs/y8/src/config/types.ts)
-- [src/run-rules/run.ts](https://github.com/masseater/ecosystems/blob/1d3bb83167ae97c8823d06ca779ba56b0f84759d/libs/y8/src/run-rules/run.ts)
-- [src/run-rules/document.ts](https://github.com/masseater/ecosystems/blob/1d3bb83167ae97c8823d06ca779ba56b0f84759d/libs/y8/src/run-rules/document.ts)
-- [src/rule/resolve.ts](https://github.com/masseater/ecosystems/blob/1d3bb83167ae97c8823d06ca779ba56b0f84759d/libs/y8/src/rule/resolve.ts)
-- [src/read-project/project.ts](https://github.com/masseater/ecosystems/blob/1d3bb83167ae97c8823d06ca779ba56b0f84759d/libs/y8/src/read-project/project.ts)
-- [src/check-documents/markdown.ts](https://github.com/masseater/ecosystems/blob/1d3bb83167ae97c8823d06ca779ba56b0f84759d/libs/y8/src/check-documents/markdown.ts)
-- [src/check-documents/general-rules.ts](https://github.com/masseater/ecosystems/blob/1d3bb83167ae97c8823d06ca779ba56b0f84759d/libs/y8/src/check-documents/general-rules.ts)
-- [src/lint.test.ts](https://github.com/masseater/ecosystems/blob/1d3bb83167ae97c8823d06ca779ba56b0f84759d/libs/y8/src/lint.test.ts)
-- [src/presets.test.ts](https://github.com/masseater/ecosystems/blob/1d3bb83167ae97c8823d06ca779ba56b0f84759d/libs/y8/src/presets.test.ts)
+- <skill:@r_masseater/y8#lint-markdown> for the `y8` key, rule ids, options and overrides
 
 ## Setup
 
 Write the rules in their own module and import it from `vite.config.ts`.
-Import from `@r_masseater/y8/rules`, which holds the rule API without the native linter.
 
 ```ts
 // markdown-rules.ts
-import { definePlugin, defineRule, headingOf, numberOption } from "@r_masseater/y8/rules";
+import { definePlugin, defineRule, headingOf, numberOption } from "@r_masseater/y8";
 
 const maxLength = numberOption({ key: "max", fallback: 40 });
 const segmenter = new Intl.Segmenter();
@@ -54,8 +44,8 @@ export const local = definePlugin({ rules: { "heading-length": headingLength } }
 
 ```ts
 // vite.config.ts
-import "@r_masseater/y8/vite";
-import { defineConfig } from "vite-plus";
+import { defineConfig } from "@r_masseater/vpa";
+import { y8 } from "@r_masseater/y8";
 
 import { local } from "./markdown-rules.ts";
 
@@ -64,11 +54,12 @@ export default defineConfig({
     plugins: { local },
     rules: { "local/heading-length": ["error", { max: 60 }] },
   },
+  run: { tasks: { y8: y8.task } },
 });
 ```
 
 The rule's ID is `<plugin key>/<rule key>`, here `local/heading-length`.
-Check: `vp exec y8` prints `local/heading-length` findings for headings over 60 characters.
+Check: `vp run y8` prints `local/heading-length` findings for headings over 60 characters.
 
 ## Core Patterns
 
@@ -108,7 +99,7 @@ Use `context.textOf(node)` for the node's source and `headingOf(context)(node).t
 - neither: line 1
 
 `detail` adds text that the command prints in brackets after the message.
-The severity comes from the config, never from the rule.
+A rule has no severity: it is on as `"error"` or off.
 
 ### Read options
 
@@ -130,7 +121,7 @@ Paths are relative to the repository root.
 `linksOf`, `localTargetOf`, `headingsOf`, `sectionsOf` and `titleOf` in `@r_masseater/y8/rules` give the links, link targets, headings and sections the built-in presets use.
 
 ```ts
-import { defineRule, linksOf, localTargetOf } from "@r_masseater/y8/rules";
+import { defineRule, linksOf, localTargetOf } from "@r_masseater/y8";
 import { Option } from "effect";
 
 export const noLinksIntoSrc = defineRule({
@@ -157,17 +148,19 @@ export const noLinksIntoSrc = defineRule({
 
 `localTargetOf` returns an Effect `Option` of the target resolved against the file's directory, without `#` or `?` parts.
 
-### Test the rule with lint()
+### Test the rule with the linter
 
-`lint` from `@r_masseater/y8` returns an Effect.
-Give it the repository root, the Markdown files to lint, and in `projectFiles` every file the rule may look up.
+`linter.check` of `@r_masseater/y8` lints the files that git lists in a directory.
+Write the fixture files into a temporary directory, run `git init` there, and give `check` the key, the root, the settings and no arguments.
 
 ```ts
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { lint } from "@r_masseater/y8";
+import { NodeServices } from "@effect/platform-node";
+import { linter } from "@r_masseater/y8";
 import { Effect } from "effect";
 import { expect, test } from "vite-plus/test";
 
@@ -176,25 +169,28 @@ import { local } from "./markdown-rules.ts";
 test("a long heading is reported", async () => {
   const root = mkdtempSync(join(tmpdir(), "rules-"));
   writeFileSync(join(root, "doc.md"), "# 見出し\n\n## これはとても長い日本語の見出しになります\n");
+  execFileSync("git", ["init", "-q"], { cwd: root });
 
-  const found = await Effect.runPromise(
-    lint({
-      root,
-      files: ["doc.md"],
-      projectFiles: ["doc.md"],
-      config: {
-        plugins: { local },
-        rules: { "local/heading-length": ["error", { max: 10 }] },
-      },
-    }),
+  const outcome = await Effect.runPromise(
+    linter
+      .check({
+        key: "y8",
+        root,
+        configFiles: [],
+        settings: {
+          plugins: { local },
+          rules: { "local/heading-length": ["error", { max: 10 }] },
+        },
+        arguments: [],
+      })
+      .pipe(Effect.provide(NodeServices.layer)),
   );
 
-  expect(found.filter((d) => d.rule === "local/heading-length").map((d) => d.line)).toEqual([3]);
+  expect(outcome.findings.map((finding) => finding.line)).toEqual([3]);
 });
 ```
 
-`lint` ignores the `ignores` setting and lints every file in `files`.
-A config naming a plugin that is not in `plugins` makes the Effect fail with a `Y8Error`.
+A settings object naming a rule id that no plugin has makes the Effect fail.
 
 ## Common Mistakes
 
@@ -214,19 +210,28 @@ const text = context.textOf(node);
 
 The offsets count UTF-8 bytes, so in a file with any non-ASCII text before or inside the node, `context.text.slice` returns the wrong characters, and the rule miscounts or reports the wrong place.
 
-### HIGH: calling `lint()` without `projectFiles`
+### MEDIUM: expecting a rule to run when the config only registers its plugin
 
-`exists`, `filesUnder` and `manifest` see only the files in `files` and `projectFiles`.
-Without `projectFiles`, a link to `src/index.ts` counts as missing and a rule that needs `package.json` finds none.
-The `y8` command passes every file git lists, so a rule that passes in the command and fails in a test is missing these files.
+Registering a plugin runs nothing.
+A rule runs when `rules` or an extended config gives it `"error"`.
 
-### MEDIUM: expecting a registered rule to stay off until configured
+### MEDIUM: reading other files without `readsOtherFiles`
 
-Every rule of a registered plugin runs at `error` unless the config gives it another severity.
-Set `"local/<rule>": "off"` for rules you do not want, or keep them in a plugin you do not register.
+y8 remembers the findings of a file until the file or its rules change.
+A rule that calls `exists`, `filesUnder`, `readText` or `manifestOf` must set `meta: { description, readsOtherFiles: true }`, or it keeps reporting a link as missing after the target is added.
 
 ## Completion
 
-1. A Vitest test calls `lint` with a fixture that breaks the rule and one that follows it, with `projectFiles` listing every file, and asserts the rule ID and line of each finding.
-2. `vp exec y8` in the project prints the rule's findings with the ID `<plugin key>/<rule key>`.
-3. A `<!-- y8-disable-next-line <plugin key>/<rule key> -->` comment above a finding silences it, which shows the ID is the one users will write.
+1. A Vitest test calls `linter.check` with a fixture that breaks the rule and one that follows it, and asserts the rule id and line of each finding.
+2. `vp run y8` in the project prints the rule's findings with the id `<plugin key>/<rule key>`.
+3. A `<!-- y8-disable-next-line <plugin key>/<rule key> -->` comment above a finding silences it, which shows the id is the one users will write.
+
+## 出典
+
+- [types.ts](https://github.com/masseater/y8/blob/SHA/libs/y8/src/config/types.ts)
+- [run.ts](https://github.com/masseater/y8/blob/SHA/libs/y8/src/run-rules/run.ts)
+- [document.ts](https://github.com/masseater/y8/blob/SHA/libs/y8/src/run-rules/document.ts)
+- [project.ts](https://github.com/masseater/y8/blob/SHA/libs/y8/src/read-project/project.ts)
+- [markdown.ts](https://github.com/masseater/y8/blob/SHA/libs/y8/src/markdown.ts)
+- [general-rules.ts](https://github.com/masseater/y8/blob/SHA/libs/y8-rules/src/general-rules.ts)
+- [lint.test.ts](https://github.com/masseater/y8/blob/SHA/libs/y8/src/lint.test.ts)

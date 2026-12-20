@@ -1,8 +1,8 @@
 import { ancestors } from "@r_masseater/quinvaro";
+import { toolFailed } from "@r_masseater/vpa";
 import { Array as Arr, Effect, Option, Predicate, Schema, String as Str, pipe } from "effect";
 
 import type { PackageManifest, Project } from "#/config/index.ts";
-import { failedWith } from "#/errors.ts";
 import { native } from "#/native/index.ts";
 
 /** @hime5 y8.project.manifest */
@@ -29,8 +29,8 @@ const manifestFrom =
 /** @hime5 y8.project.project-input */
 export interface ProjectInput {
   readonly root: string;
-  readonly projectFiles: readonly string[];
   readonly files: readonly string[];
+  readonly projectFiles: readonly string[];
 }
 
 const prefixOf = (directory: string): string =>
@@ -43,6 +43,7 @@ const prefixOf = (directory: string): string =>
 const isUnder = (directory: string): ((path: string) => boolean) =>
   Str.startsWith(prefixOf(directory));
 
+/** @stability experimental */
 export const readProject = Effect.fn(function* readProject(input: ProjectInput) {
   const listed: ReadonlySet<string> = new Set([...input.projectFiles, ...input.files]);
   const all = Arr.fromIterable(listed);
@@ -55,7 +56,7 @@ export const readProject = Effect.fn(function* readProject(input: ProjectInput) 
   const addon = yield* native;
   const texts = yield* Effect.try({
     try: () => addon.readTexts(input.root, pipe(directories, Arr.map(manifestFileOf))),
-    catch: failedWith("y8 could not read package.json"),
+    catch: toolFailed("y8 could not read package.json"),
   });
   const manifests: ReadonlyMap<string, PackageManifest> = new Map(
     pipe(

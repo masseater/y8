@@ -1,0 +1,38 @@
+# @r_masseater/y8-rules
+
+![Logo](https://raw.githubusercontent.com/masseater/y8/main/logo.svg)
+
+The official rules for the Markdown linter [`@r_masseater/y8`](https://www.npmjs.com/package/@r_masseater/y8), as functions that return a config. They cover the rules of [markdownlint](https://github.com/DavidAnson/markdownlint), the agent-file checks of [agnix](https://github.com/agent-sh/agnix), and document and README rules written for [Vite+](https://viteplus.dev) repositories.
+
+## Usage
+
+Requires Node.js 26.13.1 or later and Vite+ 1.10 or later.
+
+```sh
+vp add -D @r_masseater/y8 @r_masseater/y8-rules
+```
+
+```ts
+// vite.config.ts
+import { defineConfig } from "@r_masseater/vpa";
+import { y8 } from "@r_masseater/y8";
+import { agnix, recommended } from "@r_masseater/y8-rules";
+
+export default defineConfig({
+  y8: {
+    extends: [recommended({ emails: ["git@github.com"] }), agnix()],
+    rules: { "docs/no-placeholder": "off" },
+  },
+  run: { tasks: { y8: y8.task } },
+});
+```
+
+```sh
+vp run y8
+```
+
+`recommended()` turns on the markdownlint rules, with settings for prose that keeps one sentence per line, the `docs/*` rules for every file and the `readme/*` rules for each `README.md`. `markdownlint()`, `markdownStyle()`, `documents()`, `readme()` and `agnix()` give the parts on their own. `bannedHeading`, `maxLines`, `noShouting`, `noTimeSensitive` and `titleRule` build rules of your own.
+
+## Skills
+
+- [choose-markdown-rules](skills/choose-markdown-rules/SKILL.md)

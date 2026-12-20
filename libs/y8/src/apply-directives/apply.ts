@@ -1,90 +1,123 @@
-import { callAddon, present } from "@r_masseater/lint-host";
-import { Array as Arr, Effect, Option, pipe } from "effect";
+import { toolFailed } from "@r_masseater/vpa";
+import type { Finding, ToolError } from "@r_masseater/vpa";
+import { callAddon } from "@r_masseater/vpa-lintframe/addon";
+import { Array as Arr, Effect, Option, Schema, pipe } from "effect";
 
-import type { Diagnostic } from "#/config/index.ts";
-import { failedWith } from "#/errors.ts";
-import { native, nativeDiagnosticsIn, sourceView } from "#/native/index.ts";
+import { native } from "#/native/index.ts";
 import type {
   ExternalFinding,
   FinishInput,
   FinishOptions,
   FinishOutput,
   NativeDiagnostic,
-  NativeResult,
+  ReadOutput,
 } from "#/native/index.ts";
+
+/** @hime5 y8.apply.unused-rule */
+const UNUSED_RULE = "y8/unused-directive";
 
 /** @hime5 y8.apply.target */
 interface Target {
   readonly path: string;
   readonly text: string;
-  readonly used: string;
-  readonly findings: readonly Diagnostic[];
+  readonly findings: readonly Finding[];
 }
 
-const findingOf = (diagnostic: Diagnostic): ExternalFinding => ({
-  rule: diagnostic.rule,
-  line: diagnostic.line,
-  ...present(Option.fromNullishOr(diagnostic.column), (column) => ({ column })),
+const JsonSchema = Schema.fromJsonString(Schema.Unknown);
+
+const unusedIn = (text: string): readonly NativeDiagnostic[] =>
+  pipe(
+    Schema.decodeOption(JsonSchema)(text),
+    Option.filter((value): value is readonly NativeDiagnostic[] => Arr.isArray(value)),
+    Option.getOrElse((): readonly NativeDiagnostic[] => []),
+  );
+
+/** @hime5 y8.apply.first-line */
+const FIRST_LINE = 1;
+
+const findingOf = (finding: Finding): ExternalFinding => ({
+  rule: finding.rule,
+  line: finding.line ?? FIRST_LINE,
+  ...pipe(
+    Option.fromNullishOr(finding.column),
+    Option.match({ onNone: () => ({}), onSome: (column) => ({ column }) }),
+  ),
 });
 
 const targetOf =
-  (external: readonly Diagnostic[]) =>
-  (result: NativeResult): Option.Option<Target> =>
-    Option.all({
-      used: Option.fromNullishOr(result.directiveUse),
-      source: Option.fromNullishOr(result.source),
-    }).pipe(
-      Option.map(({ used, source }) => ({
-        path: result.path,
-        text: sourceView(source).text(),
-        used,
+  (found: readonly Finding[]) =>
+  (output: ReadOutput): Option.Option<Target> =>
+    pipe(
+      Option.fromNullishOr(output.text),
+      Option.map((text) => ({
+        path: output.path,
+        text,
         findings: pipe(
-          external,
-          Arr.filter((diagnostic) => diagnostic.path === result.path),
+          found,
+          Arr.filter((finding) => finding.file === output.path),
         ),
       })),
     );
 
-const inputOf = ({ text, used, findings }: Target): FinishInput => ({
+const inputOf = ({ text, findings }: Target): FinishInput => ({
   text,
-  used,
   findings: pipe(findings, Arr.map(findingOf)),
 });
 
-const keptOf = (target: Target, output: FinishOutput): readonly Diagnostic[] =>
+const rangeOf = (diagnostic: NativeDiagnostic): Partial<Pick<Finding, "column" | "length">> =>
   pipe(
+    Option.fromNullishOr(diagnostic.range),
+    Option.match({
+      onNone: () => ({}),
+      onSome: ([column, length]) => ({ column, length }),
+    }),
+  );
+
+const unusedFinding =
+  (path: string) =>
+  (diagnostic: NativeDiagnostic): Finding => ({
+    rule: UNUSED_RULE,
+    file: path,
+    line: diagnostic.line,
+    ...rangeOf(diagnostic),
+    message: pipe(
+      Option.fromNullishOr(diagnostic.detail),
+      Option.match({
+        onNone: () => diagnostic.description,
+        onSome: (detail) => `${diagnostic.description}: ${detail}`,
+      }),
+    ),
+  });
+
+const settledOf = ([target, output]: readonly [Target, FinishOutput]): readonly Finding[] => {
+  const kept = pipe(
     target.findings,
     Arr.filter((_finding, index) => !(output.suppressed[index] ?? false)),
   );
+  const unused = pipe(unusedIn(output.unused), Arr.map(unusedFinding(target.path)));
+  return Arr.appendAll(kept, unused);
+};
 
-const settledOf =
-  (toDiagnostic: (path: string) => (diagnostic: NativeDiagnostic) => Diagnostic) =>
-  ([target, output]: readonly [Target, FinishOutput]): readonly Diagnostic[] => {
-    const unused = pipe(nativeDiagnosticsIn(output.unused), Arr.map(toDiagnostic(target.path)));
-    return Arr.appendAll(keptOf(target, output), unused);
-  };
-
+/** @stability experimental */
 export const applyDirectives = Effect.fn(function* applyDirectives({
-  results,
-  external,
+  outputs,
+  found,
   options,
-  toDiagnostic,
 }: {
-  readonly results: readonly NativeResult[];
-  readonly external: readonly Diagnostic[];
+  readonly outputs: readonly ReadOutput[];
+  readonly found: readonly Finding[];
   readonly options: FinishOptions;
-  readonly toDiagnostic: (path: string) => (diagnostic: NativeDiagnostic) => Diagnostic;
-}) {
+}): Effect.fn.Return<readonly Finding[], ToolError> {
   const targets = pipe(
-    results,
-    Arr.flatMap((result) => Option.toArray(targetOf(external)(result))),
+    outputs,
+    Arr.flatMap((output) => Option.toArray(targetOf(found)(output))),
   );
-  const outputs = yield* callAddon({
+  const finished = yield* callAddon({
     addon: native,
     name: "y8",
     files: targets.length,
     call: (addon) => addon.finishDirectives(pipe(targets, Arr.map(inputOf)), options),
-    failWith: failedWith,
+    failWith: toolFailed,
   });
   const handled = new Set(
     pipe(
@@ -93,9 +126,8 @@ export const applyDirectives = Effect.fn(function* applyDirectives({
     ),
   );
   const untouched = pipe(
-    external,
-    Arr.filter(({ path }) => !handled.has(path)),
+    found,
+    Arr.filter(({ file }) => !handled.has(file)),
   );
-  const settled = pipe(targets, Arr.zip(outputs), Arr.flatMap(settledOf(toDiagnostic)));
-  return [...untouched, ...settled];
+  return [...untouched, ...pipe(targets, Arr.zip(finished), Arr.flatMap(settledOf))];
 });

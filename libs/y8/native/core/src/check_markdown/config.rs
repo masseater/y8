@@ -186,7 +186,6 @@ pub struct Plan {
     pub settings: Vec<Setting>,
     pub states: Vec<Vec<bool>>,
     pub line_state: Vec<u32>,
-    pub ranges: Ranges,
 }
 
 impl Plan {
@@ -235,8 +234,8 @@ fn directives_of(source: &Source, inline: bool) -> Vec<Directive> {
 }
 
 #[must_use]
-pub fn ranges_of(source: &Source, names: &Names, rule_count: usize, inline: bool) -> Ranges {
-    Ranges::build(source, &directives_of(source, inline), names, rule_count)
+pub fn ranges_of(source: &Source, inline: bool) -> Ranges {
+    Ranges::build(source, &directives_of(source, inline))
 }
 
 #[must_use]
@@ -312,12 +311,10 @@ pub fn plan(
             line_state[target] = u32::try_from(states.len() - 1).unwrap_or(u32::MAX);
         }
     }
-    let ranges = Ranges::build(source, &all, names, rule_count);
     Plan {
         settings,
         states,
         line_state,
-        ranges,
     }
 }
 

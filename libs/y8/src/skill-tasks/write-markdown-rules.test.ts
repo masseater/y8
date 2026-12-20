@@ -1,21 +1,12 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
-import {
-  Array as Arr,
-  Effect,
-  FileSystem,
-  ManagedRuntime,
-  Path,
-  String as Str,
-  pipe,
-} from "effect";
-import type { PlatformError } from "effect/PlatformError";
+import type { ToolError } from "@r_masseater/vpa";
+import { Array as Arr, Effect, ManagedRuntime, String as Str, pipe } from "effect";
 import { afterAll, describe, expect, test } from "vite-plus/test";
 
-import { headingOf, numberOption } from "#/check-documents/index.ts";
-import type { Rule } from "#/config/index.ts";
-import type { Y8Error } from "#/errors.ts";
-import { lint } from "#/lint.ts";
-import { definePlugin, defineRule } from "#/rule/index.ts";
+import { definePlugin, defineRule, headingOf, numberOption } from "#/index.ts";
+import type { Rule } from "#/index.ts";
+import { checkRepository } from "#/repository.test.fixture.ts";
+import type { Needs } from "#/repository.test.fixture.ts";
 
 import {
   HEADING_DOCUMENT,
@@ -41,27 +32,22 @@ const lengthOf = (text: string): number => Arr.fromIterable(SEGMENTER.segment(te
 
 const linesReportedBy = (
   rule: Rule,
-): Effect.Effect<readonly number[], Y8Error | PlatformError, FileSystem.FileSystem | Path.Path> =>
-  Effect.gen(function* grade() {
-    const fileSystem = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const root = yield* fileSystem.makeTempDirectoryScoped();
-    yield* fileSystem.writeFileString(path.join(root, "doc.md"), HEADING_DOCUMENT);
-    const found = yield* lint({
-      root,
-      files: ["doc.md"],
-      projectFiles: ["doc.md"],
-      config: {
-        plugins: { local: definePlugin({ rules: { "heading-length": rule } }) },
-        rules: { "local/heading-length": ["error", { max: HEADING_MAX }] },
-      },
-    });
-    return pipe(
-      found,
-      Arr.filter(({ rule: id }) => id === "local/heading-length"),
-      Arr.map(({ line }) => line),
-    );
-  }).pipe(Effect.scoped);
+): Effect.Effect<readonly (number | undefined)[], ToolError, Needs> =>
+  checkRepository(
+    { "doc.md": HEADING_DOCUMENT },
+    {
+      plugins: { local: definePlugin({ rules: { "heading-length": rule } }) },
+      rules: { "local/heading-length": ["error", { max: HEADING_MAX }] },
+    },
+  ).pipe(
+    Effect.map((found) =>
+      pipe(
+        found,
+        Arr.filter(({ rule: id }) => id === "local/heading-length"),
+        Arr.map(({ line }) => line),
+      ),
+    ),
+  );
 
 /** @hime5 y8.test.skill-tasks.solution-rule */
 const SOLUTION = defineRule({

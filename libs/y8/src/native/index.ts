@@ -1,19 +1,14 @@
-import { exposes, loadAddon } from "@r_masseater/lint-host";
+import { toolFailed } from "@r_masseater/vpa";
+import type { ToolError } from "@r_masseater/vpa";
+import { exposes, loadAddon } from "@r_masseater/vpa-lintframe/addon";
 import type { Effect } from "effect";
-
-import { failedWith } from "#/errors.ts";
-import type { Y8Error } from "#/errors.ts";
 
 import type { TAGS } from "./source.ts";
 
 export { FIELD, NODE_WORDS, TAG, TAGS, sourceView } from "./source.ts";
 export type { SourceView } from "./source.ts";
-export { nativeDiagnosticsIn } from "./diagnostics.ts";
 
 export type NodeType = (typeof TAGS)[number];
-
-/** @hime5 y8.native.level */
-export type Level = "error" | "warning" | "info";
 
 /** @hime5 y8.native.native-diagnostic */
 export interface NativeDiagnostic {
@@ -23,46 +18,26 @@ export interface NativeDiagnostic {
   readonly detail: string | null;
   readonly context: string | null;
   readonly range: readonly [number, number] | null;
-  readonly severity: Exclude<Level, "info">;
 }
 
-/** @hime5 y8.native.plugin-diagnostic */
-export interface PluginDiagnostic {
-  readonly rule: string;
-  readonly line: number;
-  readonly column: number;
-  readonly message: string;
-  readonly detail: string | null;
-  readonly severity: Exclude<Level, "info">;
-}
-
-/** @hime5 y8.native.plugin-options */
-export interface PluginOptions {
-  readonly name: string;
-  readonly prefix: string;
-  readonly rules: Readonly<Record<string, string>>;
-}
-
-/** @hime5 y8.native.native-result */
-export interface NativeResult {
+/** @hime5 y8.native.source-file */
+export interface SourceFile {
   readonly path: string;
-  readonly diagnostics: string;
-  readonly directiveUse?: string | null;
-  readonly pluginDiagnostics?: readonly PluginDiagnostic[] | null;
-  readonly source?: Uint8Array | null;
+  readonly text: string;
 }
 
-/** @hime5 y8.native.native-options */
-export interface NativeOptions {
-  readonly config?: Readonly<Record<string, unknown>>;
-  readonly inlineConfig?: boolean;
-  readonly reportUnusedDirectives?: boolean;
+/** @hime5 y8.native.read-options */
+export interface ReadOptions {
   readonly keepTree?: boolean;
-  readonly keepSource?: boolean;
   readonly traceparent?: string;
-  readonly root?: string;
-  readonly plugins?: readonly PluginOptions[];
-  readonly cacheDir?: string;
+}
+
+/** @hime5 y8.native.read-output */
+export interface ReadOutput {
+  readonly path: string;
+  readonly text: string | null;
+  readonly notUtf8: boolean;
+  readonly source: Uint8Array | null;
 }
 
 /** @hime5 y8.native.external-finding */
@@ -75,7 +50,6 @@ export interface ExternalFinding {
 /** @hime5 y8.native.finish-input */
 export interface FinishInput {
   readonly text: string;
-  readonly used: string;
   readonly findings: readonly ExternalFinding[];
 }
 
@@ -91,20 +65,17 @@ export interface FinishOutput {
   readonly unused: string;
 }
 
-/** @hime5 y8.native.source-file */
-export interface SourceFile {
-  readonly path: string;
-  readonly text: string;
-}
-
 /** @hime5 y8.native.native */
 export interface Native {
-  readonly lint: (files: readonly SourceFile[], options: NativeOptions) => readonly NativeResult[];
-  readonly lintPaths: (
+  readonly readSources: (
     root: string,
     paths: readonly string[],
-    options: NativeOptions,
-  ) => readonly NativeResult[];
+    options: ReadOptions,
+  ) => readonly ReadOutput[];
+  readonly parseTexts: (
+    files: readonly SourceFile[],
+    options: ReadOptions,
+  ) => readonly ReadOutput[];
   readonly finishDirectives: (
     files: readonly FinishInput[],
     options: FinishOptions,
@@ -115,8 +86,8 @@ export interface Native {
 
 /** @hime5 y8.native.native-functions */
 const NATIVE_FUNCTIONS = [
-  "lint",
-  "lintPaths",
+  "readSources",
+  "parseTexts",
   "finishDirectives",
   "flushTelemetry",
   "readTexts",
@@ -124,11 +95,14 @@ const NATIVE_FUNCTIONS = [
 
 const isNative = exposes<Native>(NATIVE_FUNCTIONS);
 
-/** @hime5 y8.native.addon */
-export const native: Effect.Effect<Native, Y8Error> = loadAddon({
+/**
+ * @hime5 y8.native.addon
+ * @stability experimental
+ */
+export const native: Effect.Effect<Native, ToolError> = loadAddon({
   packageName: "@r_masseater/y8",
   binary: "y8",
   from: import.meta.url,
   isAddon: isNative,
-  failWith: failedWith,
+  failWith: toolFailed,
 });

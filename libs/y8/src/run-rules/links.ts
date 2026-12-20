@@ -1,11 +1,11 @@
-import { callAddon } from "@r_masseater/lint-host";
+import { toolFailed } from "@r_masseater/vpa";
+import type { ToolError } from "@r_masseater/vpa";
+import { callAddon } from "@r_masseater/vpa-lintframe/addon";
 import { Array as Arr, Effect, Option, pipe } from "effect";
 
 import type { MarkdownNode } from "#/config/index.ts";
-import { failedWith } from "#/errors.ts";
-import type { Y8Error } from "#/errors.ts";
 import { native, sourceView, TAG } from "#/native/index.ts";
-import type { NativeResult, SourceFile } from "#/native/index.ts";
+import type { ReadOutput, SourceFile } from "#/native/index.ts";
 
 import { documentOf } from "./document.ts";
 
@@ -15,9 +15,6 @@ export interface LinkAt {
   readonly line: number;
   readonly destination: string;
 }
-
-/** @hime5 y8.links.no-rules */
-const NO_RULES = { default: false };
 
 const destinationOf = (node: MarkdownNode): Option.Option<string> =>
   pipe(
@@ -33,7 +30,7 @@ const linkNodes = (node: MarkdownNode): readonly MarkdownNode[] => {
   return below;
 };
 
-const linksOfResult = (result: NativeResult): readonly LinkAt[] =>
+const linksOfResult = (result: ReadOutput): readonly LinkAt[] =>
   pipe(
     Option.fromNullishOr(result.source),
     Option.map(sourceView),
@@ -57,14 +54,17 @@ const linksOfResult = (result: NativeResult): readonly LinkAt[] =>
     Option.getOrElse((): readonly LinkAt[] => []),
   );
 
-export const linksIn = (files: readonly SourceFile[]): Effect.Effect<readonly LinkAt[], Y8Error> =>
+/** @stability experimental */
+export const linksIn = (
+  files: readonly SourceFile[],
+): Effect.Effect<readonly LinkAt[], ToolError> =>
   pipe(
     callAddon({
       addon: native,
       name: "y8",
       files: files.length,
-      call: (addon) => addon.lint(files, { config: NO_RULES, keepTree: true, keepSource: true }),
-      failWith: failedWith,
+      call: (addon) => addon.parseTexts(files, { keepTree: true }),
+      failWith: toolFailed,
     }),
     Effect.map(Arr.flatMap(linksOfResult)),
   );

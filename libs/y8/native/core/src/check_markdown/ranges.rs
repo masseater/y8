@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
-use super::directives::{Directive, Names};
+use super::directives::Directive;
 use super::rule::RuleMeta;
 use crate::source::{Source, utf16_len};
 
@@ -13,7 +13,6 @@ pub static UNUSED_DIRECTIVE: RuleMeta = RuleMeta {
 
 pub struct Name {
     pub text: String,
-    indices: Vec<usize>,
 }
 
 pub struct Owner {
@@ -25,7 +24,6 @@ pub struct Owner {
 
 #[derive(PartialEq, Eq, Hash, Clone)]
 enum Target {
-    Rule(usize),
     Named(String),
     Everything,
 }
@@ -44,34 +42,27 @@ pub struct Ranges {
     pub owners: Vec<Owner>,
 }
 
-fn names_of(parameter: &str, names: &Names, rule_count: usize) -> Vec<Name> {
+fn names_of(parameter: &str) -> Vec<Name> {
     let mut found: Vec<Name> = parameter
         .split_whitespace()
         .map(|token| Name {
             text: token.to_owned(),
-            indices: names.resolve(token).to_vec(),
         })
         .collect();
     if found.is_empty() {
         found.push(Name {
             text: String::new(),
-            indices: (0..rule_count).collect(),
         });
     }
     found
 }
 
-fn targets_of(name: &Name) -> Vec<Target> {
-    let named = if name.text.is_empty() {
+fn target_of(name: &Name) -> Target {
+    if name.text.is_empty() {
         Target::Everything
     } else {
         Target::Named(name.text.to_uppercase())
-    };
-    name.indices
-        .iter()
-        .map(|&rule| Target::Rule(rule))
-        .chain(std::iter::once(named))
-        .collect()
+    }
 }
 
 fn owner_of(source: &Source, directive: &Directive, names: Vec<Name>) -> Owner {
@@ -87,31 +78,25 @@ fn owner_of(source: &Source, directive: &Directive, names: Vec<Name>) -> Owner {
 
 impl Ranges {
     #[must_use]
-    pub fn build(
-        source: &Source,
-        directives: &[Directive],
-        names: &Names,
-        rule_count: usize,
-    ) -> Self {
+    pub fn build(source: &Source, directives: &[Directive]) -> Self {
         let mut ranges = Self::default();
         let mut open: HashMap<Target, usize> = HashMap::new();
         for directive in directives.iter().filter(|d| d.y8) {
             match directive.action.as_str() {
                 "DISABLE" => {
                     let owner = ranges.owners.len();
-                    let named = names_of(&directive.parameter, names, rule_count);
+                    let named = names_of(&directive.parameter);
                     for (name, entry) in named.iter().enumerate() {
-                        for target in targets_of(entry) {
-                            if let Entry::Vacant(slot) = open.entry(target.clone()) {
-                                slot.insert(ranges.spans.len());
-                                ranges.spans.push(Span {
-                                    target,
-                                    start: directive.end,
-                                    end: usize::MAX,
-                                    owner,
-                                    name,
-                                });
-                            }
+                        let target = target_of(entry);
+                        if let Entry::Vacant(slot) = open.entry(target.clone()) {
+                            slot.insert(ranges.spans.len());
+                            ranges.spans.push(Span {
+                                target,
+                                start: directive.end,
+                                end: usize::MAX,
+                                owner,
+                                name,
+                            });
                         }
                     }
                     ranges.owners.push(owner_of(source, directive, named));
@@ -120,9 +105,9 @@ impl Ranges {
                     let closing: Vec<Target> = if directive.parameter.trim().is_empty() {
                         open.keys().cloned().collect()
                     } else {
-                        names_of(&directive.parameter, names, rule_count)
+                        names_of(&directive.parameter)
                             .iter()
-                            .flat_map(targets_of)
+                            .map(target_of)
                             .collect()
                     };
                     for target in closing {
@@ -141,18 +126,16 @@ impl Ranges {
                         continue;
                     }
                     let owner = ranges.owners.len();
-                    let named = names_of(&directive.parameter, names, rule_count);
+                    let named = names_of(&directive.parameter);
                     let (start, end) = source.line_range(line);
                     for (name, entry) in named.iter().enumerate() {
-                        for target in targets_of(entry) {
-                            ranges.spans.push(Span {
-                                target,
-                                start,
-                                end: end + 1,
-                                owner,
-                                name,
-                            });
-                        }
+                        ranges.spans.push(Span {
+                            target: target_of(entry),
+                            start,
+                            end: end + 1,
+                            owner,
+                            name,
+                        });
                     }
                     ranges.owners.push(owner_of(source, directive, named));
                 }
@@ -160,16 +143,6 @@ impl Ranges {
             }
         }
         ranges
-    }
-
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.spans.is_empty()
-    }
-
-    #[must_use]
-    pub fn covering(&self, rule: usize, offset: usize) -> Vec<(usize, usize)> {
-        self.covered_by(&Target::Rule(rule), offset)
     }
 
     #[must_use]
@@ -209,164 +182,41 @@ pub fn offset_of(source: &Source, line: usize, column: Option<usize>) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{Map, Value};
+    use serde_json::Map;
 
-    use super::super::{External, Input, Linter, Transfer};
+    use super::super::{External, Linter};
 
-    const STRICT: &str = r#"{ "MD013": { "line_length": 40 } }"#;
-    const LOOSE: &str = r#"{ "MD013": false }"#;
-
-    type Found = Vec<(String, usize, Option<usize>)>;
-
-    fn linter(config: &str, unused: bool) -> Linter {
-        let config: Map<String, Value> = serde_json::from_str::<Value>(config)
-            .expect("config")
-            .as_object()
-            .expect("object")
-            .clone();
-        Linter::new(config, true).reporting_unused_directives(unused)
-    }
-
-    fn found_with(
+    fn suppressed(
         text: &str,
-        config: &str,
-        unused: bool,
+        report_unused: bool,
         externals: &[(&str, usize, Option<usize>)],
-    ) -> (Found, Vec<bool>) {
-        let linter = linter(config, unused);
-        let result = linter.lint_all(
-            &[Input {
-                path: "a.md".to_owned(),
-                text: text.to_owned(),
-            }],
-            Transfer::Nothing,
-        );
-        let file = &result[0];
-        let mut diagnostics = file.diagnostics.clone();
-        let mut suppressed = Vec::new();
-        if let Some(used) = &file.directive_use {
-            let findings: Vec<External> = externals
-                .iter()
-                .map(|(rule, line, column)| External {
-                    rule: (*rule).to_owned(),
-                    line: *line,
-                    column: *column,
-                })
-                .collect();
-            let finished = linter.finish(text, used, &findings);
-            diagnostics.extend(finished.unused);
-            suppressed = finished.suppressed;
-        }
-        diagnostics.sort_by_key(|d| d.line);
-        let found = diagnostics
+    ) -> (Vec<bool>, Vec<(usize, Option<usize>)>) {
+        let linter =
+            Linter::new(Vec::new(), Map::new(), true).reporting_unused_directives(report_unused);
+        let findings: Vec<External> = externals
             .iter()
-            .map(|d| {
-                (
-                    d.rule_names[0].to_owned(),
-                    d.line,
-                    d.range.map(|(column, _)| column),
-                )
+            .map(|(rule, line, column)| External {
+                rule: (*rule).to_owned(),
+                line: *line,
+                column: *column,
             })
             .collect();
-        (found, suppressed)
-    }
-
-    fn found(text: &str, config: &str, unused: bool) -> Found {
-        found_with(text, config, unused, &[]).0
+        let finished = linter.finish(text, &findings);
+        let unused = finished
+            .unused
+            .iter()
+            .map(|d| (d.line, d.range.map(|(column, _)| column)))
+            .collect();
+        (finished.suppressed, unused)
     }
 
     #[test]
     fn stops_only_the_characters_between_the_comments() {
-        let text =
-            "# T\n\nx <!-- y8-disable MD037 --> a * b * c <!-- y8-enable MD037 --> d * e * f\n";
-        let rules = found(text, LOOSE, false);
-        assert!(
-            rules
-                .iter()
-                .all(|(rule, line, _)| rule == "MD037" && *line == 3)
-        );
-        assert_ne!(rules.len(), 0);
-        let after = text.find("d * e").expect("tail") - text.find("x <!--").expect("line") + 1;
-        assert!(
-            rules
-                .iter()
-                .all(|(_, _, column)| column.is_some_and(|c| c >= after))
-        );
-    }
-
-    #[test]
-    fn markdownlint_comments_still_stop_the_whole_line() {
-        let text = "# T\n\nx <!-- markdownlint-disable-line MD037 --> a * b * c d * e * f\n";
-        assert_eq!(found(text, LOOSE, false), Found::new());
-    }
-
-    #[test]
-    fn a_range_covers_whole_lines_between_comments() {
-        let text = "# T\n\n<!-- y8-disable MD013 -->\na line that is much longer than forty chars with many words in it\n<!-- y8-enable MD013 -->\nanother line that is much longer than forty chars with many words\n";
-        let rules = found(text, STRICT, false);
-        assert_eq!(rules.len(), 1);
-        assert_eq!((rules[0].0.as_str(), rules[0].1), ("MD013", 6));
-    }
-
-    #[test]
-    fn an_unclosed_comment_runs_to_the_end_of_the_file() {
-        let text = "# T\n\n<!-- y8-disable MD013 -->\na line that is much longer than forty chars with many words in it\nand one more line that is much longer than forty chars with many words\n";
-        assert_eq!(found(text, STRICT, false), Found::new());
-    }
-
-    #[test]
-    fn reports_a_comment_that_stops_nothing() {
-        let text = "# T\n\nshort\n\n<!-- y8-disable MD013 MD037 -->\na line that is much longer than forty chars with many words in it\n<!-- y8-enable MD013 MD037 -->\n";
-        let unused: Vec<_> = found(text, STRICT, true)
-            .into_iter()
-            .filter(|(rule, _, _)| rule == "y8-unused-directive")
-            .collect();
-        assert_eq!(unused.len(), 1);
-        assert_eq!(unused[0].1, 5);
-    }
-
-    #[test]
-    fn line_comments_with_the_y8_prefix_report_when_unused() {
-        let text = "# T\n\n<!-- y8-disable-next-line MD013 -->\nshort\n";
-        let rules = found(text, STRICT, true);
-        assert_eq!(rules.len(), 1);
-        assert_eq!(
-            (rules[0].0.as_str(), rules[0].1),
-            ("y8-unused-directive", 3)
-        );
-        assert_eq!(found(text, STRICT, false), Found::new());
-    }
-
-    #[test]
-    fn the_y8_prefix_works_without_any_markdownlint_comment() {
-        let text = "# T\n\n<!-- y8-disable-next-line MD013 -->\na line that is much longer than forty chars with many words in it\n";
-        assert_eq!(found(text, STRICT, true), Found::new());
-    }
-
-    #[test]
-    fn a_name_that_matches_no_rule_is_reported() {
-        let text = "# T\n\n<!-- y8-disable-next-line docs/none -->\nshort\n";
-        let rules = found(text, STRICT, true);
-        assert_eq!(rules.len(), 1);
-        assert_eq!(rules[0].0, "y8-unused-directive");
-    }
-
-    #[test]
-    fn comments_inside_code_are_not_directives() {
-        let text = "# T\n\n`<!-- y8-disable MD013 -->`\n\n``<!-- y8-disable MD013 -->``\n\n```md\n<!-- y8-disable MD013 -->\n```\n\na line that is much longer than forty chars with many words in it\n";
-        let rules = found(text, STRICT, true);
-        assert_eq!(rules.len(), 1);
-        assert_eq!((rules[0].0.as_str(), rules[0].1), ("MD013", 11));
-    }
-
-    #[test]
-    fn a_name_that_is_not_built_in_stops_findings_of_other_rules_by_range() {
         let text = "# T\n\nx <!-- y8-disable local/no-todo --> TODO <!-- y8-enable local/no-todo --> TODO\n";
         let inside = text.find("TODO").expect("first") - text.find("x <!--").expect("line") + 1;
         let outside = text.rfind("TODO").expect("last") - text.find("x <!--").expect("line") + 1;
-        let (_, suppressed) = found_with(
+        let (found, _) = suppressed(
             text,
-            LOOSE,
             true,
             &[
                 ("local/no-todo", 3, Some(inside)),
@@ -374,24 +224,61 @@ mod tests {
                 ("local/other", 3, Some(inside)),
             ],
         );
-        assert_eq!(suppressed, vec![true, false, false]);
+        assert_eq!(found, vec![true, false, false]);
     }
 
     #[test]
-    fn a_comment_that_stops_nothing_is_unused_for_every_rule_source() {
-        let text = "# T\n\n<!-- y8-disable-next-line local/no-todo -->\nshort\n";
-        let (rules, _) = found_with(text, LOOSE, true, &[]);
-        assert_eq!(rules.len(), 1);
-        assert_eq!(rules[0].0, "y8-unused-directive");
-        let (rules, suppressed) = found_with(text, LOOSE, true, &[("local/no-todo", 4, None)]);
-        assert_eq!(rules, Found::new());
-        assert_eq!(suppressed, vec![true]);
+    fn a_range_covers_whole_lines_between_comments() {
+        let text = "# T\n\n<!-- y8-disable a/b -->\none\n<!-- y8-enable a/b -->\ntwo\n";
+        let (found, _) = suppressed(text, false, &[("a/b", 4, None), ("a/b", 6, None)]);
+        assert_eq!(found, vec![true, false]);
     }
 
     #[test]
-    fn a_comment_with_no_name_stops_every_rule_source() {
+    fn an_unclosed_comment_runs_to_the_end_of_the_file() {
+        let text = "# T\n\n<!-- y8-disable a/b -->\none\ntwo\n";
+        let (found, _) = suppressed(text, false, &[("a/b", 4, None), ("a/b", 5, None)]);
+        assert_eq!(found, vec![true, true]);
+    }
+
+    #[test]
+    fn reports_a_comment_that_stops_nothing() {
+        let text =
+            "# T\n\nshort\n\n<!-- y8-disable a/b a/c -->\nlong\n<!-- y8-enable a/b a/c -->\n";
+        let (_, unused) = suppressed(text, true, &[("a/b", 6, None)]);
+        assert_eq!(unused.len(), 1);
+        assert_eq!(unused[0].0, 5);
+    }
+
+    #[test]
+    fn line_comments_report_when_unused() {
+        let text = "# T\n\n<!-- y8-disable-next-line a/b -->\nshort\n";
+        let (_, unused) = suppressed(text, true, &[]);
+        assert_eq!(unused.len(), 1);
+        assert_eq!(unused[0].0, 3);
+        let (_, quiet) = suppressed(text, false, &[]);
+        assert_eq!(quiet, Vec::new());
+    }
+
+    #[test]
+    fn comments_inside_code_are_not_directives() {
+        let text = "# T\n\n`<!-- y8-disable a/b -->`\n\n``<!-- y8-disable a/b -->``\n\n```md\n<!-- y8-disable a/b -->\n```\n\nlong\n";
+        let (found, unused) = suppressed(text, true, &[("a/b", 11, None)]);
+        assert_eq!(found, vec![false]);
+        assert_eq!(unused, Vec::new());
+    }
+
+    #[test]
+    fn a_comment_with_no_name_stops_every_rule() {
         let text = "# T\n\n<!-- y8-disable-next-line -->\nshort\n";
-        let (_, suppressed) = found_with(text, LOOSE, true, &[("any/rule", 4, None)]);
-        assert_eq!(suppressed, vec![true]);
+        let (found, _) = suppressed(text, true, &[("any/rule", 4, None)]);
+        assert_eq!(found, vec![true]);
+    }
+
+    #[test]
+    fn markdownlint_comments_do_not_stop_findings_here() {
+        let text = "# T\n\n<!-- markdownlint-disable-next-line a/b -->\nshort\n";
+        let (found, _) = suppressed(text, true, &[("a/b", 4, None)]);
+        assert_eq!(found, vec![false]);
     }
 }

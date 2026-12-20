@@ -1,9 +1,9 @@
-import { present, reportedSeverity } from "@r_masseater/lint-host";
+import type { Finding } from "@r_masseater/vpa";
+import type { ActiveRule } from "@r_masseater/vpa-lintframe";
 import { Array as Arr, Option, String as Str, pipe } from "effect";
 
-import type { Diagnostic, MarkdownNode, Project, Report, Visitors } from "#/config/index.ts";
+import type { MarkdownNode, Project, Report, Rule, Visitors } from "#/config/index.ts";
 import type { SourceView } from "#/native/index.ts";
-import type { ScriptRule } from "#/rule/index.ts";
 
 import { documentOf, once } from "./document.ts";
 import type { Document } from "./document.ts";
@@ -18,11 +18,14 @@ const FIRST_LINE = 1;
 /** @hime5 y8.run.line-break */
 const LINE_BREAK = /\r\n|\r|\n/u;
 
-/** @hime5 y8.run.script-input */
+/**
+ * @hime5 y8.run.script-input
+ * @stability experimental
+ */
 export interface ScriptInput {
   readonly path: string;
   readonly source: SourceView;
-  readonly rules: readonly ScriptRule[];
+  readonly rules: readonly ActiveRule<Rule>[];
   readonly project: Project;
 }
 
@@ -48,33 +51,33 @@ const walk = (visitors: readonly Visitors[], node: MarkdownNode): void => {
   visit(visitors, `${node.type}${EXIT}`, node);
 };
 
-/** @hime5 y8.run.extras */
-type Extras = Partial<{
-  readonly column: number;
-  readonly length: number;
-  readonly detail: string;
-}>;
-
-const extras = (report: Report, position: Option.Option<{ readonly column: number }>): Extras => ({
-  ...present(
-    pipe(
-      Option.fromNullishOr(report.column),
-      Option.orElse(() =>
-        pipe(
-          position,
-          Option.map(({ column }) => column),
-        ),
+const columnOf = (
+  report: Report,
+  position: Option.Option<{ readonly column: number }>,
+): number | undefined =>
+  pipe(
+    Option.fromNullishOr(report.column),
+    Option.orElse(() =>
+      pipe(
+        position,
+        Option.map(({ column }) => column),
       ),
     ),
-    (column) => ({ column }),
-  ),
-  ...present(Option.fromNullishOr(report.length), (length) => ({ length })),
-  ...present(Option.fromNullishOr(report.detail), (detail) => ({ detail })),
-});
+    Option.getOrUndefined,
+  );
 
-const diagnosticOf =
-  (path: string, document: Document, rule: ScriptRule) =>
-  (report: Report): Diagnostic => {
+const messageOf = (report: Report): string =>
+  pipe(
+    Option.fromNullishOr(report.detail),
+    Option.match({
+      onNone: () => report.message,
+      onSome: (detail) => `${report.message} [${detail}]`,
+    }),
+  );
+
+const findingOf =
+  (path: string, document: Document, rule: ActiveRule<Rule>) =>
+  (report: Report): Finding => {
     const position = pipe(
       Option.fromNullishOr(report.node),
       Option.map((node) => document.positionOf(node.start)),
@@ -90,24 +93,24 @@ const diagnosticOf =
       Option.getOrElse(() => FIRST_LINE),
     );
     return {
-      path,
+      file: path,
       line,
       rule: rule.id,
-      message: report.message,
-      severity: reportedSeverity(rule.setting),
-      ...extras(report, position),
+      message: messageOf(report),
+      column: columnOf(report, position),
+      length: report.length,
     };
   };
 
-const runOn = (input: ScriptInput, document: Document): readonly Diagnostic[] => {
-  const found: Diagnostic[] = [];
+const runOn = (input: ScriptInput, document: Document): readonly Finding[] => {
+  const found: Finding[] = [];
   const text = input.source.text();
   const lines = once(() => Str.split(text, LINE_BREAK));
   const frontmatter = once(() => frontmatterOf(text));
   const visitors = pipe(
     input.rules,
     Arr.map((rule) => {
-      const toDiagnostic = diagnosticOf(input.path, document, rule);
+      const toDiagnostic = findingOf(input.path, document, rule);
       return rule.rule.create({
         filename: input.path,
         get frontmatter() {
@@ -122,7 +125,7 @@ const runOn = (input: ScriptInput, document: Document): readonly Diagnostic[] =>
         get lines() {
           return lines();
         },
-        options: rule.setting.options,
+        options: rule.options,
         root: document.root,
         textOf: document.textOf,
         positionOf: document.positionOf,
@@ -136,10 +139,11 @@ const runOn = (input: ScriptInput, document: Document): readonly Diagnostic[] =>
   return found;
 };
 
-export const runScriptRules = (input: ScriptInput): readonly Diagnostic[] =>
+/** @stability experimental */
+export const runScriptRules = (input: ScriptInput): readonly Finding[] =>
   pipe(
     documentOf(input.source),
     Option.filter(() => Arr.isReadonlyArrayNonEmpty(input.rules)),
     Option.map((document) => runOn(input, document)),
-    Option.getOrElse((): readonly Diagnostic[] => []),
+    Option.getOrElse((): readonly Finding[] => []),
   );

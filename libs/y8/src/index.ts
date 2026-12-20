@@ -1,25 +1,61 @@
-export { lint } from "./lint.ts";
+import type { LintSettings } from "@r_masseater/vpa-lintframe";
+
+import type { Rule } from "#/config/index.ts";
+import type { Own } from "#/lint.ts";
+
+/** @hime5 y8.index.y8-settings */
+export type Y8Settings = LintSettings<Rule, Own>;
+
+declare module "vite" {
+  interface UserConfig {
+    readonly y8?: Y8Settings;
+  }
+}
+
+export { y8, linter, defineRule, definePlugin, nativePlugin } from "./linter.ts";
 export { linksIn } from "#/run-rules/index.ts";
 export type { LinkAt } from "#/run-rules/index.ts";
-export { NO_PATH, describeReference, referenceOf } from "#/check-documents/index.ts";
-export type { GithubReference, NpmReference, Reference } from "#/check-documents/index.ts";
-export type { LintInput } from "./lint.ts";
-export { Y8Error } from "#/errors.ts";
-export { TAG } from "#/native/index.ts";
 export type {
-  Diagnostic,
   Frontmatter,
-  Override,
-  PackageManifest,
   MarkdownNode,
-  Y8Config,
-  Plugin,
+  PackageManifest,
   Position,
   Report,
   Rule,
   RuleContext,
-  RuleEntry,
   RuleOptions,
-  Severity,
   Visitors,
 } from "#/config/index.ts";
+export { TAG } from "#/native/index.ts";
+export {
+  afterTitle,
+  characterAt,
+  codeTextOf,
+  descendants,
+  destinationOf,
+  directoryOf,
+  externalDestinationOf,
+  headingOf,
+  headingsOf,
+  internalDestinationOf,
+  isImageBlock,
+  isPublished,
+  joinPath,
+  leadingBlocks,
+  linksOf,
+  localTargetOf,
+  matchesAny,
+  normalized,
+  plainText,
+  proseNodes,
+  sectionLevel,
+  sectionsOf,
+  sentenceCount,
+  skillNameFromPath,
+  skillNamesIn,
+  subHeadingsOf,
+  titleOf,
+} from "#/markdown.ts";
+export type { Heading, Section } from "#/markdown.ts";
+export { numberOption, stringListsOption, stringOption, stringsOption } from "#/options.ts";
+export type { OptionKey } from "#/options.ts";

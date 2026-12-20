@@ -1,17 +1,11 @@
-mod cache;
 mod config;
-#[cfg(test)]
-mod conformance;
 mod directives;
-mod parsed;
+pub mod parsed;
 mod ranges;
 mod rule;
-mod rules;
 
-pub use cache::ResultCache;
 pub use config::Severity;
-pub use rule::{Rule, RuleMeta};
-pub use rules::builtin as builtin_rules;
+pub use rule::{Context, Report, Rule, RuleMeta, ellipsify};
 
 use std::collections::HashSet;
 
@@ -24,7 +18,7 @@ use crate::source::Source;
 use crate::transfer;
 use crate::tree::Tree;
 use config::Names;
-use rule::{Cache, Context, Report};
+use rule::Cache;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -43,7 +37,6 @@ pub struct Diagnostic {
 pub struct FileResult {
     pub path: String,
     pub diagnostics: Vec<Diagnostic>,
-    pub directive_use: Option<Vec<(usize, usize)>>,
     #[serde(skip)]
     pub transfer: Option<Vec<u8>>,
 }
@@ -61,7 +54,6 @@ pub struct Linter {
     config: Map<String, Value>,
     inline: bool,
     report_unused: bool,
-    cache: Option<ResultCache>,
 }
 
 pub struct Input {
@@ -82,13 +74,11 @@ pub struct Finished {
 
 struct Checked {
     diagnostics: Vec<(usize, Diagnostic)>,
-    used: Option<Vec<(usize, usize)>>,
 }
 
 impl Linter {
     #[must_use]
-    pub fn new(config: Map<String, Value>, inline: bool) -> Self {
-        let rules = rules::builtin();
+    pub fn new(rules: Vec<&'static dyn Rule>, config: Map<String, Value>, inline: bool) -> Self {
         let names = Names::new(&rules);
         Self {
             rules,
@@ -96,19 +86,12 @@ impl Linter {
             config,
             inline,
             report_unused: false,
-            cache: None,
         }
     }
 
     #[must_use]
     pub fn reporting_unused_directives(mut self, report: bool) -> Self {
         self.report_unused = report;
-        self
-    }
-
-    #[must_use]
-    pub fn with_cache(mut self, directory: &std::path::Path) -> Self {
-        self.cache = Some(ResultCache::new(directory, &self.config, self.inline));
         self
     }
 
@@ -122,7 +105,6 @@ impl Linter {
         );
         let cache = Cache::default();
         let mut diagnostics = Vec::new();
-        let mut used: HashSet<(usize, usize)> = HashSet::new();
         for (index, rule) in self.rules.iter().enumerate() {
             if !plan.used(index) {
                 continue;
@@ -152,15 +134,6 @@ impl Linter {
                 if !plan.enabled(index, finding.line) {
                     continue;
                 }
-                if !plan.ranges.is_empty() {
-                    let column = finding.range.map(|(column, _)| column);
-                    let offset = ranges::offset_of(source, finding.line, column);
-                    let covering = plan.ranges.covering(index, offset);
-                    if !covering.is_empty() {
-                        used.extend(covering);
-                        continue;
-                    }
-                }
                 diagnostics.push((
                     index,
                     Diagnostic {
@@ -176,19 +149,14 @@ impl Linter {
             }
         }
         diagnostics.sort_by_key(|(_, d)| d.line);
-        let used = (!plan.ranges.owners.is_empty()).then(|| {
-            let mut pairs: Vec<(usize, usize)> = used.into_iter().collect();
-            pairs.sort_unstable();
-            pairs
-        });
-        Checked { diagnostics, used }
+        Checked { diagnostics }
     }
 
     #[must_use]
-    pub fn finish(&self, raw: &str, used: &[(usize, usize)], findings: &[External]) -> Finished {
+    pub fn finish(&self, raw: &str, findings: &[External]) -> Finished {
         let source = Source::new(raw);
-        let ranges = config::ranges_of(&source, &self.names, self.rules.len(), self.inline);
-        let mut used: HashSet<(usize, usize)> = used.iter().copied().collect();
+        let ranges = config::ranges_of(&source, self.inline);
+        let mut used: HashSet<(usize, usize)> = HashSet::new();
         let suppressed = findings
             .iter()
             .map(|finding| {
@@ -216,43 +184,22 @@ impl Linter {
     #[must_use]
     pub fn lint(&self, path: &str, raw: &str, transfer: Transfer) -> FileResult {
         let _file = info_span!("y8.file", "code.file.path" = path).entered();
-        let cached = self.cache.as_ref().and_then(|cache| {
-            info_span!("y8.cache.load").in_scope(|| cache.load(path, raw, &self.rules))
-        });
-        if transfer == Transfer::Nothing
-            && let Some((diagnostics, used)) = cached
-        {
-            return FileResult {
-                path: path.to_owned(),
-                diagnostics,
-                directive_use: used,
-                transfer: None,
-            };
-        }
         let source = info_span!("y8.read_source").in_scope(|| Source::new(raw));
         let tree = info_span!("y8.parse").in_scope(|| Tree::parse(&source.text, source.body_start));
-        let (diagnostics, used) = if let Some(hit) = cached {
-            hit
-        } else {
-            let checked = self.check(&source, &tree);
-            if let Some(cache) = &self.cache {
-                info_span!("y8.cache.store").in_scope(|| {
-                    cache.store(path, raw, &checked.diagnostics, checked.used.as_deref());
-                });
+        let checked = if self.rules.is_empty() {
+            Checked {
+                diagnostics: Vec::new(),
             }
-            (
-                checked
-                    .diagnostics
-                    .into_iter()
-                    .map(|(_, diagnostic)| diagnostic)
-                    .collect(),
-                checked.used,
-            )
+        } else {
+            self.check(&source, &tree)
         };
         FileResult {
             path: path.to_owned(),
-            diagnostics,
-            directive_use: used,
+            diagnostics: checked
+                .diagnostics
+                .into_iter()
+                .map(|(_, diagnostic)| diagnostic)
+                .collect(),
             transfer: match transfer {
                 Transfer::Nothing => None,
                 Transfer::Text => Some(transfer::encode(None, &source.text, &source.line_starts)),
