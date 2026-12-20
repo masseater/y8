@@ -10,7 +10,7 @@ publish = false
 [dependencies]
 agnix-core = "=0.66.1"
 agnix-rules = "=0.66.1"
-tracing = "=0.1.44"
+tracing = "=0.1.45"
 regex = "=1.13.2"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.157", features = ["preserve_order"] }
