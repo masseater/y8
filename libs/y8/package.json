@@ -68,6 +68,7 @@
     "@types/node": "catalog:",
     "effect": "catalog:stack",
     "publint": "catalog:",
+    "string-width": "catalog:",
     "vite": "catalog:",
     "vite-plus": "catalog:stack"
   },
@@ -76,6 +77,7 @@
     "@r_masseater/vpa": "catalog:",
     "@r_masseater/vpa-lintframe": "catalog:",
     "effect": "^4.1.0",
+    "string-width": "catalog:",
     "vite": "*",
     "vite-plus": ">=1.10.0"
   },

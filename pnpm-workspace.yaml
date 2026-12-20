@@ -19,6 +19,7 @@ catalog:
   parse5: 8.1.1
   yaml: 2.9.1
   publint: 0.3.25
+  string-width: 9.0.0
   "@r_masseater/msch": 0.193.1
   "@r_masseater/node-repo": 0.17.0
   "@r_masseater/quinvaro": 0.2.0
