@@ -59,7 +59,7 @@ describe("skill task: choose-markdown-rules", () => {
     },
     {
       name: "agnix left out",
-      config: { ...SOLUTION, extends: [recommended()] } satisfies Y8Settings,
+      config: { ...SOLUTION, extends: [recommended()], rules: {} } satisfies Y8Settings,
       line: "skills/demo/SKILL.md:2 agnix/AS-017",
       reported: false,
     },
