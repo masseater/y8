@@ -112,6 +112,7 @@ pub fn described() -> Vec<Described> {
         .map(|(id, name)| Described {
             name: (*id).to_owned(),
             description: (*name).to_owned(),
+            reads_other_files: *id == "REF-002",
         })
         .collect()
 }

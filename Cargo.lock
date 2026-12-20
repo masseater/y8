@@ -2854,7 +2854,8 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vpa-lintframe"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/masseater/vpa?tag=vpa-lintframe-v0.2.0#8184e6a5d87f2282fc123d4802f2c91945b794f4"
 dependencies = [
  "init-tracing-opentelemetry",
  "napi",
@@ -3141,7 +3142,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "y8-core"
-version = "0.1.0"
+version = "0.27.0"
 dependencies = [
  "pulldown-cmark",
  "rayon",
@@ -3153,7 +3154,7 @@ dependencies = [
 
 [[package]]
 name = "y8-node"
-version = "0.1.0"
+version = "0.27.0"
 dependencies = [
  "napi",
  "napi-build",

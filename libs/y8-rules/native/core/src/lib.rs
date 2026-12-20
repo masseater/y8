@@ -20,9 +20,11 @@ const fn inline_by_default() -> bool {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Described {
     pub name: String,
     pub description: String,
+    pub reads_other_files: bool,
 }
 
 #[must_use]

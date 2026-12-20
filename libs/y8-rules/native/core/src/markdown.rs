@@ -13,6 +13,7 @@ pub fn described() -> Vec<Described> {
             Described {
                 name: meta.id().to_owned(),
                 description: meta.description.to_owned(),
+                reads_other_files: false,
             }
         })
         .collect()
