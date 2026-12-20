@@ -4,9 +4,9 @@ import type { Y8Settings } from "@r_masseater/y8";
 import { Array as Arr, Effect, ManagedRuntime, String as Str, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
+import { checkRepository } from "./check-repository.ts";
+import type { Needs } from "./check-repository.ts";
 import { recommended } from "./index.ts";
-import { checkRepository } from "./repository.test.fixture.ts";
-import type { Needs } from "./repository.test.fixture.ts";
 
 /** @hime5 y8-rules.test.presets.services */
 const services = ManagedRuntime.make(nodeServices);

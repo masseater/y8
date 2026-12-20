@@ -203,9 +203,9 @@ Include the defaults you still need, in lower case: `emails: [maintainer, "git@g
 
 ## 出典
 
-- [README.md](https://github.com/masseater/y8/blob/SHA/README.md)
-- [linter.ts](https://github.com/masseater/y8/blob/SHA/libs/y8/src/linter.ts)
-- [lint.ts](https://github.com/masseater/y8/blob/SHA/libs/y8/src/lint.ts)
-- [recommended.ts](https://github.com/masseater/y8/blob/SHA/libs/y8-rules/src/recommended.ts)
-- [readme-preset.ts](https://github.com/masseater/y8/blob/SHA/libs/y8-rules/src/readme-preset.ts)
-- [lint.test.ts](https://github.com/masseater/y8/blob/SHA/libs/y8/src/lint.test.ts)
+- [README.md](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/README.md)
+- [linter.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8/src/linter.ts)
+- [lint.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8/src/lint.ts)
+- [recommended.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8-rules/src/recommended.ts)
+- [readme-preset.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8-rules/src/readme-preset.ts)
+- [lint.test.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8/src/lint.test.ts)

@@ -62,7 +62,6 @@
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
-    "@effect/vitest": "catalog:",
     "@r_masseater/vpa": "catalog:",
     "@r_masseater/vpa-lintframe": "catalog:",
     "@r_masseater/y8-rules": "workspace:*",

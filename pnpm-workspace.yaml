@@ -23,7 +23,6 @@ catalog:
   "@r_masseater/node-repo": 0.17.0
   "@r_masseater/quinvaro": 0.2.0
   "@effect/platform-node": 4.2.1
-  "@effect/vitest": 4.2.1
   "@types/node": 26.6.12
   vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
   oxlint-tsgolint: 7.0.2009

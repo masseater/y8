@@ -10,11 +10,10 @@ import {
 } from "@r_masseater/vpa-lintframe/addon";
 import { Array as Arr, Effect, Option, pipe } from "effect";
 
-import { applyDirectives } from "#/apply-directives/apply.ts";
+import { applyDirectives } from "#/apply-directives/index.ts";
 import type { Project, Rule } from "#/config/index.ts";
-import { native } from "#/native/index.ts";
+import { native, sourceView } from "#/native/index.ts";
 import type { ReadOutput } from "#/native/index.ts";
-import { sourceView } from "#/native/source.ts";
 import { readProject } from "#/read-project/index.ts";
 import { runScriptRules } from "#/run-rules/index.ts";
 
@@ -37,6 +36,7 @@ interface GroupInput {
   readonly project: Project;
 }
 
+/** @hime5 y8.lint.active */
 type Active = ActiveRule<Rule | NativeRule>;
 
 const isNative = (active: Active): active is ActiveRule<NativeRule> => isNativeRule(active.rule);

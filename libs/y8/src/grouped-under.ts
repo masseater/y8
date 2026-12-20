@@ -3,7 +3,6 @@ import { Array as Arr, Option, pipe } from "effect";
 /** @hime5 y8.grouped-under.next */
 const NEXT = 1;
 
-/** @hime5 y8.grouped-under.grouped */
 export interface Grouped<Head, Item> {
   readonly head: Head;
   readonly items: readonly Item[];

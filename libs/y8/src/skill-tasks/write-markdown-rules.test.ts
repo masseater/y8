@@ -3,10 +3,10 @@ import type { ToolError } from "@r_masseater/vpa";
 import { Array as Arr, Effect, ManagedRuntime, String as Str, pipe } from "effect";
 import { afterAll, describe, expect, test } from "vite-plus/test";
 
+import { checkRepository } from "#/check-repository.ts";
+import type { Needs } from "#/check-repository.ts";
 import { definePlugin, defineRule, headingOf, numberOption } from "#/index.ts";
 import type { Rule } from "#/index.ts";
-import { checkRepository } from "#/repository.test.fixture.ts";
-import type { Needs } from "#/repository.test.fixture.ts";
 
 import {
   HEADING_DOCUMENT,

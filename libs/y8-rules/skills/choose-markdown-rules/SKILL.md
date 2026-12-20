@@ -96,7 +96,7 @@ Rule ids use the number: write `markdownlint/MD013`, not `markdownlint/line-leng
 
 ## 出典
 
-- [index.ts](https://github.com/masseater/y8/blob/SHA/libs/y8-rules/src/index.ts)
-- [recommended.ts](https://github.com/masseater/y8/blob/SHA/libs/y8-rules/src/recommended.ts)
-- [markdownlint.ts](https://github.com/masseater/y8/blob/SHA/libs/y8-rules/src/markdownlint.ts)
-- [shapes.ts](https://github.com/masseater/y8/blob/SHA/libs/y8-rules/src/shapes.ts)
+- [index.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8-rules/src/index.ts)
+- [recommended.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8-rules/src/recommended.ts)
+- [markdownlint.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8-rules/src/markdownlint.ts)
+- [shapes.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8-rules/src/shapes.ts)

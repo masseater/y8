@@ -3,10 +3,10 @@ import type { ToolError } from "@r_masseater/vpa";
 import { Array as Arr, Effect, ManagedRuntime, Option, String as Str, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
+import { checkRepository } from "./check-repository.ts";
+import type { Needs } from "./check-repository.ts";
 import { definePlugin, defineRule } from "./index.ts";
 import type { Y8Settings } from "./index.ts";
-import { checkRepository } from "./repository.test.fixture.ts";
-import type { Needs } from "./repository.test.fixture.ts";
 
 /** @hime5 y8.test.lint.services */
 const services = ManagedRuntime.make(nodeServices);

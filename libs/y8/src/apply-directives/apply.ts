@@ -23,6 +23,7 @@ interface Target {
   readonly findings: readonly Finding[];
 }
 
+/** @hime5 y8.apply.json-schema */
 const JsonSchema = Schema.fromJsonString(Schema.Unknown);
 
 const unusedIn = (text: string): readonly NativeDiagnostic[] =>

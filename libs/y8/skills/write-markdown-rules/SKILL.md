@@ -228,10 +228,10 @@ A rule that calls `exists`, `filesUnder`, `readText` or `manifestOf` must set `m
 
 ## 出典
 
-- [types.ts](https://github.com/masseater/y8/blob/SHA/libs/y8/src/config/types.ts)
-- [run.ts](https://github.com/masseater/y8/blob/SHA/libs/y8/src/run-rules/run.ts)
-- [document.ts](https://github.com/masseater/y8/blob/SHA/libs/y8/src/run-rules/document.ts)
-- [project.ts](https://github.com/masseater/y8/blob/SHA/libs/y8/src/read-project/project.ts)
-- [markdown.ts](https://github.com/masseater/y8/blob/SHA/libs/y8/src/markdown.ts)
-- [general-rules.ts](https://github.com/masseater/y8/blob/SHA/libs/y8-rules/src/general-rules.ts)
-- [lint.test.ts](https://github.com/masseater/y8/blob/SHA/libs/y8/src/lint.test.ts)
+- [types.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8/src/config/types.ts)
+- [run.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8/src/run-rules/run.ts)
+- [document.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8/src/run-rules/document.ts)
+- [project.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8/src/read-project/project.ts)
+- [markdown.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8/src/markdown.ts)
+- [general-rules.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8-rules/src/general-rules.ts)
+- [lint.test.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8/src/lint.test.ts)

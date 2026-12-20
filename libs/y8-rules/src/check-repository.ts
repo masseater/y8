@@ -1,12 +1,11 @@
 import type { Finding, ToolError, ToolServices } from "@r_masseater/vpa";
+import { linter } from "@r_masseater/y8";
+import type { Y8Settings } from "@r_masseater/y8";
 import { Effect, FileSystem, Match, Path, Record as Rec } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { linter } from "#/index.ts";
-import type { Y8Settings } from "#/index.ts";
-
 /**
- * @hime5 y8.test.repository.needs
+ * @hime5 y8-rules.check-repository.needs
  * @stability experimental
  */
 export type Needs =
@@ -15,7 +14,7 @@ export type Needs =
   | ChildProcessSpawner.ChildProcessSpawner
   | ToolServices;
 
-/** @hime5 y8.test.repository.encoder */
+/** @hime5 y8-rules.check-repository.encoder */
 const ENCODER = new TextEncoder();
 
 const bytesOf = (content: string | Uint8Array): Uint8Array =>

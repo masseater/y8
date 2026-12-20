@@ -13,9 +13,9 @@ import {
 import { afterAll, expect, test } from "vite-plus/test";
 
 import AGNIX_IDS from "./agnix-ids.json" with { type: "json" };
+import { checkRepository } from "./check-repository.ts";
 import { agnix, markdownlint } from "./index.ts";
 import { MARKDOWNLINT_IDS } from "./markdownlint-ids.ts";
-import { checkRepository } from "./repository.test.fixture.ts";
 
 /** @hime5 y8-rules.test.markdownlint.services */
 const services = ManagedRuntime.make(nodeServices);

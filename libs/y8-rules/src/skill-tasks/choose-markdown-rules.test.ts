@@ -4,9 +4,9 @@ import type { Y8Settings } from "@r_masseater/y8";
 import { Array as Arr, Effect, ManagedRuntime, String as Str, pipe } from "effect";
 import { afterAll, describe, expect, test } from "vite-plus/test";
 
+import { checkRepository } from "#/check-repository.ts";
+import type { Needs } from "#/check-repository.ts";
 import { agnix, recommended } from "#/index.ts";
-import { checkRepository } from "#/repository.test.fixture.ts";
-import type { Needs } from "#/repository.test.fixture.ts";
 
 import { RULES_EXPECTED, RULES_REPOSITORY } from "./choose-markdown-rules.test.fixture.ts";
 
