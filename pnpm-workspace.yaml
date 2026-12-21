@@ -11,7 +11,7 @@ catalogMode: prefer
 
 catalog:
   "@r_masseater/vpa": 0.2.2
-  "@r_masseater/vpa-lintframe": 0.2.3
+  "@r_masseater/vpa-lintframe": 0.2.4
   mdast-util-from-markdown: 2.1.0
   mdast-util-frontmatter: 2.0.1
   micromark-extension-frontmatter: 2.0.0
