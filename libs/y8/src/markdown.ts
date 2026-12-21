@@ -291,10 +291,7 @@ export const localTargetOf =
 const isInCode = (node: MarkdownNode): boolean =>
   pipe(
     Option.fromNullishOr(node.parent),
-    Option.match({
-      onNone: () => false,
-      onSome: (parent) => parent.type === TAG.codeBlock || isInCode(parent),
-    }),
+    Option.exists((parent) => parent.type === TAG.codeBlock || isInCode(parent)),
   );
 
 export const proseNodes = nodesWhere((node) => node.type === TAG.text && !isInCode(node));
