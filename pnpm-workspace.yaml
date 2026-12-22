@@ -10,8 +10,8 @@ fetchRetryMaxtimeout: 120000
 catalogMode: prefer
 
 catalog:
-  "@r_masseater/vpa": 0.2.2
-  "@r_masseater/vpa-lintframe": 0.2.4
+  "@r_masseater/vpa": 0.2.3
+  "@r_masseater/vpa-lintframe": 0.2.5
   mdast-util-from-markdown: 2.1.0
   mdast-util-frontmatter: 2.0.1
   micromark-extension-frontmatter: 2.0.0
@@ -21,8 +21,9 @@ catalog:
   publint: 0.3.25
   string-width: 9.0.0
   "@r_masseater/msch": 0.195.6
-  "@r_masseater/node-repo": 0.17.2
-  "@r_masseater/quinvaro": 0.2.1
+  "@r_masseater/glossary": 0.1.0
+  "@r_masseater/node-repo": 0.18.0
+  "@r_masseater/quinvaro": 0.3.0
   "@effect/platform-node": 4.2.1
   "@types/node": 26.6.12
   vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
