@@ -4,6 +4,12 @@
 
 The official rules for the Markdown linter [`@r_masseater/y8`](https://www.npmjs.com/package/@r_masseater/y8), as functions that return a config. They cover the rules of [markdownlint](https://github.com/DavidAnson/markdownlint), the agent-file checks of [agnix](https://github.com/agent-sh/agnix), and document and README rules written for [Vite+](https://viteplus.dev) repositories.
 
+## Core Concepts
+
+- **Config function**: `recommended()`, `markdownlint()`, `markdownStyle()`, `documents()`, `readme()` or `agnix()`, each turning on one group of rules.
+- **Rule group**: markdownlint rules for syntax, `docs/*` for every document, `readme/*` for each `README.md` and agnix for agent files.
+- **Rule builder**: a function such as `bannedHeading` or `maxLines` that makes a rule of your own.
+
 ## Usage
 
 Requires Node.js 26.13.1 or later and Vite+ 1.10 or later.

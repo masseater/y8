@@ -4,6 +4,12 @@
 
 A Markdown linter for a [Vite+](https://viteplus.dev) repository, configured in the `y8` key of `vite.config.ts`. It parses Markdown in Rust and runs rules written in TypeScript or Rust, and it has no rules of its own: the official rules, including those of [markdownlint](https://github.com/DavidAnson/markdownlint) and [agnix](https://github.com/agent-sh/agnix), come from [`@r_masseater/y8-rules`](https://www.npmjs.com/package/@r_masseater/y8-rules).
 
+## Core Concepts
+
+- **Rule**: a check over the parsed Markdown tree, written in TypeScript or Rust.
+- **Plugin**: a named set of rules. The package has none, so they come from `extends` or your own plugins.
+- **Finding**: a report on a line of a Markdown file.
+
 ## Usage
 
 Requires Node.js 26.13.1 or later and Vite+ 1.10 or later.
