@@ -8,8 +8,8 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-agnix-core = "=0.66.1"
-agnix-rules = "=0.66.1"
+agnix-core = "=0.66.2"
+agnix-rules = "=0.66.2"
 tracing = "=0.1.45"
 regex = "=1.13.2"
 serde = { version = "=1.0.230", features = ["derive"] }
