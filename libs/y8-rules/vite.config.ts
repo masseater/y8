@@ -1,4 +1,4 @@
-import { ADDON_TEST, addonTasks } from "@r_masseater/msch/addon-tasks";
+import { addonTest, addonTasks } from "@r_masseater/msch/addon-tasks";
 import { library } from "@r_masseater/msch/library";
 import { defineConfig } from "vite-plus";
 
@@ -18,8 +18,8 @@ export default defineConfig({
         untrackedEnv: DOWNLOAD_ENV,
       })),
       test: {
-        ...ADDON_TEST,
-        dependsOn: [...ADDON_TEST.dependsOn, { task: "native", from: ["devDependencies"] }],
+        ...addonTest(),
+        dependsOn: [...addonTest().dependsOn, { task: "native", from: ["devDependencies"] }],
       },
     },
   },
