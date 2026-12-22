@@ -1,5 +1,5 @@
 import { definePlugin } from "@r_masseater/y8";
-import type { Y8Settings } from "@r_masseater/y8";
+import type { y8 } from "@r_masseater/y8";
 
 import {
   linkForwardSlash,
@@ -11,6 +11,8 @@ import {
 } from "./general-rules.ts";
 import { turned, whenGiven, withOptions } from "./preset.ts";
 import type { RuleSet } from "./preset.ts";
+
+type Y8Settings = ReturnType<typeof y8>["settings"]["Type"];
 
 /** @hime5 y8-rules.documents-preset.documents */
 const DOCUMENTS: RuleSet = {

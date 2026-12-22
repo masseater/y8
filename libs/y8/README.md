@@ -30,7 +30,7 @@ export default defineConfig({
     ignores: ["CHANGELOG.md"],
     rules: { "markdownlint/MD041": "off" },
   },
-  run: { tasks: { y8: y8.task } },
+  run: { tasks: { y8: y8().task } },
 });
 ```
 

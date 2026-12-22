@@ -2,7 +2,7 @@ import { groupOf } from "@r_masseater/node-repo/text";
 import { Array as Arr, Match, Option, Predicate, Result, String as Str, pipe } from "effect";
 
 /** @hime5 y8-rules.source-reference.github-reference-type */
-export interface GithubReference {
+interface GithubReference {
   readonly kind: "github";
   readonly owner: string;
   readonly repo: string;
@@ -12,14 +12,14 @@ export interface GithubReference {
 }
 
 /** @hime5 y8-rules.source-reference.npm-reference-type */
-export interface NpmReference {
+interface NpmReference {
   readonly kind: "npm";
   readonly name: string;
   readonly version: Option.Option<string>;
 }
 
 /** @hime5 y8-rules.source-reference.reference */
-export type Reference = GithubReference | NpmReference;
+type Reference = GithubReference | NpmReference;
 
 /** @hime5 y8-rules.source-reference.reference-scheme */
 const GITHUB_SCHEME = "github:";
@@ -78,7 +78,7 @@ const UNUSABLE_SEGMENTS: ReadonlySet<string> = new Set(["", ".", ".."]);
 const SEPARATOR = "/";
 
 /** @hime5 y8-rules.source-reference.no-path */
-export const NO_PATH = "";
+const NO_PATH = "";
 
 /** @hime5 y8-rules.source-reference.grammar */
 export const GRAMMAR =

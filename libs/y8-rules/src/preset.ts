@@ -1,6 +1,12 @@
-import type { RuleEntry } from "@r_masseater/vpa-lintframe";
-import type { Rule } from "@r_masseater/y8";
+import type { defineLinter } from "@r_masseater/vpa-lintframe";
+import type { defineRule } from "@r_masseater/y8";
 import { Array as Arr, Option, Record as Rec, pipe } from "effect";
+
+type RuleEntry = NonNullable<
+  Parameters<ReturnType<typeof defineLinter>["check"]>[0]["settings"]["rules"]
+>[string];
+
+type Rule = Parameters<typeof defineRule>[0];
 
 /** @hime5 y8-rules.preset.rule-id-separator */
 const SEPARATOR = "/";

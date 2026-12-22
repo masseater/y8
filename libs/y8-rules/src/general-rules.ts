@@ -8,10 +8,14 @@ import {
   proseNodes,
   stringsOption,
 } from "@r_masseater/y8";
-import type { MarkdownNode, Rule } from "@r_masseater/y8";
+import type { descendants } from "@r_masseater/y8";
 import { Array as Arr, Option, String as Str, pipe } from "effect";
 
 import { referenceProblem } from "./source-reference.ts";
+
+type MarkdownNode = Parameters<typeof descendants>[0];
+
+type Rule = Parameters<typeof defineRule>[0];
 
 /** @hime5 y8-rules.general-rules.backslash */
 const BACKSLASH = "\\";

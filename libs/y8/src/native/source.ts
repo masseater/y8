@@ -1,6 +1,6 @@
 import {
-  STRING_WORDS,
-  WORD,
+  stringWords,
+  wordBytes,
   aligned,
   fieldsOf,
   spanText,
@@ -71,6 +71,8 @@ export const TAG = {
   other: "other",
 } as const;
 
+export const tag = (): typeof TAG => TAG;
+
 export const TAGS = [
   TAG.document,
   TAG.paragraph,
@@ -117,7 +119,7 @@ export interface SourceView {
 /** @hime5 y8.source.decoder */
 const decoder = new TextDecoder();
 
-const padded = (length: number): number => Math.ceil(length / WORD) * WORD;
+const padded = (length: number): number => Math.ceil(length / wordBytes()) * wordBytes();
 
 const decode = (from: Uint8Array, start: number, end: number): string =>
   decoder.decode(from.subarray(start, end));
@@ -129,11 +131,11 @@ export const sourceView = (raw: Uint8Array): SourceView => {
     HEADER,
   );
   const stringsAt = HEADER_WORDS + nodeCount * NODE_WORDS;
-  const linesAt = stringsAt + stringCount * STRING_WORDS;
-  const textAt = (linesAt + lineCount) * WORD;
+  const linesAt = stringsAt + stringCount * stringWords();
+  const textAt = (linesAt + lineCount) * wordBytes();
   const bytes = buffer.subarray(textAt, textAt + textLength);
   const blob = buffer.subarray(textAt + padded(textLength));
-  const stringAt = spanText(words(stringsAt, stringCount * STRING_WORDS))(blob, UTF8)(EMPTY, BYTE);
+  const stringAt = spanText(words(stringsAt, stringCount * stringWords()))(blob, UTF8)(EMPTY, BYTE);
   return {
     nodeCount,
     nodes: words(HEADER_WORDS, nodeCount * NODE_WORDS),

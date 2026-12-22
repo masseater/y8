@@ -1,12 +1,16 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
-import type { ToolError } from "@r_masseater/vpa";
+import type { installAll } from "@r_masseater/vpa";
 import { Array as Arr, Effect, ManagedRuntime, Option, String as Str, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
 import { checkRepository } from "./check-repository.ts";
 import type { Needs } from "./check-repository.ts";
 import { definePlugin, defineRule } from "./index.ts";
-import type { Y8Settings } from "./index.ts";
+import type { y8 } from "./index.ts";
+
+type ToolError = Effect.Error<typeof installAll>;
+
+type Y8Settings = ReturnType<typeof y8>["settings"]["Type"];
 
 /** @hime5 y8.test.lint.services */
 const services = ManagedRuntime.make(nodeServices);

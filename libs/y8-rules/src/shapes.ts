@@ -1,6 +1,9 @@
 import { defineRule, numberOption, proseNodes, subHeadingsOf, titleOf } from "@r_masseater/y8";
-import type { Rule, RuleContext } from "@r_masseater/y8";
 import { Array as Arr, Option, String as Str, pipe } from "effect";
+
+type Rule = Parameters<typeof defineRule>[0];
+
+type RuleContext = Parameters<Parameters<typeof defineRule>[0]["create"]>[0];
 
 /** @hime5 y8-rules.shapes.next-line */
 const NEXT_LINE = 1;
@@ -13,7 +16,7 @@ const EXPIRING =
   /\b(?:as of|currently|until (?:january|february|march|april|may|june|july|august|september|october|november|december|\d{4}))\b|\b(?:january|february|march|april|may|june|july|august|september|october|november|december) \d{4}\b|\b\d{4}-\d{2}-\d{2}\b|\d{4}年\d{1,2}月|現時点|現在のところ/iu;
 
 /** @hime5 y8-rules.shapes.banned-heading */
-export interface BannedHeading {
+interface BannedHeading {
   readonly pattern: RegExp;
   readonly description: string;
   readonly message: string;
@@ -36,7 +39,7 @@ export const bannedHeading = ({ pattern, description, message }: BannedHeading):
   });
 
 /** @hime5 y8-rules.shapes.max-lines */
-export interface MaxLines {
+interface MaxLines {
   readonly fallback: number;
   readonly description: string;
 }
@@ -59,7 +62,7 @@ export const maxLines = ({ fallback, description }: MaxLines): Rule =>
   });
 
 /** @hime5 y8-rules.shapes.no-shouting */
-export const noShouting: Rule = defineRule({
+const NO_SHOUTING: Rule = defineRule({
   meta: { description: "No MUST, CRITICAL, MANDATORY or IMPORTANT in capitals as emphasis" },
   create: (context) => ({
     document: (): void => {
@@ -77,8 +80,10 @@ export const noShouting: Rule = defineRule({
   }),
 });
 
+export const noShouting = (): Rule => NO_SHOUTING;
+
 /** @hime5 y8-rules.shapes.no-time-sensitive */
-export const noTimeSensitive: Rule = defineRule({
+const NO_TIME_SENSITIVE: Rule = defineRule({
   meta: { description: "No wording that expires, such as dates or as of" },
   create: (context) => ({
     document: (): void => {
@@ -93,8 +98,10 @@ export const noTimeSensitive: Rule = defineRule({
   }),
 });
 
+export const noTimeSensitive = (): Rule => NO_TIME_SENSITIVE;
+
 /** @hime5 y8-rules.shapes.title-rule */
-export interface TitleRule {
+interface TitleRule {
   readonly description: string;
   readonly expected: (context: RuleContext) => Option.Option<string>;
   readonly readsOtherFiles?: boolean;

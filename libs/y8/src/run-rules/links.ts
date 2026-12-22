@@ -1,5 +1,5 @@
 import { toolFailed } from "@r_masseater/vpa";
-import type { ToolError } from "@r_masseater/vpa";
+import type { installAll } from "@r_masseater/vpa";
 import { callAddon } from "@r_masseater/vpa-lintframe/addon";
 import { Array as Arr, Effect, Option, pipe } from "effect";
 
@@ -8,6 +8,8 @@ import { native, sourceView, TAG } from "#/native/index.ts";
 import type { ReadOutput, SourceFile } from "#/native/index.ts";
 
 import { documentOf } from "./document.ts";
+
+type ToolError = Effect.Error<typeof installAll>;
 
 /** @hime5 y8.links.link-at */
 export interface LinkAt {

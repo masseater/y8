@@ -1,14 +1,18 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
-import type { ToolError } from "@r_masseater/vpa";
+import type { installAll } from "@r_masseater/vpa";
 import { recommended } from "@r_masseater/y8-rules";
 import { Array as Arr, Effect, ManagedRuntime, String as Str, pipe } from "effect";
 import { afterAll, describe, expect, test } from "vite-plus/test";
 
 import { checkRepository } from "#/check-repository.ts";
 import type { Needs } from "#/check-repository.ts";
-import type { Y8Settings } from "#/index.ts";
+import type { y8 } from "#/index.ts";
 
 import { MAINTAINER, PRESET_EXPECTED, PRESET_REPOSITORY } from "./lint-markdown.test.fixture.ts";
+
+type ToolError = Effect.Error<typeof installAll>;
+
+type Y8Settings = ReturnType<typeof y8>["settings"]["Type"];
 
 /** @hime5 y8.test.skill-tasks.services */
 const services = ManagedRuntime.make(nodeServices);

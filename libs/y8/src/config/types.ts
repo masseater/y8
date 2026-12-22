@@ -1,8 +1,13 @@
-import type { RuleMeta, RuleOptions } from "@r_masseater/vpa-lintframe";
+import type { defineLinter } from "@r_masseater/vpa-lintframe";
+import type { Effect } from "effect";
 
 import type { NodeType } from "#/native/index.ts";
 
-export type { RuleOptions } from "@r_masseater/vpa-lintframe";
+type RuleMeta = Parameters<ReturnType<typeof defineLinter>["defineRule"]>[0];
+
+type RuleOptions = Effect.Success<
+  ReturnType<ReturnType<typeof defineLinter>["resolve"]>
+>[number]["options"];
 
 /** @hime5 y8.types.position */
 export interface Position {

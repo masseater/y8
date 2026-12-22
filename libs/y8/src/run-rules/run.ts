@@ -1,6 +1,7 @@
-import type { Finding } from "@r_masseater/vpa";
-import type { ActiveRule } from "@r_masseater/vpa-lintframe";
+import type { mergeOutcomes } from "@r_masseater/vpa";
+import type { defineLinter } from "@r_masseater/vpa-lintframe";
 import { Array as Arr, Option, String as Str, pipe } from "effect";
+import type { Effect } from "effect";
 
 import type { MarkdownNode, Project, Report, Rule, Visitors } from "#/config/index.ts";
 import type { SourceView } from "#/native/index.ts";
@@ -8,6 +9,14 @@ import type { SourceView } from "#/native/index.ts";
 import { documentOf, once } from "./document.ts";
 import type { Document } from "./document.ts";
 import { frontmatterOf } from "./frontmatter.ts";
+
+type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
+
+type ActiveRule<Given> = Omit<
+  Effect.Success<ReturnType<ReturnType<typeof defineLinter>["resolve"]>>[number],
+  "rule"
+> &
+  Readonly<{ rule: Given }>;
 
 /** @hime5 y8.run.exit-suffix */
 const EXIT = ":exit";

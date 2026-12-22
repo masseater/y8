@@ -7,6 +7,5 @@ export type {
   Report,
   Rule,
   RuleContext,
-  RuleOptions,
   Visitors,
 } from "./types.ts";

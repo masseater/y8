@@ -2,7 +2,7 @@ import { Array as Arr, Option, Predicate, pipe } from "effect";
 
 import type { RuleContext } from "#/config/index.ts";
 
-export interface OptionKey<Value> {
+interface OptionKey<Value> {
   readonly key: string;
   readonly fallback: Value;
 }
