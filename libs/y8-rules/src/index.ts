@@ -1,12 +1,7 @@
 export { recommended } from "./recommended.ts";
-export type { RecommendedOptions } from "./recommended.ts";
 export { documents } from "./documents-preset.ts";
-export type { DocumentsOptions } from "./documents-preset.ts";
 export { readme } from "./readme-preset.ts";
 export { agnix, markdownStyle, markdownlint } from "./markdownlint.ts";
 export { bannedHeading, maxLines, noShouting, noTimeSensitive, titleRule } from "./shapes.ts";
-export type { BannedHeading, MaxLines, TitleRule } from "./shapes.ts";
-export { NO_PATH, describeReference, referenceOf } from "./source-reference.ts";
-export type { GithubReference, NpmReference, Reference } from "./source-reference.ts";
+export { describeReference, referenceOf } from "./source-reference.ts";
 export { turned, whenGiven, withOptions } from "./preset.ts";
-export type { RuleSet, Rules } from "./preset.ts";

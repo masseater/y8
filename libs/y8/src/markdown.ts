@@ -128,8 +128,7 @@ export const subHeadingsOf = (context: RuleContext): readonly Heading[] =>
     Arr.filter(({ level }) => level >= SECTION_LEVEL),
   );
 
-/** @hime5 y8.markdown.exported-section-level */
-export const sectionLevel = SECTION_LEVEL;
+export const sectionLevel = (): number => SECTION_LEVEL;
 
 const isHeadingAtMost =
   (level: number) =>

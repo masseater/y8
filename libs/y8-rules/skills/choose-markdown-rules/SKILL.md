@@ -19,7 +19,7 @@ import { agnix, recommended } from "@r_masseater/y8-rules";
 
 export default defineConfig({
   y8: { extends: [recommended(), agnix()] },
-  run: { tasks: { y8: y8.task } },
+  run: { tasks: { y8: y8().task } },
 });
 ```
 
@@ -76,7 +76,7 @@ export const local = definePlugin({
 });
 ```
 
-`noShouting` and `noTimeSensitive` are ready-made rules, and `titleRule` builds a rule on the first heading.
+`noShouting()` and `noTimeSensitive()` return ready-made rules, and `titleRule` builds a rule on the first heading.
 To write a rule that none of these fit, use <skill:@r_masseater/y8#write-markdown-rules>.
 
 ## Common Mistakes

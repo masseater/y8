@@ -1,6 +1,6 @@
 import { listGitFiles, toolFailed } from "@r_masseater/vpa";
-import type { Finding, ToolError, ToolServices } from "@r_masseater/vpa";
-import type { ActiveRule, Lint, NativeRule } from "@r_masseater/vpa-lintframe";
+import type { mergeOutcomes, installAll, defineTool } from "@r_masseater/vpa";
+import type { defineLinter } from "@r_masseater/vpa-lintframe";
 import {
   callAddon,
   checkNative,
@@ -16,6 +16,27 @@ import { native, sourceView } from "#/native/index.ts";
 import type { ReadOutput } from "#/native/index.ts";
 import { readProject } from "#/read-project/index.ts";
 import { runScriptRules } from "#/run-rules/index.ts";
+import type { Own, OwnSchema } from "#/settings.ts";
+
+type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
+
+type ToolError = Effect.Error<typeof installAll>;
+
+type ToolServices = Effect.Services<
+  ReturnType<NonNullable<Parameters<typeof defineTool>[0]["check"]>>
+>;
+
+type LintCall = Parameters<
+  Parameters<typeof defineLinter<Rule, typeof OwnSchema.fields>>[0]["lint"]
+>[0];
+
+type LintGroup = LintCall["groups"][number];
+
+type Active = LintGroup["rules"][number];
+
+type ActiveRule<Given> = Omit<Active, "rule"> & Readonly<{ rule: Given }>;
+
+type NativeRule = Parameters<ReturnType<typeof checkNative>>[0]["rule"];
 
 /** @hime5 y8.lint.not-utf8-rule */
 const NOT_UTF8_RULE = "y8/utf8";
@@ -23,21 +44,12 @@ const NOT_UTF8_RULE = "y8/utf8";
 /** @hime5 y8.lint.not-utf8-message */
 const NOT_UTF8_MESSAGE = "The file is not valid UTF-8, so y8 cannot read it";
 
-/** @hime5 y8.lint.own */
-export interface Own {
-  readonly inlineConfig?: boolean;
-  readonly reportUnusedDirectives?: boolean;
-}
-
 /** @hime5 y8.lint.group-input */
 interface GroupInput {
   readonly root: string;
   readonly own: Own;
   readonly project: Project;
 }
-
-/** @hime5 y8.lint.active */
-type Active = ActiveRule<Rule | NativeRule>;
 
 const isNative = (active: Active): active is ActiveRule<NativeRule> => isNativeRule(active.rule);
 
@@ -104,10 +116,7 @@ const scriptFindings = (
 
 const lintGroup =
   (input: GroupInput) =>
-  (group: {
-    readonly files: readonly string[];
-    readonly rules: readonly Active[];
-  }): Effect.Effect<readonly Finding[], ToolError, ToolServices> =>
+  (group: LintGroup): Effect.Effect<readonly Finding[], ToolError, ToolServices> =>
     Effect.gen(function* lintGroupOf() {
       const scripts = pipe(group.rules, Arr.filter(isScript));
       const parent = yield* traceparent;
@@ -150,7 +159,11 @@ const lintGroup =
     });
 
 /** @stability experimental */
-export const lint: Lint<Rule, Own> = ({ root, groups, settings }) =>
+export const lint = ({
+  root,
+  groups,
+  settings,
+}: LintCall): Effect.Effect<readonly Finding[], ToolError, ToolServices> =>
   Effect.gen(function* lintAll() {
     const projectFiles = yield* listGitFiles(root, []);
     const project = yield* readProject({

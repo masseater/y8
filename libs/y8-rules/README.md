@@ -29,7 +29,7 @@ export default defineConfig({
     extends: [recommended({ emails: ["git@github.com"] }), agnix()],
     rules: { "docs/no-placeholder": "off" },
   },
-  run: { tasks: { y8: y8.task } },
+  run: { tasks: { y8: y8().task } },
 });
 ```
 

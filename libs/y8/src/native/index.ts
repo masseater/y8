@@ -1,11 +1,13 @@
 import { toolFailed } from "@r_masseater/vpa";
-import type { ToolError } from "@r_masseater/vpa";
+import type { installAll } from "@r_masseater/vpa";
 import { exposes, loadAddon } from "@r_masseater/vpa-lintframe/addon";
 import type { Effect } from "effect";
 
 import type { TAGS } from "./source.ts";
 
-export { FIELD, NODE_WORDS, TAG, TAGS, sourceView } from "./source.ts";
+type ToolError = Effect.Error<typeof installAll>;
+
+export { FIELD, NODE_WORDS, TAG, TAGS, sourceView, tag } from "./source.ts";
 export type { SourceView } from "./source.ts";
 
 export type NodeType = (typeof TAGS)[number];

@@ -23,7 +23,7 @@ export default defineConfig({
     extends: [recommended()],
     ignores: ["vendor/**", "CHANGELOG.md"],
   },
-  run: { tasks: { y8: y8.task } },
+  run: { tasks: { y8: y8().task } },
 });
 ```
 

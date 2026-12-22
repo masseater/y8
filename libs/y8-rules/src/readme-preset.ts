@@ -1,5 +1,5 @@
 import { definePlugin } from "@r_masseater/y8";
-import type { Y8Settings } from "@r_masseater/y8";
+import type { y8 } from "@r_masseater/y8";
 
 import { turned } from "./preset.ts";
 import type { RuleSet } from "./preset.ts";
@@ -17,6 +17,8 @@ import {
   readmeTitle,
   readmeUsage,
 } from "./readme-rules.ts";
+
+type Y8Settings = ReturnType<typeof y8>["settings"]["Type"];
 
 /** @hime5 y8-rules.readme-preset.readme */
 const README: RuleSet = {

@@ -1,5 +1,5 @@
 import { toolFailed } from "@r_masseater/vpa";
-import type { Finding, ToolError } from "@r_masseater/vpa";
+import type { mergeOutcomes, installAll } from "@r_masseater/vpa";
 import { callAddon } from "@r_masseater/vpa-lintframe/addon";
 import { Array as Arr, Effect, Option, Schema, pipe } from "effect";
 
@@ -12,6 +12,10 @@ import type {
   NativeDiagnostic,
   ReadOutput,
 } from "#/native/index.ts";
+
+type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
+
+type ToolError = Effect.Error<typeof installAll>;
 
 /** @hime5 y8.apply.unused-rule */
 const UNUSED_RULE = "y8/unused-directive";
@@ -99,16 +103,21 @@ const settledOf = ([target, output]: readonly [Target, FinishOutput]): readonly 
   return Arr.appendAll(kept, unused);
 };
 
-/** @stability experimental */
-export const applyDirectives = Effect.fn(function* applyDirectives({
-  outputs,
-  found,
-  options,
-}: {
+/** @hime5 y8.apply.directive-input */
+interface DirectiveInput {
   readonly outputs: readonly ReadOutput[];
   readonly found: readonly Finding[];
   readonly options: FinishOptions;
-}): Effect.fn.Return<readonly Finding[], ToolError> {
+}
+
+/** @stability experimental */
+export const applyDirectives: (
+  input: DirectiveInput,
+) => Effect.Effect<readonly Finding[], ToolError> = Effect.fn(function* applyDirectives({
+  outputs,
+  found,
+  options,
+}) {
   const targets = pipe(
     outputs,
     Arr.flatMap((output) => Option.toArray(targetOf(found)(output))),

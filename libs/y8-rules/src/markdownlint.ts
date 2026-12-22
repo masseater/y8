@@ -1,11 +1,17 @@
-import type { RuleEntry } from "@r_masseater/vpa-lintframe";
-import type { Y8Settings } from "@r_masseater/y8";
+import type { defineLinter } from "@r_masseater/vpa-lintframe";
+import type { y8 } from "@r_masseater/y8";
 import { Array as Arr, Record as Rec, pipe } from "effect";
 
 import { native } from "#native";
 
 import AGNIX_IDS from "./agnix-ids.json" with { type: "json" };
 import { MARKDOWNLINT_IDS } from "./markdownlint-ids.ts";
+
+type RuleEntry = NonNullable<
+  Parameters<ReturnType<typeof defineLinter>["check"]>[0]["settings"]["rules"]
+>[string];
+
+type Y8Settings = ReturnType<typeof y8>["settings"]["Type"];
 
 /** @hime5 y8-rules.markdownlint.plugin-name */
 const MARKDOWNLINT = "markdownlint";

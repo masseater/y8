@@ -1,6 +1,6 @@
 import { below } from "@r_masseater/quinvaro";
 import {
-  TAG,
+  tag,
   defineRule,
   descendants,
   externalDestinationOf,
@@ -18,11 +18,22 @@ import {
   numberOption,
   titleOf,
 } from "@r_masseater/y8";
-import type { MarkdownNode, PackageManifest, Rule, RuleContext, Section } from "@r_masseater/y8";
 import { Array as Arr, Option, Predicate, String as Str, pipe } from "effect";
 import { minimatch } from "minimatch";
 
 import { bannedHeading, maxLines, titleRule } from "./shapes.ts";
+
+type MarkdownNode = Parameters<typeof descendants>[0];
+
+type PackageManifest = NonNullable<
+  Parameters<Parameters<typeof defineRule>[0]["create"]>[0]["manifest"]
+>;
+
+type Rule = Parameters<typeof defineRule>[0];
+
+type RuleContext = Parameters<Parameters<typeof defineRule>[0]["create"]>[0];
+
+type Section = ReturnType<typeof sectionsOf>[number];
 
 /** @hime5 y8-rules.readme-rules.summary-sentences */
 const SUMMARY_SENTENCES = 2;
@@ -140,7 +151,7 @@ export const readmeSummary: Rule = defineRule({
       const next = pipe(
         leadingBlocks(context),
         Arr.drop(ONE),
-        Arr.dropWhile((node) => node.type === TAG.blockQuote || isImageBlock(context)(node)),
+        Arr.dropWhile((node) => node.type === tag().blockQuote || isImageBlock(context)(node)),
         Arr.head,
       );
       const isSummary = pipe(
@@ -164,7 +175,7 @@ export const readmeSummary: Rule = defineRule({
 const isDocsLink =
   (context: RuleContext) =>
   (node: MarkdownNode): boolean =>
-    node.type === TAG.link &&
+    node.type === tag().link &&
     pipe(
       externalDestinationOf(node),
       Option.exists(
@@ -183,7 +194,7 @@ export const readmeUsage: Rule = defineRule({
       const nodes = descendants(context.root);
       const hasCode = pipe(
         nodes,
-        Arr.some((node) => node.type === TAG.codeBlock),
+        Arr.some((node) => node.type === tag().codeBlock),
       );
       const hasDocs = pipe(nodes, Arr.some(isDocsLink(context)));
       if (Option.isSome(publishedManifest(context)) && !hasCode && !hasDocs) {
@@ -274,7 +285,7 @@ const linkCount = (section: Section): number =>
   pipe(
     section.blocks,
     Arr.flatMap(descendants),
-    Arr.filter((node) => node.type === TAG.link),
+    Arr.filter((node) => node.type === tag().link),
   ).length;
 
 /** @hime5 y8-rules.readme-rules.readme-no-inline-project-docs */

@@ -1,10 +1,6 @@
-import type { LintSettings } from "@r_masseater/vpa-lintframe";
+import type { y8 as tool } from "./linter.ts";
 
-import type { Rule } from "#/config/index.ts";
-import type { Own } from "#/lint.ts";
-
-/** @hime5 y8.index.y8-settings */
-export type Y8Settings = LintSettings<Rule, Own>;
+type Y8Settings = ReturnType<typeof tool>["settings"]["Type"];
 
 declare module "vite" {
   interface UserConfig {
@@ -12,21 +8,9 @@ declare module "vite" {
   }
 }
 
-export { y8, linter, defineRule, definePlugin, nativePlugin } from "./linter.ts";
+export { y8, checkRepository, defineRule, definePlugin, nativePlugin } from "./linter.ts";
 export { linksIn } from "#/run-rules/index.ts";
-export type { LinkAt } from "#/run-rules/index.ts";
-export type {
-  Frontmatter,
-  MarkdownNode,
-  PackageManifest,
-  Position,
-  Report,
-  Rule,
-  RuleContext,
-  RuleOptions,
-  Visitors,
-} from "#/config/index.ts";
-export { TAG } from "#/native/index.ts";
+export { tag } from "#/native/index.ts";
 export {
   afterTitle,
   characterAt,
@@ -56,6 +40,4 @@ export {
   subHeadingsOf,
   titleOf,
 } from "#/markdown.ts";
-export type { Heading, Section } from "#/markdown.ts";
 export { numberOption, stringListsOption, stringOption, stringsOption } from "#/options.ts";
-export type { OptionKey } from "#/options.ts";

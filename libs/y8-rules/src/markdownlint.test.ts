@@ -1,5 +1,5 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
-import type { Finding } from "@r_masseater/vpa";
+import type { mergeOutcomes } from "@r_masseater/vpa";
 import { loadNativePlugin } from "@r_masseater/vpa-lintframe/addon";
 import {
   Array as Arr,
@@ -16,6 +16,8 @@ import AGNIX_IDS from "./agnix-ids.json" with { type: "json" };
 import { checkRepository } from "./check-repository.ts";
 import { agnix, markdownlint } from "./index.ts";
 import { MARKDOWNLINT_IDS } from "./markdownlint-ids.ts";
+
+type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
 
 /** @hime5 y8-rules.test.markdownlint.services */
 const services = ManagedRuntime.make(nodeServices);

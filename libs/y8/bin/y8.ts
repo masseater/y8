@@ -7,4 +7,4 @@ setSourceMapsSupport(true, { nodeModules: true });
 const { runTool } = await import("@r_masseater/vpa/run");
 const { y8 } = await import("#/index.ts");
 
-runTool(y8);
+runTool(y8());

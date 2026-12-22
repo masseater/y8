@@ -6,7 +6,7 @@ description: Use when a project needs a Markdown check that markdownlint's rules
 # write-markdown-rules
 
 A y8 rule is a TypeScript object with `meta` and `create`.
-`create` gets a `RuleContext` for one file and returns visitors keyed by node type.
+`create` gets the context of one file and returns visitors keyed by node type.
 Rules are grouped in a plugin, and the plugin is registered under a key in the `y8` config.
 
 ## 前提
@@ -54,7 +54,7 @@ export default defineConfig({
     plugins: { local },
     rules: { "local/heading-length": ["error", { max: 60 }] },
   },
-  run: { tasks: { y8: y8.task } },
+  run: { tasks: { y8: y8().task } },
 });
 ```
 
@@ -150,8 +150,8 @@ export const noLinksIntoSrc = defineRule({
 
 ### Test the rule with the linter
 
-`linter.check` of `@r_masseater/y8` lints the files that git lists in a directory.
-Write the fixture files into a temporary directory, run `git init` there, and give `check` the key, the root, the settings and no arguments.
+`checkRepository` of `@r_masseater/y8` lints the files that git lists in a directory.
+Write the fixture files into a temporary directory, run `git init` there, and give it the key, the root, the settings and no arguments.
 
 ```ts
 import { execFileSync } from "node:child_process";
@@ -160,7 +160,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { NodeServices } from "@effect/platform-node";
-import { linter } from "@r_masseater/y8";
+import { checkRepository } from "@r_masseater/y8";
 import { Effect } from "effect";
 import { expect, test } from "vite-plus/test";
 
@@ -172,18 +172,16 @@ test("a long heading is reported", async () => {
   execFileSync("git", ["init", "-q"], { cwd: root });
 
   const outcome = await Effect.runPromise(
-    linter
-      .check({
-        key: "y8",
-        root,
-        configFiles: [],
-        settings: {
-          plugins: { local },
-          rules: { "local/heading-length": ["error", { max: 10 }] },
-        },
-        arguments: [],
-      })
-      .pipe(Effect.provide(NodeServices.layer)),
+    checkRepository({
+      key: "y8",
+      root,
+      configFiles: [],
+      settings: {
+        plugins: { local },
+        rules: { "local/heading-length": ["error", { max: 10 }] },
+      },
+      arguments: [],
+    }).pipe(Effect.provide(NodeServices.layer)),
   );
 
   expect(outcome.findings.map((finding) => finding.line)).toEqual([3]);
@@ -222,7 +220,7 @@ A rule that calls `exists`, `filesUnder`, `readText` or `manifestOf` must set `m
 
 ## Completion
 
-1. A Vitest test calls `linter.check` with a fixture that breaks the rule and one that follows it, and asserts the rule id and line of each finding.
+1. A Vitest test calls `checkRepository` with a fixture that breaks the rule and one that follows it, and asserts the rule id and line of each finding.
 2. `vp run y8` in the project prints the rule's findings with the id `<plugin key>/<rule key>`.
 3. A `<!-- y8-disable-next-line <plugin key>/<rule key> -->` comment above a finding silences it, which shows the id is the one users will write.
 

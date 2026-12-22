@@ -1,6 +1,6 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
-import type { ToolError } from "@r_masseater/vpa";
-import type { Y8Settings } from "@r_masseater/y8";
+import type { installAll } from "@r_masseater/vpa";
+import type { y8 } from "@r_masseater/y8";
 import { Array as Arr, Effect, ManagedRuntime, String as Str, pipe } from "effect";
 import { afterAll, describe, expect, test } from "vite-plus/test";
 
@@ -9,6 +9,10 @@ import type { Needs } from "#/check-repository.ts";
 import { agnix, recommended } from "#/index.ts";
 
 import { RULES_EXPECTED, RULES_REPOSITORY } from "./choose-markdown-rules.test.fixture.ts";
+
+type ToolError = Effect.Error<typeof installAll>;
+
+type Y8Settings = ReturnType<typeof y8>["settings"]["Type"];
 
 /** @hime5 y8-rules.test.skill-tasks.services */
 const services = ManagedRuntime.make(nodeServices);

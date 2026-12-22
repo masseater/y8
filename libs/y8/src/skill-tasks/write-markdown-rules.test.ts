@@ -1,18 +1,20 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
-import type { ToolError } from "@r_masseater/vpa";
+import type { installAll } from "@r_masseater/vpa";
 import { Array as Arr, Effect, ManagedRuntime, String as Str, pipe } from "effect";
 import { afterAll, describe, expect, test } from "vite-plus/test";
 
 import { checkRepository } from "#/check-repository.ts";
 import type { Needs } from "#/check-repository.ts";
+import type { Rule } from "#/config/index.ts";
 import { definePlugin, defineRule, headingOf, numberOption } from "#/index.ts";
-import type { Rule } from "#/index.ts";
 
 import {
   HEADING_DOCUMENT,
   HEADING_EXPECTED,
   HEADING_MAX,
 } from "./write-markdown-rules.test.fixture.ts";
+
+type ToolError = Effect.Error<typeof installAll>;
 
 /** @hime5 y8.test.skill-tasks.rule-services */
 const services = ManagedRuntime.make(nodeServices);
