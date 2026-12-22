@@ -36,17 +36,10 @@
           "@r_masseater/vpa-lintframe"
         ],
         "allowedExperimentalApis": [
-          "@r_masseater/eslint-port",
+          "@r_masseater/kestrion",
           "@r_masseater/node-repo",
           "@r_masseater/vpa",
-          "@r_masseater/vpa-attw",
-          "@r_masseater/vpa-commitlint",
-          "@r_masseater/vpa-dependencies",
-          "@r_masseater/vpa-fallow",
-          "@r_masseater/vpa-git-hooks",
           "@r_masseater/vpa-lintframe",
-          "@r_masseater/vpa-skills",
-          "@r_masseater/vpa-textlint",
           "@r_masseater/y8",
           "@r_masseater/y8-rules"
         ]
