@@ -175,3 +175,35 @@ test("extends layers its rules below the ones the config writes", () =>
 
     expect(found).toStrictEqual(["a.md:1:undefined local/frontmatter-title"]);
   }).pipe(services.runPromise));
+
+const guideExists = (
+  meta: Parameters<typeof defineRule>[0]["meta"],
+): ReturnType<typeof defineRule> =>
+  defineRule({
+    meta,
+    create: (context) => ({
+      document: (): void => {
+        if (!context.exists("docs/guide.md")) {
+          context.report({ line: 1, message: "The guide is missing" });
+        }
+      },
+    }),
+  });
+
+const lintGuide = (meta: Parameters<typeof guideExists>[0]): ReturnType<typeof checkLines> =>
+  checkLines(
+    { "a.md": "# A\n" },
+    {
+      plugins: { guide: definePlugin({ rules: { exists: guideExists(meta) } }) },
+      rules: { "guide/exists": "error" },
+    },
+  );
+
+test("a rule that reads other files without saying so fails the run by its name", () =>
+  Effect.gen(function* undeclared() {
+    const failure = yield* lintGuide({ description: "The guide exists" }).pipe(Effect.flip);
+    const declared = yield* lintGuide({ description: "The guide exists", readsOtherFiles: true });
+
+    expect(failure.message).toContain("guide/exists");
+    expect(declared).toStrictEqual(["a.md:1:undefined guide/exists"]);
+  }).pipe(services.runPromise));

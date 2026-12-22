@@ -44,6 +44,10 @@ const NOT_UTF8_RULE = "y8/utf8";
 /** @hime5 y8.lint.not-utf8-message */
 const NOT_UTF8_MESSAGE = "The file is not valid UTF-8, so y8 cannot read it";
 
+/** @hime5 y8.lint.undeclared-read */
+const UNDECLARED_READ =
+  "Set readsOtherFiles: true in the meta of the rules that read other files, or y8 keeps their old findings when those files change";
+
 /** @hime5 y8.lint.group-input */
 interface GroupInput {
   readonly root: string;
@@ -94,21 +98,35 @@ const scriptFindings = (
   { project }: GroupInput,
   outputs: readonly ReadOutput[],
   rules: readonly ActiveRule<Rule>[],
-): Effect.Effect<readonly Finding[]> =>
-  Effect.sync(() =>
-    pipe(
+): Effect.Effect<readonly Finding[], ToolError> =>
+  Effect.suspend(() => {
+    const undeclared = new Set<string>();
+    const findings = pipe(
       outputs,
       Arr.flatMap((output) =>
         pipe(
           Option.fromNullishOr(output.source),
           Option.map((source) =>
-            runScriptRules({ path: output.path, source: sourceView(source), rules, project }),
+            runScriptRules({
+              path: output.path,
+              source: sourceView(source),
+              rules,
+              project,
+              noteUndeclared: (rule) => {
+                undeclared.add(rule);
+              },
+            }),
           ),
           Option.getOrElse((): readonly Finding[] => []),
         ),
       ),
-    ),
-  ).pipe(
+    );
+    return Arr.match(Arr.fromIterable(undeclared), {
+      onEmpty: () => Effect.succeed(findings),
+      onNonEmpty: (ids) =>
+        Effect.fail(toolFailed("y8")(`${UNDECLARED_READ}: ${Arr.join(ids, ", ")}`)),
+    });
+  }).pipe(
     Effect.withSpan("y8.script_rules", {
       attributes: { "y8.files": outputs.length, "y8.rules": rules.length },
     }),
