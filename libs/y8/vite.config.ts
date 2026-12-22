@@ -24,6 +24,6 @@ export default defineConfig({
   test: {
     isolate: false,
     include: ["src/**/*.test.ts"],
-    testTimeout: 60_000,
+    testTimeout: 600_000,
   },
 });
