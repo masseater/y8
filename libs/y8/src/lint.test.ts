@@ -176,7 +176,6 @@ test("extends layers its rules below the ones the config writes", () =>
     expect(found).toStrictEqual(["a.md:1:undefined local/frontmatter-title"]);
   }).pipe(services.runPromise));
 
-/** @hime5 y8.test.lint.guide-rule */
 const guideExists = (
   meta: Parameters<typeof defineRule>[0]["meta"],
 ): ReturnType<typeof defineRule> =>
