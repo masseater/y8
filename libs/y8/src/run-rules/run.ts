@@ -36,7 +36,13 @@ export interface ScriptInput {
   readonly source: SourceView;
   readonly rules: readonly ActiveRule<Rule>[];
   readonly project: Project;
+  readonly noteUndeclared: (rule: string) => void;
 }
+
+type OtherFiles = Pick<
+  Parameters<Rule["create"]>[0],
+  "exists" | "filesUnder" | "manifest" | "manifestOf" | "readText"
+>;
 
 /** @hime5 y8.run.handler */
 type Handler = (node: MarkdownNode) => void;
@@ -111,6 +117,37 @@ const findingOf =
     };
   };
 
+const otherFilesOf = (
+  { path, project, noteUndeclared }: ScriptInput,
+  { id, rule }: ActiveRule<Rule>,
+): OtherFiles => {
+  const declared: OtherFiles = {
+    exists: project.exists,
+    filesUnder: project.under,
+    manifest: project.manifestOf(path),
+    manifestOf: project.manifestOf,
+    readText: project.readText,
+  };
+  if (rule.meta.readsOtherFiles === true) {
+    return declared;
+  }
+  const noted =
+    <Given extends readonly unknown[], Value>(read: (...given: Given) => Value) =>
+    (...given: Given): Value => {
+      noteUndeclared(id);
+      return read(...given);
+    };
+  return {
+    exists: noted(declared.exists),
+    filesUnder: noted(declared.filesUnder),
+    get manifest(): OtherFiles["manifest"] {
+      return noted(() => declared.manifest)();
+    },
+    manifestOf: noted(declared.manifestOf),
+    readText: noted(declared.readText),
+  };
+};
+
 const runOn = (input: ScriptInput, document: Document): readonly Finding[] => {
   const found: Finding[] = [];
   const text = input.source.text();
@@ -120,16 +157,19 @@ const runOn = (input: ScriptInput, document: Document): readonly Finding[] => {
     input.rules,
     Arr.map((rule) => {
       const toDiagnostic = findingOf(input.path, document, rule);
+      const others = otherFilesOf(input, rule);
       return rule.rule.create({
         filename: input.path,
         get frontmatter() {
           return frontmatter();
         },
-        exists: input.project.exists,
-        filesUnder: input.project.under,
-        manifest: input.project.manifestOf(input.path),
-        manifestOf: input.project.manifestOf,
-        readText: input.project.readText,
+        exists: others.exists,
+        filesUnder: others.filesUnder,
+        get manifest() {
+          return others.manifest;
+        },
+        manifestOf: others.manifestOf,
+        readText: others.readText,
         text,
         get lines() {
           return lines();

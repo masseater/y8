@@ -216,7 +216,8 @@ A rule runs when `rules` or an extended config gives it `"error"`.
 ### MEDIUM: reading other files without `readsOtherFiles`
 
 y8 remembers the findings of a file until the file or its rules change.
-A rule that calls `exists`, `filesUnder`, `readText` or `manifestOf` must set `meta: { description, readsOtherFiles: true }`, or it keeps reporting a link as missing after the target is added.
+A rule that reads `manifest` or calls `exists`, `filesUnder`, `readText` or `manifestOf` must set `meta: { description, readsOtherFiles: true }`, so that y8 runs it again when those files change.
+Without it, y8 fails and names the rule.
 
 ## Completion
 
