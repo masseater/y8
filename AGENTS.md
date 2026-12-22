@@ -23,3 +23,4 @@ The base stack is TypeScript 7, Effect, Rust and Vite+.
 - Build every check of the repository into msch. Do not create checks anywhere else.
 - A directory under `libs/` is named after its npm package, so `libs/<name>` is `@r_masseater/<name>`.
 - Rust crates depend on the lintframe crate of masseater/vpa by its git tag, never by a path.
+- Run tests that use real repositories as upstream tests (the markdownlint test repositories) only on demand, from a bin command or a manual workflow, and never on a schedule or in `verify`.
