@@ -35,7 +35,10 @@ export default defineConfig({
 
 ```sh
 vp run y8
+vp exec y8 --fix
 ```
+
+`--fix` corrects what markdownlint corrects, the agnix findings whose fix agnix marks as safe, and the backslashes that `docs/link-forward-slash` reports.
 
 `recommended()` turns on the markdownlint rules, with settings for prose that keeps one sentence per line, the `docs/*` rules for every file and the `readme/*` rules for each `README.md`. `markdownlint()`, `markdownStyle()`, `documents()`, `readme()` and `agnix()` give the parts on their own. `bannedHeading`, `maxLines`, `noShouting`, `noTimeSensitive` and `titleRule` build rules of your own.
 

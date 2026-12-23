@@ -162,7 +162,8 @@ impl Rule for Md044 {
                         report
                             .add(ctx.source.line_of(range.0))
                             .detail(format!("Expected: {name}; Actual: {}", found.as_str()))
-                            .range(ctx.source.column_of(range.0), utf16_len(found.as_str()));
+                            .range(ctx.source.column_of(range.0), utf16_len(found.as_str()))
+                            .replace(range.0, range.1, name.as_str());
                     }
                     exclusions.push(range);
                 }

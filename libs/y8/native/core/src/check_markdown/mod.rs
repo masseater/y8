@@ -5,7 +5,7 @@ mod ranges;
 mod rule;
 
 pub use config::Severity;
-pub use rule::{Context, Report, Rule, RuleMeta, ellipsify};
+pub use rule::{Context, Edit, Finding, Report, Rule, RuleMeta, ellipsify};
 
 use std::collections::HashSet;
 
@@ -30,6 +30,8 @@ pub struct Diagnostic {
     pub context: Option<String>,
     pub range: Option<(usize, usize)>,
     pub severity: Severity,
+    #[serde(skip)]
+    pub fix: Option<Edit>,
 }
 
 #[derive(Debug, Serialize)]
@@ -144,6 +146,7 @@ impl Linter {
                         context: finding.context.filter(|c| !c.is_empty()),
                         range: finding.range,
                         severity: setting.severity,
+                        fix: finding.fix,
                     },
                 ));
             }
@@ -253,6 +256,7 @@ fn unused_directives(ranges: &ranges::Ranges, used: &HashSet<(usize, usize)>) ->
                         context: None,
                         range: Some((owner.column, owner.length)),
                         severity: Severity::Error,
+                        fix: None,
                     }
                 })
         })

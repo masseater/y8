@@ -34,6 +34,7 @@ export interface Report {
   readonly column?: number;
   readonly length?: number;
   readonly detail?: string;
+  readonly fix?: { readonly start: number; readonly end: number; readonly text: string };
 }
 
 /** @hime5 y8.types.frontmatter */

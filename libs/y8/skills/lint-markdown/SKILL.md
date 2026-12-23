@@ -195,6 +195,11 @@ Include the defaults you still need, in lower case: `emails: [maintainer, "git@g
 
 `"warn"` in `rules` fails the run before any file is read, and `cache` is not a setting of the `y8` key.
 
+## Fix findings
+
+`vp run y8 --fix` corrects the files, and the findings that remain have no single right correction.
+A finding that it can correct ends with `(y8 --fix で直る)`.
+
 ## Completion
 
 1. Run `vp run y8` in the project; it exits 0 and prints no finding.

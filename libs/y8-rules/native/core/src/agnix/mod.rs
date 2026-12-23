@@ -7,7 +7,8 @@ use std::rc::Rc;
 
 use agnix_core::{DiagnosticLevel, LintConfig, ValidatorRegistry, validate_content};
 use serde::Serialize;
-use vpa_lintframe::{File, Finding, Input};
+use vpa_lintframe::{File, Finding, Fix, Input};
+use y8_core::Edit;
 
 use crate::{Described, Read};
 use tracing::info_span;
@@ -21,6 +22,7 @@ pub struct AgentDiagnostic {
     pub message: String,
     pub suggestion: Option<String>,
     pub level: AgentLevel,
+    pub fix: Option<Edit>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -54,9 +56,11 @@ impl AgentChecker {
     pub fn check(&self, path: &str, text: &str) -> Vec<AgentDiagnostic> {
         let _span = info_span!("y8.agnix", "code.file.path" = path).entered();
         let absolute = self.root.join(Path::new(path));
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
         validate_content(&absolute, text, &self.config, &self.registry)
             .into_iter()
             .map(|diagnostic| AgentDiagnostic {
+                fix: certain_fix(&diagnostic.fixes),
                 line: diagnostic.line.max(1),
                 column: diagnostic.column.max(1),
                 rule: diagnostic.rule,
@@ -69,6 +73,17 @@ impl AgentChecker {
                 },
             })
             .collect()
+    }
+}
+
+fn certain_fix(fixes: &[agnix_core::Fix]) -> Option<Edit> {
+    match fixes {
+        [fix] if fix.is_safe() && fix.depends_on.is_none() => Some(Edit {
+            start: fix.start_byte,
+            end: fix.end_byte,
+            text: fix.replacement.clone(),
+        }),
+        _ => None,
     }
 }
 
@@ -142,6 +157,11 @@ pub fn check(name: &str, input: &Input<Read>) -> Option<Vec<Finding>> {
                                 }
                                 None => diagnostic.message.clone(),
                             },
+                            fix: diagnostic.fix.as_ref().map(|edit| {
+                                let written = edit.in_raw(&file.text);
+                                let text = file.text.strip_prefix('\u{feff}').unwrap_or(&file.text);
+                                Fix::new(text, written.start..written.end, written.text)
+                            }),
                         })
                         .collect::<Vec<_>>()
                 })

@@ -2,13 +2,13 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::common::{is_blank_line, lines_of};
+use super::common::{blank_line_after, is_blank_line, lines_of};
 use super::headings::{content_start, rule};
 use super::whitespace::{code_indented_lines, fence_closed};
 use y8_core::Kind;
 pub use y8_core::parsed::CodeBlock;
 use y8_core::utf16_len;
-use y8_core::{Context, Report, Rule, RuleMeta};
+use y8_core::{Context, Finding, Report, Rule, RuleMeta};
 
 rule!(
     Md014,
@@ -125,25 +125,43 @@ impl Rule for Md014 {
                     line,
                     value,
                     utf16_len(&ctx.source.text[line_start..value_start]) + 1,
+                    value_start,
                 ));
             }
             let matched: Vec<_> = values
                 .iter()
-                .filter_map(|(line, value, column)| {
-                    DOLLAR
-                        .captures(value)
-                        .map(|c| (*line, *value, *column, c[1].len(), c[2].len()))
+                .filter_map(|(line, value, column, start)| {
+                    DOLLAR.captures(value).map(|c| {
+                        (
+                            *line,
+                            *value,
+                            *column,
+                            start + c[1].len(),
+                            c[1].len(),
+                            c[2].len(),
+                        )
+                    })
                 })
                 .collect();
             if !values.is_empty() && matched.len() == values.len() {
-                for (line, value, column, lead, length) in matched {
+                for (line, value, column, start, lead, length) in matched {
                     report
                         .context(line, value, false, false)
-                        .range(column + lead, length);
+                        .range(column + lead, length)
+                        .replace(start, start + length, "");
                 }
             }
         }
     }
+}
+
+fn separate(ctx: &Context<'_>, finding: &mut Finding, fence: usize, before: usize) {
+    let Some(indent) = ctx.source.line(fence).find(['`', '~']) else {
+        return;
+    };
+    let (start, _) = ctx.source.line_range(fence);
+    let (at, _) = ctx.source.line_range(before);
+    finding.replace(at, at, blank_line_after(ctx, fence, start + indent));
 }
 
 impl Rule for Md031 {
@@ -167,10 +185,13 @@ impl Rule for Md031 {
                 continue;
             }
             if !blank(block.first as i64 - 1) {
-                report.context(block.first, ctx.line(block.first).trim(), false, false);
+                let finding =
+                    report.context(block.first, ctx.line(block.first).trim(), false, false);
+                separate(ctx, finding, block.first, block.first);
             }
             if !blank(block.last as i64 + 1) && !blank(block.last as i64) {
-                report.context(block.last, ctx.line(block.last).trim(), false, false);
+                let finding = report.context(block.last, ctx.line(block.last).trim(), false, false);
+                separate(ctx, finding, block.last, block.last + 1);
             }
         }
     }

@@ -174,3 +174,103 @@ fn matches_markdownlint_on_every_lint_call_of_its_tests() {
             .join("\n")
     );
 }
+
+type FixEntry = (String, usize, usize, usize, String);
+
+#[derive(serde::Deserialize)]
+struct Fixes {
+    files: BTreeMap<String, Vec<FixEntry>>,
+    calls: BTreeMap<String, Vec<FixEntry>>,
+}
+
+fn plain(text: &str) -> String {
+    text.trim_start_matches('\u{feff}')
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+}
+
+fn smallest_edit(before: &str, after: &str) -> (usize, usize, String) {
+    let before: Vec<u16> = before.encode_utf16().collect();
+    let after: Vec<u16> = after.encode_utf16().collect();
+    let shorter = before.len().min(after.len());
+    let start = (0..shorter)
+        .find(|&index| before[index] != after[index])
+        .unwrap_or(shorter);
+    let tail = (0..shorter - start)
+        .find(|&index| before[before.len() - 1 - index] != after[after.len() - 1 - index])
+        .unwrap_or(shorter - start);
+    (
+        start,
+        before.len() - tail - start,
+        String::from_utf16_lossy(&after[start..after.len() - tail]),
+    )
+}
+
+fn fixes_of(linter: &Linter, content: &str) -> Vec<FixEntry> {
+    let text = plain(content);
+    linter
+        .lint("document", &text, Transfer::Nothing)
+        .diagnostics
+        .iter()
+        .filter_map(|diagnostic| {
+            let edit = diagnostic.fix.as_ref()?;
+            let fixed = format!("{}{}{}", &text[..edit.start], edit.text, &text[edit.end..]);
+            let (start, length, inserted) = smallest_edit(&text, &fixed);
+            Some((
+                diagnostic.rule_names[0].to_owned(),
+                diagnostic.line,
+                start,
+                length,
+                inserted,
+            ))
+        })
+        .collect()
+}
+
+fn fix_differences(id: &str, want: &[FixEntry], got: &[FixEntry]) -> Vec<String> {
+    let missing = want
+        .iter()
+        .filter(|entry| !got.contains(entry))
+        .map(|entry| {
+            format!(
+                "{id} missing {}",
+                serde_json::to_string(entry).expect("entry")
+            )
+        });
+    let extra = got
+        .iter()
+        .filter(|entry| !want.contains(entry))
+        .map(|entry| {
+            format!(
+                "{id} extra {}",
+                serde_json::to_string(entry).expect("entry")
+            )
+        });
+    missing.chain(extra).collect()
+}
+
+#[test]
+fn fixes_as_markdownlint_does() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/markdownlint");
+    let read = |name: &str| std::fs::read_to_string(dir.join(name)).expect("fixture");
+    let expected: Fixes = serde_json::from_str(&read("fixes.json")).expect("parse fixes");
+    let calls: Vec<LintCall> = serde_json::from_str(&read("lint-calls.json")).expect("parse calls");
+    let default = Linter::new(builtin(), serde_json::Map::new(), true);
+    let mut differences: Vec<String> = expected
+        .files
+        .iter()
+        .flat_map(|(name, want)| fix_differences(name, want, &fixes_of(&default, &read(name))))
+        .collect();
+    let runnable = calls.iter().filter(|call| call.unsupported.is_empty());
+    differences.extend(runnable.flat_map(|call| {
+        let linter = Linter::new(builtin(), call.config.clone(), call.inline);
+        let want = expected.calls.get(&call.id).map_or(&[][..], Vec::as_slice);
+        fix_differences(&call.id, want, &fixes_of(&linter, &call.content))
+    }));
+    let known_text = read("fixes-known-differences.txt");
+    let known: Vec<&str> = known_text
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .collect();
+    assert_eq!(known, differences);
+}

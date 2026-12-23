@@ -1,6 +1,7 @@
 use std::cell::OnceCell;
 use std::collections::HashSet;
 
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::check_markdown::parsed::{CodeBlock, Heading, List, ReferenceData, Table};
@@ -85,12 +86,57 @@ impl Context<'_> {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Edit {
+    pub start: usize,
+    pub end: usize,
+    pub text: String,
+}
+
+impl Edit {
+    #[must_use]
+    pub fn in_raw(&self, raw: &str) -> Self {
+        let raw = raw.strip_prefix('\u{feff}').unwrap_or(raw);
+        let line_break = if raw.contains("\r\n") {
+            "\r\n"
+        } else if raw.contains('\r') {
+            "\r"
+        } else {
+            return self.clone();
+        };
+        Self {
+            start: raw_offset(raw, self.start),
+            end: raw_offset(raw, self.end),
+            text: self.text.replace('\n', line_break),
+        }
+    }
+}
+
+fn raw_offset(raw: &str, normalized: usize) -> usize {
+    let mut left = normalized;
+    let mut at = 0;
+    while left > 0 && at < raw.len() {
+        at += if raw[at..].starts_with("\r\n") {
+            2
+        } else {
+            raw[at..].chars().next().map_or(1, char::len_utf8)
+        };
+        left = left.saturating_sub(if raw[..at].ends_with("\r\n") {
+            1
+        } else {
+            raw[..at].chars().next_back().map_or(1, char::len_utf8)
+        });
+    }
+    at
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Finding {
     pub line: usize,
     pub detail: Option<String>,
     pub context: Option<String>,
     pub range: Option<(usize, usize)>,
+    pub fix: Option<Edit>,
 }
 
 #[derive(Default)]
@@ -136,6 +182,24 @@ impl Finding {
     pub fn range(&mut self, column: usize, length: usize) -> &mut Self {
         self.range = Some((column, length));
         self
+    }
+
+    pub fn replace(&mut self, start: usize, end: usize, text: impl Into<String>) -> &mut Self {
+        self.fix = Some(Edit {
+            start,
+            end,
+            text: text.into(),
+        });
+        self
+    }
+
+    pub fn delete_line(&mut self, source: &Source, line: usize) -> &mut Self {
+        let (start, end) = source.line_range(line);
+        if end < source.text.len() {
+            self.replace(start, end + 1, "")
+        } else {
+            self.replace(start.saturating_sub(1), end, "")
+        }
     }
 }
 

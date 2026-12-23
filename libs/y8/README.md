@@ -38,6 +38,8 @@ export default defineConfig({
 vp run y8
 ```
 
+`vp run y8 --fix` writes the correction of each finding that has only one.
+
 Without a rule turned on, the run fails with `0 enabled rules`.
 
 ## Write a rule
@@ -58,6 +60,8 @@ const noTodo = defineRule({
 
 export const local = definePlugin({ rules: { "no-todo": noTodo } });
 ```
+
+A rule that knows the only correction adds `fix: { start, end, text }` to the report.
 
 Register it under `plugins: { local }` and turn it on with `rules: { "local/no-todo": "error" }`.
 

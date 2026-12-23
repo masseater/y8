@@ -232,13 +232,31 @@ impl Rule for Md053 {
             .strings_option("ignored_definitions")
             .unwrap_or_else(|| vec!["//".to_owned()]);
         let data = reference_data(ctx);
+        let several_lines = |line: usize| {
+            let ends_later = |start: usize, end: usize| {
+                let written = ctx.source.text[start..end].trim_end().len();
+                ctx.source.line_of(start) == line
+                    && ctx.source.line_of(start + written.saturating_sub(1)) > line
+            };
+            ctx.tree
+                .definitions
+                .iter()
+                .any(|definition| ends_later(definition.start, definition.end))
+                || ctx.tree.iter().any(|(_, node)| {
+                    matches!(node.kind, Kind::FootnoteDefinition { .. })
+                        && ends_later(node.start, node.end)
+                })
+        };
         let mut emit = |line: usize, detail: String| {
             let text = ctx.source.line(line);
-            report
+            let finding = report
                 .add(line)
                 .detail(detail)
                 .context(ellipsify(text, false, false))
                 .range(1, utf16_len(text));
+            if !DEFINITION.replace(text, "").trim().is_empty() && !several_lines(line) {
+                finding.delete_line(ctx.source, line);
+            }
         };
         for label in &data.definition_order {
             if ignored.contains(label)
@@ -322,6 +340,59 @@ fn resource(text: &str) -> Option<(&str, bool)> {
     Some((destination, !rest.trim().is_empty()))
 }
 
+static BRACKET: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?s)(\\.)|([\[\]])").expect("bracket"));
+static PARENTHESIS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?s)(\\.)|([()])").expect("parenthesis"));
+
+fn escaped(pattern: &Regex, text: &str) -> String {
+    pattern
+        .replace_all(text, |found: &regex::Captures<'_>| {
+            found.get(1).map_or_else(
+                || format!("\\{}", &found[2]),
+                |pair| pair.as_str().to_owned(),
+            )
+        })
+        .into_owned()
+}
+
+fn defined_destination(definition: &str) -> Option<&str> {
+    let colon = definition.find("]:")?;
+    let rest = definition[colon + 2..].trim_start();
+    Some(rest.strip_prefix('<').map_or_else(
+        || rest.split_whitespace().next().unwrap_or(""),
+        |inner| inner.split('>').next().unwrap_or(""),
+    ))
+}
+
+fn written_destination(
+    ctx: &Context<'_>,
+    start: usize,
+    end: usize,
+    link: LinkKind,
+    destination: &str,
+) -> String {
+    let text = &ctx.source.text;
+    match link {
+        LinkKind::Autolink | LinkKind::Email => text[start + 1..end - 1].to_owned(),
+        LinkKind::Inline => label_range(ctx, start, end)
+            .and_then(|(_, label_end)| {
+                text[label_end + 1..end]
+                    .strip_prefix('(')
+                    .and_then(resource)
+            })
+            .map_or_else(|| destination.to_owned(), |(raw, _)| raw.to_owned()),
+        _ => ctx
+            .tree
+            .definitions
+            .iter()
+            .find(|definition| definition.destination == destination)
+            .and_then(|definition| defined_destination(&text[definition.start..definition.end]))
+            .unwrap_or(destination)
+            .to_owned(),
+    }
+}
+
 impl Rule for Md054 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
@@ -337,13 +408,19 @@ impl Rule for Md054 {
             return;
         }
         for (_, node) in ctx.tree.iter() {
-            let (link, destination, image) = match &node.kind {
+            let (link, destination, title, image) = match &node.kind {
                 Kind::Link {
-                    link, destination, ..
-                } => (link, destination, false),
+                    link,
+                    destination,
+                    title,
+                    ..
+                } => (link, destination, title, false),
                 Kind::Image {
-                    link, destination, ..
-                } => (link, destination, true),
+                    link,
+                    destination,
+                    title,
+                    ..
+                } => (link, destination, title, true),
                 _ => continue,
             };
             let error = match link {
@@ -379,9 +456,35 @@ impl Rule for Md054 {
             }
             let text = &ctx.source.text[node.start..node.end];
             let first_line = text.split(['\n', '\r']).next().unwrap_or("");
+            let written = written_destination(ctx, node.start, node.end, *link, destination);
+            let can_autolink = autolink && !image && autolink_able(&written);
+            let rewritten = if inline && (url_inline || !can_autolink) {
+                let label = match label_range(ctx, node.start, node.end) {
+                    Some((start, end)) if !matches!(link, LinkKind::Autolink | LinkKind::Email) => {
+                        &ctx.source.text[start..end]
+                    }
+                    _ => written.as_str(),
+                };
+                (!label.is_empty()).then(|| {
+                    format!(
+                        "{}[{}]({})",
+                        if image { "!" } else { "" },
+                        escaped(&BRACKET, label),
+                        escaped(&PARENTHESIS, &written)
+                    )
+                })
+            } else {
+                can_autolink.then(|| format!("<{}>", unescape(&written)))
+            };
             let finding = report.context(ctx.source.line_of(node.start), first_line, false, false);
             if first_line.len() == text.len() {
                 finding.range(ctx.source.column_of(node.start), utf16_len(text));
+                if let Some(link) = rewritten
+                    && title.is_empty()
+                    && !written.contains(char::is_whitespace)
+                {
+                    finding.replace(node.start, node.end, link);
+                }
             }
         }
     }
@@ -574,13 +677,24 @@ fn known_fragments(ctx: &Context<'_>) -> (Vec<(String, usize)>, Vec<u32>) {
     (fragments, docfx)
 }
 
-fn fragment_targets(ctx: &Context<'_>, docfx: &[u32]) -> Vec<(usize, usize, String)> {
+struct Target {
+    start: usize,
+    end: usize,
+    raw: (usize, usize),
+    text: String,
+}
+
+fn fragment_targets(ctx: &Context<'_>, docfx: &[u32]) -> Vec<Target> {
+    let at = |raw: &str| {
+        let start = raw.as_ptr() as usize - ctx.source.text.as_ptr() as usize;
+        (start, start + raw.len())
+    };
     let math: Vec<(usize, usize)> = inline_math_spans(ctx)
         .iter()
         .copied()
         .filter(|&(s, _)| ctx.source.text.as_bytes()[s] == b'$')
         .collect();
-    let mut targets: Vec<(usize, usize, String)> = Vec::new();
+    let mut targets: Vec<Target> = Vec::new();
     for (_, node) in ctx.tree.iter() {
         let Kind::Link {
             link: LinkKind::Inline,
@@ -603,25 +717,26 @@ fn fragment_targets(ctx: &Context<'_>, docfx: &[u32]) -> Vec<(usize, usize, Stri
         else {
             continue;
         };
-        targets.push((node.start, node.end, unescape(raw)));
+        targets.push(Target {
+            start: node.start,
+            end: node.end,
+            raw: at(raw),
+            text: unescape(raw),
+        });
     }
     for definition in &ctx.tree.definitions {
         let raw = &ctx.source.text[definition.start..definition.end];
-        let Some(colon) = raw.find("]:") else {
+        let Some(destination) = defined_destination(raw) else {
             continue;
         };
-        let rest = raw[colon + 2..].trim_start();
-        let destination = rest.strip_prefix('<').map_or_else(
-            || rest.split_whitespace().next().unwrap_or(""),
-            |inner| inner.split('>').next().unwrap_or(""),
-        );
-        targets.push((
-            definition.start,
-            definition.start + raw.trim_end().len(),
-            unescape(destination),
-        ));
+        targets.push(Target {
+            start: definition.start,
+            end: definition.start + raw.trim_end().len(),
+            raw: at(destination),
+            text: unescape(destination),
+        });
     }
-    targets.sort_by_key(|t| t.0);
+    targets.sort_by_key(|t| t.start);
     targets
 }
 
@@ -642,7 +757,13 @@ impl Rule for Md051 {
         });
         let (fragments, docfx) = known_fragments(ctx);
         let targets = fragment_targets(ctx, &docfx);
-        for (start, end, text) in targets {
+        for target in targets {
+            let Target {
+                start,
+                end,
+                raw,
+                text,
+            } = target;
             if text.len() <= 1 || !text.starts_with('#') {
                 continue;
             }
@@ -662,9 +783,15 @@ impl Rule for Md051 {
                 .map(|(k, _)| k.clone());
             let finding = match mixed {
                 Some(key) if ignore_case || key == text => continue,
-                Some(key) => report
-                    .add(line)
-                    .detail(format!("Expected: {key}; Actual: {text}")),
+                Some(key) => {
+                    let finding = report
+                        .add(line)
+                        .detail(format!("Expected: {key}; Actual: {text}"));
+                    if single {
+                        finding.replace(raw.0, raw.1, key);
+                    }
+                    finding
+                }
                 None => report.add(line),
             };
             if single {

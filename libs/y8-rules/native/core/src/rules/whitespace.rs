@@ -175,7 +175,13 @@ impl Rule for Md009 {
                 } else {
                     format!("Expected: 0 or {expected}; Actual: {trailing}")
                 };
-                report.add(index).detail(detail).range(column, trailing);
+                let (_, end) = ctx.source.line_range(index);
+                let kept = line.len() - line.trim_end().len();
+                report
+                    .add(index)
+                    .detail(detail)
+                    .range(column, trailing)
+                    .replace(end - kept, end, "");
             }
         }
     }
@@ -189,6 +195,8 @@ impl Rule for Md010 {
         let include_code = ctx
             .option("code_blocks")
             .is_none_or(|v| v.as_bool().unwrap_or(true));
+        let spaces_per_tab =
+            usize::try_from(ctx.uint_option("spaces_per_tab", 1)).unwrap_or(usize::MAX);
         let ignore_languages: HashSet<String> = ctx
             .strings_option("ignore_code_languages")
             .unwrap_or_default()
@@ -230,6 +238,7 @@ impl Rule for Md010 {
         }
         for index in ctx.source.body_lines() {
             let line = ctx.line(index);
+            let line_start = ctx.source.line_range(index).0;
             let mut at = 0;
             while let Some(found) = line[at..].find('\t') {
                 let start = at + found;
@@ -245,7 +254,12 @@ impl Rule for Md010 {
                     report
                         .add(index)
                         .detail(format!("Column: {column}"))
-                        .range(column, length);
+                        .range(column, length)
+                        .replace(
+                            line_start + start,
+                            line_start + start + length,
+                            " ".repeat(length * spaces_per_tab),
+                        );
                 }
                 at = start + length;
             }
@@ -287,10 +301,17 @@ impl Rule for Md011 {
                 }
                 let column = utf16_len(&line[..whole.start() + pre]) + 1;
                 let text = &whole.as_str()[pre..];
+                let source_of = |group: usize| {
+                    caps.get(group).map_or("", |found| {
+                        &ctx.source.text[line_start + found.start()..line_start + found.end()]
+                    })
+                };
+                let link = format!("[{}]({})", source_of(2), source_of(3));
                 report
                     .add(index)
                     .detail(text)
-                    .range(column, utf16_len(text));
+                    .range(column, utf16_len(text))
+                    .replace(start, end, link);
             }
         }
     }
@@ -312,7 +333,9 @@ impl Rule for Md012 {
                 count + 1
             };
             if maximum < count {
-                report.expected(index, &maximum.to_string(), &count.to_string());
+                report
+                    .expected(index, &maximum.to_string(), &count.to_string())
+                    .map(|finding| finding.delete_line(ctx.source, index));
             }
         }
     }
@@ -459,7 +482,11 @@ impl Rule for Md047 {
         let last = ctx.source.line_count() - 1;
         let line = ctx.line(last);
         if !is_blank_line(line) {
-            report.add(last).range(utf16_len(line), 1);
+            let end = ctx.source.text.len();
+            report
+                .add(last)
+                .range(utf16_len(line), 1)
+                .replace(end, end, "\n");
         }
     }
 }

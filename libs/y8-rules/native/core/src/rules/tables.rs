@@ -1,10 +1,10 @@
 use unicode_width::UnicodeWidthStr;
 
-use super::common::is_blank_line;
+use super::common::{blank_line_after, is_blank_line};
 use super::headings::{content_start, rule};
 use y8_core::Kind;
 pub use y8_core::parsed::{Piece, Row, Table};
-use y8_core::{Context, Report, Rule, RuleMeta};
+use y8_core::{Context, Edit, Report, Rule, RuleMeta};
 
 rule!(
     Md055,
@@ -261,11 +261,18 @@ impl Rule for Md058 {
             })
         };
         for table in tables(ctx) {
+            let start = table.rows.first().map_or(0, |row| row.start);
             if !blank(table.first.checked_sub(1)) {
-                report.context(table.first, ctx.line(table.first).trim(), false, false);
+                let (at, _) = ctx.source.line_range(table.first);
+                report
+                    .context(table.first, ctx.line(table.first).trim(), false, false)
+                    .replace(at, at, blank_line_after(ctx, table.first, start));
             }
             if !blank(Some(table.last + 1)) {
-                report.context(table.last, ctx.line(table.last).trim(), false, false);
+                let (at, _) = ctx.source.line_range(table.last + 1);
+                report
+                    .context(table.last, ctx.line(table.last).trim(), false, false)
+                    .replace(at, at, blank_line_after(ctx, table.last, start));
             }
         }
     }
@@ -285,7 +292,33 @@ fn divider_columns(ctx: &Context<'_>, row: &Row) -> Vec<(usize, usize)> {
         .collect()
 }
 
-fn check_aligned(ctx: &Context<'_>, rows: &[Row], detail: &str) -> Vec<(usize, usize, String)> {
+#[derive(Clone)]
+struct Misplaced {
+    line: usize,
+    column: usize,
+    detail: String,
+    fix: Option<Edit>,
+}
+
+fn space_at(ctx: &Context<'_>, row: &Row, at: usize) -> Option<Edit> {
+    let before = &ctx.source.text[ctx.source.line_range(row.line).0..at];
+    let lead = before.trim_start_matches(|c: char| c == '>' || c.is_whitespace());
+    (!matches!(lead, "-" | "+" | "*")).then(|| Edit {
+        start: at,
+        end: at,
+        text: " ".to_owned(),
+    })
+}
+
+fn removed(start: usize, end: usize) -> Edit {
+    Edit {
+        start,
+        end,
+        text: String::new(),
+    }
+}
+
+fn check_aligned(ctx: &Context<'_>, rows: &[Row], detail: &str) -> Vec<Misplaced> {
     let mut errors = Vec::new();
     let Some((header, rest)) = rows.split_first() else {
         return errors;
@@ -300,11 +333,83 @@ fn check_aligned(ctx: &Context<'_>, rows: &[Row], detail: &str) -> Vec<(usize, u
             if let Some(pos) = remaining.iter().position(|&c| c == effective) {
                 remaining.remove(pos);
             } else {
-                errors.push((row.line, actual, detail.to_owned()));
+                errors.push(Misplaced {
+                    line: row.line,
+                    column: actual,
+                    detail: detail.to_owned(),
+                    fix: None,
+                });
             }
         }
     }
     errors
+}
+
+fn check_pieces(
+    ctx: &Context<'_>,
+    row: &Row,
+    compact: &mut Vec<Misplaced>,
+    tight: &mut Vec<Misplaced>,
+) {
+    let pieces = &row.pieces;
+    for (index, piece) in pieces.iter().enumerate() {
+        let Piece::Divider(at) = *piece else { continue };
+        let col = column(ctx, at);
+        let push = |target: &mut Vec<Misplaced>, detail: &str, fix: Option<Edit>| {
+            target.push(Misplaced {
+                line: row.line,
+                column: col,
+                detail: detail.to_owned(),
+                fix,
+            });
+        };
+        if let Some(previous) = index.checked_sub(1).map(|i| pieces[i]) {
+            if let Piece::Whitespace(s, e) = previous {
+                if e - s != 1 {
+                    push(
+                        compact,
+                        "Table pipe has extra space to the left for style \"compact\"",
+                        Some(removed(s, e - 1)),
+                    );
+                }
+                push(
+                    tight,
+                    "Table pipe has space to the left for style \"tight\"",
+                    Some(removed(s, e)),
+                );
+            } else {
+                push(
+                    compact,
+                    "Table pipe is missing space to the left for style \"compact\"",
+                    space_at(ctx, row, at),
+                );
+            }
+        }
+        if let Some(&next) = pieces.get(index + 1) {
+            if let Piece::Whitespace(s, e) = next {
+                if e != row.end {
+                    if e - s != 1 {
+                        push(
+                            compact,
+                            "Table pipe has extra space to the right for style \"compact\"",
+                            Some(removed(s, e - 1)),
+                        );
+                    }
+                    push(
+                        tight,
+                        "Table pipe has space to the right for style \"tight\"",
+                        Some(removed(s, e)),
+                    );
+                }
+            } else {
+                push(
+                    compact,
+                    "Table pipe is missing space to the right for style \"compact\"",
+                    space_at(ctx, row, at + 1),
+                );
+            }
+        }
+    }
 }
 
 impl Rule for Md060 {
@@ -341,54 +446,7 @@ impl Rule for Md060 {
                     tight.extend(errors);
                 }
                 for row in rows {
-                    let pieces = &row.pieces;
-                    for (index, piece) in pieces.iter().enumerate() {
-                        let Piece::Divider(at) = *piece else { continue };
-                        let col = column(ctx, at);
-                        let push = |target: &mut Vec<(usize, usize, String)>, detail: &str| {
-                            target.push((row.line, col, detail.to_owned()));
-                        };
-                        if let Some(previous) = index.checked_sub(1).map(|i| pieces[i]) {
-                            if let Piece::Whitespace(s, e) = previous {
-                                if e - s != 1 {
-                                    push(
-                                        &mut compact,
-                                        "Table pipe has extra space to the left for style \"compact\"",
-                                    );
-                                }
-                                push(
-                                    &mut tight,
-                                    "Table pipe has space to the left for style \"tight\"",
-                                );
-                            } else {
-                                push(
-                                    &mut compact,
-                                    "Table pipe is missing space to the left for style \"compact\"",
-                                );
-                            }
-                        }
-                        if let Some(&next) = pieces.get(index + 1) {
-                            if let Piece::Whitespace(s, e) = next {
-                                if e != row.end {
-                                    if e - s != 1 {
-                                        push(
-                                            &mut compact,
-                                            "Table pipe has extra space to the right for style \"compact\"",
-                                        );
-                                    }
-                                    push(
-                                        &mut tight,
-                                        "Table pipe has space to the right for style \"tight\"",
-                                    );
-                                }
-                            } else {
-                                push(
-                                    &mut compact,
-                                    "Table pipe is missing space to the right for style \"compact\"",
-                                );
-                            }
-                        }
-                    }
+                    check_pieces(ctx, row, &mut compact, &mut tight);
                 }
             }
             let mut chosen = aligned;
@@ -400,8 +458,12 @@ impl Rule for Md060 {
             {
                 chosen = tight;
             }
-            for (line, col, detail) in chosen {
-                report.add(line).detail(detail).range(col, 1);
+            for found in chosen {
+                report
+                    .add(found.line)
+                    .detail(found.detail)
+                    .range(found.column, 1)
+                    .fix = found.fix;
             }
         }
     }

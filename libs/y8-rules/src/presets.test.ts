@@ -1,7 +1,7 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import type { mergeOutcomes, installAll } from "@r_masseater/vpa";
 import type { y8 } from "@r_masseater/y8";
-import { Array as Arr, Effect, ManagedRuntime, String as Str, pipe } from "effect";
+import { Array as Arr, Effect, ManagedRuntime, Order, String as Str, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
 import { checkRepository } from "./check-repository.ts";
@@ -177,4 +177,38 @@ test("a github: or npm: link must be written in a form that can be looked up", (
         Arr.map(({ file, line }) => `${file}:${String(line)}`),
       ),
     ).toStrictEqual(["docs/pointers.md:5", "docs/pointers.md:7"]);
+  }).pipe(services.runPromise));
+
+/** @hime5 y8-rules.test.presets.by-rule */
+const byRule = Order.mapInput(Str.Order, ({ rule }: { readonly rule: string }) => rule);
+
+test("Rust and TypeScript rules give the fix in the text of the file", () =>
+  Effect.gen(function* fixes() {
+    const before = "# 😀\r\n\r\n";
+    const written = String.raw`[a](docs\b.md)`;
+    const text = `${before}${written}  c\t\r\n`;
+    const findings = yield* checkRepository(
+      { "a.md": `\uFEFF${text}` },
+      {
+        extends: [recommended()],
+        rules: { "docs/link-target-exists": "off" },
+      },
+    );
+    const link = before.length;
+    const tab = link + `${written}  c`.length;
+
+    expect(
+      pipe(
+        findings,
+        Arr.map(({ rule, fix }) => ({ rule, fix })),
+        Arr.sortBy(byRule),
+      ),
+    ).toStrictEqual([
+      {
+        rule: "docs/link-forward-slash",
+        fix: { range: [link, link + written.length], text: "[a](docs/b.md)" },
+      },
+      { rule: "markdownlint/MD009", fix: { range: [tab, tab + "\t".length], text: "" } },
+      { rule: "markdownlint/MD010", fix: { range: [tab, tab + "\t".length], text: " " } },
+    ]);
   }).pipe(services.runPromise));
