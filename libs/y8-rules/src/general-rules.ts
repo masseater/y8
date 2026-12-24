@@ -242,13 +242,31 @@ export const sourceReference: Rule = defineRule({
 const hasBackslash = (node: MarkdownNode): boolean =>
   pipe(internalDestinationOf(node), Option.exists(Str.includes(BACKSLASH)));
 
+const forwardSlashed = (node: MarkdownNode, written: string): Option.Option<string> =>
+  pipe(
+    internalDestinationOf(node),
+    Option.map((destination) => `](${destination}`),
+    Option.filter((target) => Str.includes(target)(written)),
+    Option.map((target) =>
+      Arr.join(Str.split(target)(written), Str.replaceAll(BACKSLASH, SLASH)(target)),
+    ),
+  );
+
 /** @hime5 y8-rules.general-rules.link-forward-slash */
 export const linkForwardSlash: Rule = defineRule({
   meta: { description: "Link paths use forward slashes" },
   create: (context) => ({
     document: (): void => {
       for (const node of pipe(linksOf(context), Arr.filter(hasBackslash))) {
-        context.report({ node, message: String.raw`Use / instead of \ in link paths` });
+        const message = String.raw`Use / instead of \ in link paths`;
+        const { start, end } = node;
+        const written = context.textOf(node);
+        const fix = pipe(
+          forwardSlashed(node, written),
+          Option.map((text) => ({ fix: { start, end, text } })),
+          Option.getOrElse(() => ({})),
+        );
+        context.report({ node, message, ...fix });
       }
     },
   }),

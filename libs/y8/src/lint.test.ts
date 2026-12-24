@@ -207,3 +207,39 @@ test("a rule that reads other files without saying so fails the run by its name"
     expect(failure.message).toContain("guide/exists");
     expect(declared).toStrictEqual(["a.md:1:undefined guide/exists"]);
   }).pipe(services.runPromise));
+
+/** @hime5 y8.test.lint.finishing-rule */
+const finishTodo = defineRule({
+  meta: { description: "Turns a TODO into a DONE" },
+  create: (context) => ({
+    text: (node): void => {
+      if (Str.startsWith("TODO")(context.textOf(node))) {
+        const end = node.start + "TODO".length;
+        context.report({
+          node,
+          message: "TODO is left",
+          fix: { start: node.start, end, text: "DONE\n" },
+        });
+      }
+    },
+  }),
+});
+
+test("a fix counts UTF-16 units of the file as it is written", () =>
+  Effect.gen(function* fixes() {
+    const before = "# 😀\r\n\r\n";
+    const findings = yield* checkRepository(
+      { "a.md": `\uFEFF${before}TODO now\r\n` },
+      {
+        plugins: { local: definePlugin({ rules: { "finish-todo": finishTodo } }) },
+        rules: { "local/finish-todo": "error" },
+      },
+    );
+
+    expect(
+      pipe(
+        findings,
+        Arr.map(({ fix }) => fix),
+      ),
+    ).toStrictEqual([{ range: [before.length, before.length + "TODO".length], text: "DONE\r\n" }]);
+  }).pipe(services.runPromise));

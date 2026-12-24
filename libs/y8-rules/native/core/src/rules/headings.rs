@@ -4,8 +4,8 @@ use regex::Regex;
 use serde_json::Value;
 
 use super::common::{
-    Heading, HeadingStyle, front_matter_has_title, headings, ignored_block_lines, is_blank_line,
-    is_comment_html,
+    Heading, HeadingStyle, blank_line_after, front_matter_has_title, headings, ignored_block_lines,
+    is_blank_line, is_comment_html,
 };
 use y8_core::Kind;
 use y8_core::utf16_len;
@@ -179,9 +179,11 @@ impl Rule for Md018 {
                 && !line.starts_with("#\u{fe0f}\u{20e3}")
             {
                 let hashes = line.len() - line.trim_start_matches('#').len();
+                let line_start = ctx.source.line_range(index).0;
                 report
                     .context(index, line.trim(), false, false)
-                    .range(1, hashes + 1);
+                    .range(1, hashes + 1)
+                    .replace(line_start + hashes, line_start + hashes, " ");
             }
         }
     }
@@ -227,9 +229,11 @@ fn multiple_space(report: &mut Report, ctx: &Context<'_>, heading: &Heading, sta
     };
     if let Some((offset, space)) = found {
         let column = parts.column + utf16_len(&parts.text[..offset]) + 1;
+        let at = ctx.tree.node(heading.id).start + offset;
         report
             .context(heading.first, parts.text.trim(), start, !start)
-            .range(column, space.len() - 1);
+            .range(column, space.len() - 1)
+            .replace(at + 1, at + space.len(), "");
     }
 }
 
@@ -290,9 +294,18 @@ impl Rule for Md020 {
                     let length = utf16_len(line);
                     (length - caps[7].len() - caps[6].len(), caps[6].len() + 1)
                 };
+                let (start, end) = ctx.source.line_range(index);
+                let source_of = |group: usize| {
+                    caps.get(group).map_or("", |found| {
+                        &ctx.source.text[start + found.start()..start + found.end()]
+                    })
+                };
+                let escape = if caps[5].is_empty() { "" } else { "\\# " };
+                let spaced = format!("{} {} {escape}{}", source_of(1), source_of(3), source_of(6));
                 report
                     .context(index, line.trim(), left, right)
-                    .range(range.0, range.1);
+                    .range(range.0, range.1)
+                    .replace(start, end, spaced);
             }
         }
     }
@@ -326,6 +339,9 @@ impl Rule for Md022 {
                 String::new()
             }
         };
+        let blank_lines = |line: usize, count: i64| {
+            blank_line_after(ctx, line, usize::MAX).repeat(usize::try_from(count).unwrap_or(0))
+        };
         for heading in headings(ctx) {
             let text = ctx.line(heading.first).trim().to_owned();
             let above = lines_setting(ctx.option("lines_above"), heading.level);
@@ -338,7 +354,12 @@ impl Rule for Md022 {
                     report.expected(heading.first, &above.to_string(), &actual.to_string())
                 {
                     f.detail = f.detail.take().map(|d| format!("{d}; Above"));
-                    f.context(text.clone());
+                    let (at, _) = ctx.source.line_range(heading.first);
+                    f.context(text.clone()).replace(
+                        at,
+                        at,
+                        blank_lines(heading.first - 1, above - actual),
+                    );
                 }
             }
             let below = lines_setting(ctx.option("lines_below"), heading.level);
@@ -351,7 +372,12 @@ impl Rule for Md022 {
                     report.expected(heading.first, &below.to_string(), &actual.to_string())
                 {
                     f.detail = f.detail.take().map(|d| format!("{d}; Below"));
-                    f.context(text.clone());
+                    let (at, _) = ctx.source.line_range(heading.last + 1);
+                    f.context(text.clone()).replace(
+                        at,
+                        at,
+                        blank_lines(heading.last + 1, below - actual),
+                    );
                 }
             }
         }
@@ -373,7 +399,8 @@ impl Rule for Md023 {
                     let column = utf16_len(&ctx.source.text[line_start..content]) + 1;
                     report
                         .context(heading.first, ctx.line(heading.first), true, false)
-                        .range(column, utf16_len(indent));
+                        .range(column, utf16_len(indent))
+                        .replace(content, node.start, "");
                 }
             }
         }
@@ -553,9 +580,7 @@ fn heading_content_end<'a>(ctx: &'a Context<'_>, heading: &Heading) -> (usize, &
         let (s, e) = super::common::atx_content(&ctx.source.text[node.start..line_end]);
         (heading.first, node.start + s, node.start + e)
     };
-    let line_start = ctx.source.line_range(line).0;
-    let end_column = utf16_len(&ctx.source.text[line_start..end]) + 1;
-    (line, &ctx.source.text[start..end], end_column)
+    (line, &ctx.source.text[start..end], end)
 }
 
 impl Rule for Md026 {
@@ -576,7 +601,7 @@ impl Rule for Md026 {
             return;
         };
         for heading in headings(ctx) {
-            let (line, text, end_column) = heading_content_end(ctx, heading);
+            let (line, text, end) = heading_content_end(ctx, heading);
             if let Some(found) = trailing.find(text)
                 && !ENTITY_END.is_match(text)
                 && !GEMOJI_END.is_match(text)
@@ -585,7 +610,8 @@ impl Rule for Md026 {
                 report
                     .add(line)
                     .detail(format!("Punctuation: '{}'", found.as_str()))
-                    .range(end_column - length, length);
+                    .range(ctx.source.column_of(end) - length, length)
+                    .replace(end - found.len(), end, "");
             }
         }
     }

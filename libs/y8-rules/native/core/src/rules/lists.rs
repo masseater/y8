@@ -1,8 +1,8 @@
-use super::common::is_blank_line;
+use super::common::{blank_line_after, is_blank_line};
 use super::headings::rule;
 use y8_core::Kind;
 pub use y8_core::parsed::{Item, List};
-use y8_core::{Context, Report, Rule, RuleMeta};
+use y8_core::{Context, Finding, Report, Rule, RuleMeta};
 
 rule!(
     Md004,
@@ -152,6 +152,31 @@ fn style_of(marker: u8) -> &'static str {
     }
 }
 
+fn marker_of(style: &str) -> &'static str {
+    match style {
+        "dash" => "-",
+        "plus" => "+",
+        _ => "*",
+    }
+}
+
+fn reindent(
+    ctx: &Context<'_>,
+    finding: &mut Finding,
+    marker: usize,
+    expected: usize,
+    actual: usize,
+) {
+    if expected >= actual {
+        finding.replace(marker, marker, " ".repeat(expected - actual));
+        return;
+    }
+    let start = marker - (actual - expected);
+    if ctx.source.text[start..marker].trim().is_empty() {
+        finding.replace(start, marker, "");
+    }
+}
+
 fn different_style(style: &str) -> &'static str {
     match style {
         "dash" => "plus",
@@ -205,7 +230,11 @@ impl Rule for Md004 {
                     actual.clone_into(&mut expected);
                 }
                 if let Some(finding) = report.expected(item.line, &expected, actual) {
-                    finding.range(column(ctx, item.marker), 1);
+                    finding.range(column(ctx, item.marker), 1).replace(
+                        item.marker,
+                        item.marker + 1,
+                        marker_of(&expected),
+                    );
                 }
             }
         }
@@ -251,7 +280,13 @@ impl Rule for Md005 {
                         } else {
                             format!("Expected: {expected_indent}; Actual: {actual_indent}")
                         };
-                        report.add(item.line).detail(detail).range(range.0, range.1);
+                        let expected = if end_matching {
+                            expected_end.saturating_sub(marker_length)
+                        } else {
+                            expected_indent
+                        };
+                        let finding = report.add(item.line).detail(detail).range(range.0, range.1);
+                        reindent(ctx, finding, item.marker, expected, actual_indent);
                     }
                 }
             }
@@ -320,6 +355,7 @@ impl Rule for Md007 {
                     report.expected(item.line, &expected.to_string(), &actual.to_string())
                 {
                     finding.range(1, column(ctx, item.prefix_end) - 1);
+                    reindent(ctx, finding, item.marker, expected, actual);
                 }
             }
         }
@@ -338,6 +374,11 @@ impl Rule for Md029 {
         for list in lists(ctx).iter().filter(|l| l.ordered) {
             let value = |item: &Item| &ctx.source.text[item.value.0..item.value.1];
             let number = |item: &Item| value(item).parse::<u64>().unwrap_or(0);
+            let right_aligned = list
+                .items
+                .iter()
+                .all(|item| column(ctx, item.prefix_end) == column(ctx, list.items[0].prefix_end));
+            let zero_prefixed = list.items.len() > 1 && value(&list.items[0]).starts_with('0');
             let mut expected = 1u64;
             let mut incrementing = false;
             if list.items.len() > 1 {
@@ -367,6 +408,12 @@ impl Rule for Md029 {
             for item in &list.items {
                 let actual = number(item);
                 if expected != actual {
+                    let width = if right_aligned { value(item).len() } else { 0 };
+                    let text = if zero_prefixed {
+                        format!("{expected:0>width$}")
+                    } else {
+                        format!("{expected:>width$}")
+                    };
                     report
                         .add(item.line)
                         .detail(format!(
@@ -375,7 +422,8 @@ impl Rule for Md029 {
                         .range(
                             column(ctx, item.marker),
                             column(ctx, item.prefix_end) - column(ctx, item.marker),
-                        );
+                        )
+                        .replace(item.value.0, item.value.1, text);
                 }
                 if list_style == "ordered" {
                     expected += 1;
@@ -410,10 +458,16 @@ impl Rule for Md030 {
                 if let Some(finding) =
                     report.expected(item.line, &expected.to_string(), &actual.to_string())
                 {
-                    finding.range(
-                        column(ctx, item.marker),
-                        column(ctx, item.prefix_end) - column(ctx, item.marker),
-                    );
+                    finding
+                        .range(
+                            column(ctx, item.marker),
+                            column(ctx, item.prefix_end) - column(ctx, item.marker),
+                        )
+                        .replace(
+                            start,
+                            end,
+                            " ".repeat(usize::try_from(expected).unwrap_or(1)),
+                        );
                 }
             }
         }
@@ -437,11 +491,18 @@ impl Rule for Md032 {
             }) {
                 continue;
             }
+            let start = ctx.tree.node(list.id).start;
             if !blank(list.first.checked_sub(1)) {
-                report.context(list.first, ctx.line(list.first).trim(), false, false);
+                let (at, _) = ctx.source.line_range(list.first);
+                report
+                    .context(list.first, ctx.line(list.first).trim(), false, false)
+                    .replace(at, at, blank_line_after(ctx, list.first, start));
             }
             if !blank(Some(list.last + 1)) {
-                report.context(list.last, ctx.line(list.last).trim(), false, false);
+                let (at, _) = ctx.source.line_range(list.last + 1);
+                report
+                    .context(list.last, ctx.line(list.last).trim(), false, false)
+                    .replace(at, at, blank_line_after(ctx, list.last, start));
             }
         }
     }

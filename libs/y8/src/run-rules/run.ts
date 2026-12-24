@@ -8,6 +8,7 @@ import type { SourceView } from "#/native/index.ts";
 
 import { documentOf, once } from "./document.ts";
 import type { Document } from "./document.ts";
+import { writtenEdit } from "./fix.ts";
 import { frontmatterOf } from "./frontmatter.ts";
 
 type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
@@ -33,6 +34,7 @@ const LINE_BREAK = /\r\n|\r|\n/u;
  */
 export interface ScriptInput {
   readonly path: string;
+  readonly written: string;
   readonly source: SourceView;
   readonly rules: readonly ActiveRule<Rule>[];
   readonly project: Project;
@@ -91,7 +93,7 @@ const messageOf = (report: Report): string =>
   );
 
 const findingOf =
-  (path: string, document: Document, rule: ActiveRule<Rule>) =>
+  ({ path, written }: ScriptInput, document: Document, rule: ActiveRule<Rule>) =>
   (report: Report): Finding => {
     const position = pipe(
       Option.fromNullishOr(report.node),
@@ -114,6 +116,11 @@ const findingOf =
       message: messageOf(report),
       column: columnOf(report, position),
       length: report.length,
+      fix: pipe(
+        Option.fromNullishOr(report.fix),
+        Option.map(writtenEdit(written, document.positionOf)),
+        Option.getOrUndefined,
+      ),
     };
   };
 
@@ -156,7 +163,7 @@ const runOn = (input: ScriptInput, document: Document): readonly Finding[] => {
   const visitors = pipe(
     input.rules,
     Arr.map((rule) => {
-      const toDiagnostic = findingOf(input.path, document, rule);
+      const toDiagnostic = findingOf(input, document, rule);
       const others = otherFilesOf(input, rule);
       return rule.rule.create({
         filename: input.path,

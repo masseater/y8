@@ -131,7 +131,8 @@ impl Rule for Md027 {
                 }
                 report
                     .context(line, ctx.source.line(line), false, false)
-                    .range(ctx.source.column_of(ws_start), at - ws_start);
+                    .range(ctx.source.column_of(ws_start), at - ws_start)
+                    .replace(ws_start, at, "");
             }
         }
     }

@@ -101,6 +101,10 @@ Use `context.textOf(node)` for the node's source and `headingOf(context)(node).t
 `detail` adds text that the command prints in brackets after the message.
 A rule has no severity: it is on as `"error"` or off.
 
+When only one correction is possible, add `fix: { start, end, text }`, and `vp run y8 --fix` replaces that part of the file with `text`.
+`start` and `end` are byte offsets like those of a node, and equal offsets insert.
+Write `\n` for a line break; y8 keeps the line breaks and the byte order mark of the file.
+
 ### Read options
 
 Options are the second element of the rule's tuple in the config, on `context.options`.

@@ -109,6 +109,7 @@ const scriptFindings = (
           Option.map((source) =>
             runScriptRules({
               path: output.path,
+              written: output.text ?? "",
               source: sourceView(source),
               rules,
               project,

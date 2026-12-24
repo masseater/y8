@@ -276,9 +276,11 @@ impl Rule for Md034 {
                         continue;
                     }
                     let url = &ctx.source.text[s..e];
-                    report
-                        .context(ctx.source.line_of(s), url, false, false)
-                        .range(ctx.source.column_of(s), utf16_len(url));
+                    let finding = report.context(ctx.source.line_of(s), url, false, false);
+                    finding.range(ctx.source.column_of(s), utf16_len(url));
+                    if !url.to_lowercase().starts_with("www.") {
+                        finding.replace(s, e, format!("<{url}>"));
+                    }
                 }
             }
         }
@@ -508,7 +510,8 @@ impl Rule for Md037 {
                             .range(
                                 ctx.source.column_of(start + marker.len()),
                                 utf16_len(first) - 1,
-                            );
+                            )
+                            .replace(start + marker.len(), start + marker.len() + space, "");
                     }
                     let end_line = ctx.source.line_of(end);
                     let (end_line_start, _) = ctx.source.line_range(end_line);
@@ -522,7 +525,8 @@ impl Rule for Md037 {
                         report
                             .add(end_line)
                             .context(format!("{context}{marker}"))
-                            .range(column, utf16_len(context) - 1);
+                            .range(column, utf16_len(context) - 1)
+                            .replace(end - space, end, "");
                     }
                 }
             }
@@ -589,7 +593,8 @@ impl Rule for Md038 {
                 let length = start_count + usize::from(remove_padding);
                 report
                     .context(ctx.source.line_of(data_start), &context, true, false)
-                    .range(ctx.source.column_of(column_offset), length);
+                    .range(ctx.source.column_of(column_offset), length)
+                    .replace(column_offset, column_offset + length, "");
             }
             if end_count > 0 {
                 let end_offset = if remove_padding {
@@ -606,7 +611,8 @@ impl Rule for Md038 {
                         false,
                         true,
                     )
-                    .range(ctx.source.column_of(end_offset) - length, length);
+                    .range(ctx.source.column_of(end_offset) - length, length)
+                    .replace(end_offset - length, end_offset, "");
             }
         }
     }
@@ -668,7 +674,8 @@ impl Rule for Md039 {
                 if lead > 0 {
                     report
                         .context(ctx.source.line_of(start), &label_context, true, false)
-                        .range(ctx.source.column_of(start), lead);
+                        .range(ctx.source.column_of(start), lead)
+                        .replace(start, start + lead, "");
                 } else {
                     report.context(ctx.source.line_of(start) + 1, &label_context, true, false);
                 }
@@ -678,7 +685,8 @@ impl Rule for Md039 {
                 if trail > 0 {
                     report
                         .context(ctx.source.line_of(end), &label_context, false, true)
-                        .range(ctx.source.column_of(end) - trail, trail);
+                        .range(ctx.source.column_of(end) - trail, trail)
+                        .replace(end - trail, end, "");
                 } else {
                     report.context(
                         ctx.source.line_of(end).saturating_sub(1),
@@ -831,11 +839,13 @@ fn emphasis_style(ctx: &Context<'_>, report: &mut Report, strong: bool, configur
         if style == "underscore" && (intraword(before) || intraword(after)) {
             continue;
         }
+        let marker = if style == "asterisk" { "*" } else { "_" };
         for start in [node.start, node.end - width] {
             report
                 .add(ctx.source.line_of(start))
                 .detail(format!("Expected: {style}; Actual: {markup}"))
-                .range(ctx.source.column_of(start), width);
+                .range(ctx.source.column_of(start), width)
+                .replace(start, start + width, marker.repeat(width));
         }
     }
 }

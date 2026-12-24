@@ -107,6 +107,39 @@ fn compute_headings(ctx: &Context<'_>) -> Vec<Heading> {
         .collect()
 }
 
+#[must_use]
+pub fn blank_line_after(ctx: &Context<'_>, line: usize, inside_of: usize) -> String {
+    let (start, end) = ctx.source.line_range(line);
+    let mut depth = ctx
+        .tree
+        .iter()
+        .filter(|(_, node)| {
+            let (first, last) = lines_of(ctx.source, node);
+            matches!(node.kind, Kind::BlockQuote)
+                && node.start < inside_of
+                && (first..=last).contains(&line)
+        })
+        .count();
+    let mut prefix = String::new();
+    for c in ctx.source.text[start..end].chars() {
+        if depth == 0
+            || !matches!(
+                c,
+                ' ' | '\t' | '>' | '-' | '+' | '*' | '.' | ')' | '0'..='9'
+            )
+        {
+            break;
+        }
+        if c == '>' {
+            depth -= 1;
+            prefix.push('>');
+        } else {
+            prefix.push(' ');
+        }
+    }
+    format!("{}\n", prefix.trim_end())
+}
+
 pub fn add_range<S: std::hash::BuildHasher>(
     set: &mut HashSet<usize, S>,
     first: usize,

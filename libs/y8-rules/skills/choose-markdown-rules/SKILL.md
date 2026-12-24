@@ -23,7 +23,7 @@ export default defineConfig({
 });
 ```
 
-Check: `vp run y8` exits 0, or prints one line per finding with its rule id.
+Check: `vp run y8` exits 0, or prints one line per finding with its rule id. `vp exec y8 --fix` corrects the findings that end with `y8 --fix で直る`; they are those that markdownlint corrects, those whose fix agnix marks as safe, and `docs/link-forward-slash`.
 
 ## Core Patterns
 

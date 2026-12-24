@@ -1,5 +1,5 @@
 use serde_json::{Map, Value};
-use vpa_lintframe::{Finding, Input};
+use vpa_lintframe::{Finding, Fix, Input};
 use y8_core::{Diagnostic, Input as Source, Linter, Transfer};
 
 use crate::rules::builtin;
@@ -31,9 +31,9 @@ fn message_of(diagnostic: &Diagnostic) -> String {
     format!("{}{detail}{context}", diagnostic.description)
 }
 
-fn finding_of(path: &str, diagnostic: &Diagnostic) -> Finding {
+fn finding_of(source: &Source, diagnostic: &Diagnostic) -> Finding {
     Finding {
-        file: path.to_owned(),
+        file: source.path.clone(),
         line: u32::try_from(diagnostic.line).ok(),
         column: diagnostic
             .range
@@ -42,6 +42,11 @@ fn finding_of(path: &str, diagnostic: &Diagnostic) -> Finding {
             .range
             .and_then(|(_, length)| u32::try_from(length).ok()),
         message: message_of(diagnostic),
+        fix: diagnostic.fix.as_ref().map(|edit| {
+            let written = edit.in_raw(&source.text);
+            let text = source.text.strip_prefix('\u{feff}').unwrap_or(&source.text);
+            Fix::new(text, written.start..written.end, written.text)
+        }),
     }
 }
 
@@ -71,11 +76,12 @@ pub fn check(name: &str, input: &Input<Read>, options: &Value) -> Option<Vec<Fin
     Some(
         results
             .iter()
-            .flat_map(|result| {
+            .zip(&sources)
+            .flat_map(|(result, source)| {
                 result
                     .diagnostics
                     .iter()
-                    .map(|diagnostic| finding_of(&result.path, diagnostic))
+                    .map(|diagnostic| finding_of(source, diagnostic))
             })
             .collect(),
     )
