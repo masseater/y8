@@ -22,7 +22,7 @@ catalog:
   yaml: 2.9.1
   publint: 0.3.25
   string-width: 9.0.0
-  "@r_masseater/msch": 0.201.1
+  "@r_masseater/msch": 0.201.2
   "@r_masseater/glossary": 0.2.1
   "@r_masseater/node-repo": 0.20.0
   "@r_masseater/quinvaro": 0.5.0
