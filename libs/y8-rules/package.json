@@ -1,6 +1,6 @@
 {
   "name": "@r_masseater/y8-rules",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": "The official rules of @r_masseater/y8: the rules of markdownlint, agent configuration checks from agnix, checks for documents and READMEs, and recommended() that turns them on.",
   "keywords": [
     "agents-md",
