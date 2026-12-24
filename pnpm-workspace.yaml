@@ -12,8 +12,8 @@ catalogMode: prefer
 catalog:
   "@effect/sql-sqlite-node": 4.2.2
   "@effect/platform-node-shared": 4.2.2
-  "@r_masseater/vpa": 0.6.0
-  "@r_masseater/vpa-lintframe": 0.6.0
+  "@r_masseater/vpa": 0.6.1
+  "@r_masseater/vpa-lintframe": 0.6.1
   mdast-util-from-markdown: 2.1.0
   mdast-util-frontmatter: 2.0.1
   micromark-extension-frontmatter: 2.0.0
