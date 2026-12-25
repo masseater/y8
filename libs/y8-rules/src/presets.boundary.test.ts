@@ -1,11 +1,10 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import type { mergeOutcomes, installAll } from "@r_masseater/vpa";
 import type { y8 } from "@r_masseater/y8";
+import { lintFiles } from "@r_masseater/y8/testing";
 import { Array as Arr, Effect, ManagedRuntime, Order, String as Str, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
-import { checkRepository } from "./check-repository.ts";
-import type { Needs } from "./check-repository.ts";
 import { recommended } from "./index.ts";
 
 type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
@@ -13,6 +12,8 @@ type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
 type ToolError = Effect.Error<typeof installAll>;
 
 type Y8Settings = ReturnType<typeof y8>["settings"]["Type"];
+
+type Needs = Effect.Services<ReturnType<typeof lintFiles>>;
 
 /** @hime5 y8-rules.test.presets.services */
 const services = ManagedRuntime.make(nodeServices);
@@ -24,7 +25,7 @@ const RECOMMENDED: Y8Settings = recommended();
 
 const lintRepository = (
   files: Readonly<Record<string, string>>,
-): Effect.Effect<readonly Finding[], ToolError, Needs> => checkRepository(files, RECOMMENDED);
+): Effect.Effect<readonly Finding[], ToolError, Needs> => lintFiles(files, RECOMMENDED);
 
 const errorsOf = (diagnostics: readonly Finding[]): readonly string[] =>
   pipe(
@@ -187,7 +188,7 @@ test("Rust and TypeScript rules give the fix in the text of the file", () =>
     const before = "# 😀\r\n\r\n";
     const written = String.raw`[a](docs\b.md)`;
     const text = `${before}${written}  c\t\r\n`;
-    const findings = yield* checkRepository(
+    const findings = yield* lintFiles(
       { "a.md": `\uFEFF${text}` },
       {
         extends: [recommended()],

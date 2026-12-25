@@ -39,6 +39,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./native/*": "./native/*",
+    "./testing": "./src/testing.ts",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -47,6 +48,7 @@
     },
     "exports": {
       ".": "./dist/index.mjs",
+      "./testing": "./dist/testing.mjs",
       "./package.json": "./package.json"
     },
     "access": "public",
@@ -70,8 +72,10 @@
     "@r_masseater/vpa": "catalog:",
     "@r_masseater/vpa-lintframe": "catalog:",
     "@r_masseater/y8-rules": "workspace:*",
+    "@tanstack/oracles": "catalog:",
     "@types/node": "catalog:",
     "effect": "catalog:stack",
+    "fast-check": "catalog:",
     "publint": "catalog:",
     "string-width": "catalog:",
     "vite": "catalog:",

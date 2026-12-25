@@ -17,7 +17,7 @@ fn is_space(c: Option<char>) -> bool {
     c.is_none_or(|c| matches!(c, '\t' | '\n' | '\r' | ' ') || c.is_whitespace())
 }
 
-fn is_atext(c: char) -> bool {
+const fn is_atext(c: char) -> bool {
     matches!(c, '+' | '-' | '.' | '_') || c.is_ascii_alphanumeric()
 }
 
@@ -225,10 +225,11 @@ pub fn literal_autolinks(
         } else {
             Some(chars[index - 1].1)
         };
-        let mut result = None;
-        if is_atext(c) && !previous.is_some_and(|p| p == '/' || is_atext(p)) {
-            result = scanner.email(index);
-        }
+        let mut result = if is_atext(c) && !previous.is_some_and(|p| p == '/' || is_atext(p)) {
+            scanner.email(index)
+        } else {
+            None
+        };
         if result.is_none()
             && matches!(c, 'h' | 'H')
             && !previous.is_some_and(|p| p.is_ascii_alphabetic())

@@ -17,7 +17,7 @@ pub struct RuleMeta {
 
 impl RuleMeta {
     #[must_use]
-    pub fn id(&self) -> &'static str {
+    pub const fn id(&self) -> &'static str {
         self.names[0]
     }
 }
@@ -179,7 +179,7 @@ impl Finding {
         self
     }
 
-    pub fn range(&mut self, column: usize, length: usize) -> &mut Self {
+    pub const fn range(&mut self, column: usize, length: usize) -> &mut Self {
         self.range = Some((column, length));
         self
     }

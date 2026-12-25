@@ -31,7 +31,7 @@ rule!(
     ["table"]
 );
 
-fn is_ws(byte: u8) -> bool {
+const fn is_ws(byte: u8) -> bool {
     byte == b' ' || byte == b'\t'
 }
 
@@ -310,7 +310,7 @@ fn space_at(ctx: &Context<'_>, row: &Row, at: usize) -> Option<Edit> {
     })
 }
 
-fn removed(start: usize, end: usize) -> Edit {
+const fn removed(start: usize, end: usize) -> Edit {
     Edit {
         start,
         end,
@@ -425,14 +425,15 @@ impl Rule for Md060 {
         let aligned_delimiter = ctx.bool_option("aligned_delimiter", false);
         for table in tables(ctx) {
             let rows = &table.rows;
-            let mut aligned = Vec::new();
-            if aligned_allowed {
-                aligned = check_aligned(
+            let aligned = if aligned_allowed {
+                check_aligned(
                     ctx,
                     rows,
                     "Table pipe does not align with header for style \"aligned\"",
-                );
-            }
+                )
+            } else {
+                Vec::new()
+            };
             let mut compact = Vec::new();
             let mut tight = Vec::new();
             if (compact_allowed || tight_allowed) && !(aligned_allowed && aligned.is_empty()) {

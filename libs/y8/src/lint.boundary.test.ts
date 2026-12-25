@@ -3,14 +3,15 @@ import type { installAll } from "@r_masseater/vpa";
 import { Array as Arr, Effect, ManagedRuntime, Option, String as Str, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
-import { checkRepository } from "./check-repository.ts";
-import type { Needs } from "./check-repository.ts";
 import { definePlugin, defineRule } from "./index.ts";
 import type { y8 } from "./index.ts";
+import { lintFiles } from "./testing.ts";
 
 type ToolError = Effect.Error<typeof installAll>;
 
 type Y8Settings = ReturnType<typeof y8>["settings"]["Type"];
+
+type Needs = Effect.Services<ReturnType<typeof lintFiles>>;
 
 /** @hime5 y8.test.lint.services */
 const services = ManagedRuntime.make(nodeServices);
@@ -55,7 +56,7 @@ const checkLines = (
   settings: Y8Settings,
   argumentsOf: readonly string[] = [],
 ): Effect.Effect<readonly string[], ToolError, Needs> =>
-  checkRepository(files, settings, argumentsOf).pipe(
+  lintFiles(files, settings, argumentsOf).pipe(
     Effect.map((findings) =>
       pipe(
         findings,
@@ -112,7 +113,7 @@ test("overrides change the rules only for the files they match", () =>
 
 test("a file that is not UTF-8 is reported instead of stopping the run", () =>
   Effect.gen(function* notUtf8() {
-    const findings = yield* checkRepository(
+    const findings = yield* lintFiles(
       { "bad.md": Buffer.from("# \u00FF\n", "latin1"), "ok.md": "# A\n\nTODO\n" },
       { plugins: { local }, rules: { "local/no-todo": "error" } },
     );
@@ -228,7 +229,7 @@ const finishTodo = defineRule({
 test("a fix counts UTF-16 units of the file as it is written", () =>
   Effect.gen(function* fixes() {
     const before = "# 😀\r\n\r\n";
-    const findings = yield* checkRepository(
+    const findings = yield* lintFiles(
       { "a.md": `\uFEFF${before}TODO now\r\n` },
       {
         plugins: { local: definePlugin({ rules: { "finish-todo": finishTodo } }) },

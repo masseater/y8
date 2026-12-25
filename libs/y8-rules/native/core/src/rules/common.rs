@@ -161,12 +161,12 @@ pub fn block_lines(ctx: &Context<'_>, matches: impl Fn(&Kind) -> bool) -> HashSe
 }
 
 #[must_use]
-pub fn is_code_block(kind: &Kind) -> bool {
+pub const fn is_code_block(kind: &Kind) -> bool {
     matches!(kind, Kind::CodeBlock { .. })
 }
 
 #[must_use]
-pub fn is_ignored_block(kind: &Kind) -> bool {
+pub const fn is_ignored_block(kind: &Kind) -> bool {
     matches!(kind, Kind::CodeBlock { .. } | Kind::HtmlBlock)
 }
 
@@ -240,7 +240,7 @@ fn compute_ignored_block_lines(ctx: &Context<'_>) -> HashSet<usize> {
 }
 
 #[must_use]
-pub fn is_leaf_block(kind: &Kind) -> bool {
+pub const fn is_leaf_block(kind: &Kind) -> bool {
     matches!(
         kind,
         Kind::Paragraph

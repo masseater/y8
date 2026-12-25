@@ -95,7 +95,7 @@ static INLINE: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 static FENCE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^ {0,3}(`{3,}|~{3,})").expect("fence pattern"));
+    LazyLock::new(|| Regex::new("^ {0,3}(`{3,}|~{3,})").expect("fence pattern"));
 
 fn code_spans(line: &str) -> Vec<(usize, usize)> {
     let mut runs: Vec<(usize, usize)> = Vec::new();

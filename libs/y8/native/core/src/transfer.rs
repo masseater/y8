@@ -145,7 +145,7 @@ fn plus_one(value: Option<u32>) -> u32 {
     value.map_or(NONE, |id| id + 1)
 }
 
-fn padded(length: usize) -> usize {
+const fn padded(length: usize) -> usize {
     length.div_ceil(4) * 4
 }
 

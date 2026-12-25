@@ -20,7 +20,7 @@ pub enum HeadingStyle {
 
 impl HeadingStyle {
     #[must_use]
-    pub fn name(self) -> &'static str {
+    pub const fn name(self) -> &'static str {
         match self {
             Self::Atx => "atx",
             Self::AtxClosed => "atx_closed",

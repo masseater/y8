@@ -6,7 +6,7 @@ import { defineConfig } from "vite-plus";
 const DOWNLOAD_ENV = ["HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy", "SSL_CERT_FILE"];
 
 export default defineConfig({
-  msch: { fallow: { ignorePatterns: ["src/check-repository.ts"] } },
+  msch: { oracles: true },
   run: {
     tasks: {
       verify: { command: [], dependsOn: ["build"] },

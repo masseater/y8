@@ -22,12 +22,14 @@ catalog:
   yaml: 2.9.1
   publint: 0.3.25
   string-width: 9.0.0
-  "@r_masseater/msch": 0.202.3
+  "@r_masseater/msch": 0.203.0
   "@r_masseater/glossary": 0.2.1
   "@r_masseater/node-repo": 0.20.1
   "@r_masseater/quinvaro": 0.5.1
   "@effect/platform-node": 4.2.2
   "@types/node": 26.6.12
+  "@tanstack/oracles": 0.0.11
+  fast-check: 4.11.1
   vite: npm:@voidzero-dev/vite-plus-core@8.4.5000
   oxlint-tsgolint: 7.1.2000
 catalogs:
@@ -62,6 +64,8 @@ permissions:
   "@r_masseater/y8-rules":
     skills: true
   "@r_masseater/vpa-lintframe":
+    skills: true
+  "@tanstack/oracles":
     skills: true
 audit:
   ignorePrune: true

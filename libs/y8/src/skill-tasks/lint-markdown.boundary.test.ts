@@ -4,15 +4,16 @@ import { recommended } from "@r_masseater/y8-rules";
 import { Array as Arr, Effect, ManagedRuntime, String as Str, pipe } from "effect";
 import { afterAll, describe, expect, test } from "vite-plus/test";
 
-import { checkRepository } from "#/check-repository.ts";
-import type { Needs } from "#/check-repository.ts";
 import type { y8 } from "#/index.ts";
+import { lintFiles } from "#/testing.ts";
 
 import { MAINTAINER, PRESET_EXPECTED, PRESET_REPOSITORY } from "./lint-markdown.test.fixture.ts";
 
 type ToolError = Effect.Error<typeof installAll>;
 
 type Y8Settings = ReturnType<typeof y8>["settings"]["Type"];
+
+type Needs = Effect.Services<ReturnType<typeof lintFiles>>;
 
 /** @hime5 y8.test.skill-tasks.services */
 const services = ManagedRuntime.make(nodeServices);
@@ -23,7 +24,7 @@ afterAll(() => services.dispose());
 const EXPECTED = pipe(PRESET_EXPECTED, Arr.sortBy(Str.Order));
 
 const errorsWith = (settings: Y8Settings): Effect.Effect<readonly string[], ToolError, Needs> =>
-  checkRepository(PRESET_REPOSITORY, settings).pipe(
+  lintFiles(PRESET_REPOSITORY, settings).pipe(
     Effect.map((found) =>
       pipe(
         found,

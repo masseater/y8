@@ -1,6 +1,7 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import type { mergeOutcomes } from "@r_masseater/vpa";
 import { loadNativePlugin } from "@r_masseater/vpa-lintframe/addon";
+import { lintFiles } from "@r_masseater/y8/testing";
 import {
   Array as Arr,
   Effect,
@@ -13,7 +14,6 @@ import {
 import { afterAll, expect, test } from "vite-plus/test";
 
 import AGNIX_IDS from "./agnix-ids.json" with { type: "json" };
-import { checkRepository } from "./check-repository.ts";
 import { agnix, markdownlint } from "./index.ts";
 import { MARKDOWNLINT_IDS } from "./markdownlint-ids.ts";
 
@@ -45,7 +45,7 @@ test("the rule ids written in TypeScript are the ones the addon has", () =>
 test("a markdownlint rule reports with its position and obeys a markdownlint comment", () =>
   Effect.gen(function* markdownlintRule() {
     const text = "# A\n\n### C\n\n<!-- markdownlint-disable-next-line MD001 -->\n### D\n";
-    const found = yield* checkRepository({ "a.md": text }, markdownlint());
+    const found = yield* lintFiles({ "a.md": text }, markdownlint());
 
     expect(idsOf(found)).toStrictEqual(["a.md:3 markdownlint/MD001"]);
   }).pipe(services.runPromise));
@@ -53,11 +53,11 @@ test("a markdownlint rule reports with its position and obeys a markdownlint com
 test("a markdownlint rule takes its options and can be turned off", () =>
   Effect.gen(function* options() {
     const text = "# A\n\n### C\n";
-    const off = yield* checkRepository(
+    const off = yield* lintFiles(
       { "a.md": text },
       { extends: [markdownlint()], rules: { "markdownlint/MD001": "off" } },
     );
-    const line = yield* checkRepository(
+    const line = yield* lintFiles(
       { "a.md": "# A\n\nfour words are here\n" },
       {
         extends: [markdownlint()],
@@ -72,7 +72,7 @@ test("a markdownlint rule takes its options and can be turned off", () =>
 test("a y8 comment stops a markdownlint rule by its id", () =>
   Effect.gen(function* comment() {
     const text = "# A\n\n<!-- y8-disable-next-line markdownlint/MD001 -->\n### C\n";
-    const found = yield* checkRepository({ "a.md": text }, markdownlint());
+    const found = yield* lintFiles({ "a.md": text }, markdownlint());
 
     expect(found).toStrictEqual([]);
   }).pipe(services.runPromise));
@@ -82,13 +82,13 @@ test("agnix reports agent files and its rules can be turned off by id", () =>
     const files = {
       "skills/demo/SKILL.md": "---\nname: Demo\ndescription: I help you.\n---\n\n# demo\n",
     };
-    const all = yield* checkRepository(files, agnix());
+    const all = yield* lintFiles(files, agnix());
     const id = pipe(
       Arr.head(all),
       Option.map((finding) => finding.rule),
       Option.getOrElse(() => ""),
     );
-    const without = yield* checkRepository(files, { extends: [agnix()], rules: { [id]: "off" } });
+    const without = yield* lintFiles(files, { extends: [agnix()], rules: { [id]: "off" } });
 
     expect(id).not.toBe("");
     expect(

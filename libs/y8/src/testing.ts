@@ -1,8 +1,9 @@
 import type { mergeOutcomes, installAll, defineTool } from "@r_masseater/vpa";
-import { checkRepository as check } from "@r_masseater/y8";
-import type { y8 } from "@r_masseater/y8";
 import { Effect, FileSystem, Match, Path, Record as Rec } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+
+import { checkRepository } from "./linter.ts";
+import type { y8 } from "./linter.ts";
 
 type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
 
@@ -14,17 +15,7 @@ type ToolServices = Effect.Services<
 
 type Y8Settings = ReturnType<typeof y8>["settings"]["Type"];
 
-/**
- * @hime5 y8-rules.check-repository.needs
- * @stability experimental
- */
-export type Needs =
-  | FileSystem.FileSystem
-  | Path.Path
-  | ChildProcessSpawner.ChildProcessSpawner
-  | ToolServices;
-
-/** @hime5 y8-rules.check-repository.encoder */
+/** @hime5 y8.testing.encoder */
 const ENCODER = new TextEncoder();
 
 const bytesOf = (content: string | Uint8Array): Uint8Array =>
@@ -34,12 +25,16 @@ const bytesOf = (content: string | Uint8Array): Uint8Array =>
   );
 
 /** @stability experimental */
-export const checkRepository = (
+export const lintFiles = (
   files: Readonly<Record<string, string | Uint8Array>>,
   settings: Y8Settings,
   argumentsOf: readonly string[] = [],
-): Effect.Effect<readonly Finding[], ToolError, Needs> =>
-  Effect.gen(function* fixture() {
+): Effect.Effect<
+  readonly Finding[],
+  ToolError,
+  FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner | ToolServices
+> =>
+  Effect.gen(function* temporaryRepository() {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -49,7 +44,7 @@ export const checkRepository = (
       yield* fileSystem.writeFile(path.join(root, name), bytesOf(content));
     }
     yield* spawner.exitCode(ChildProcess.make("git", ["init", "-q"], { cwd: root }));
-    const outcome = yield* check({
+    const outcome = yield* checkRepository({
       key: "y8",
       root,
       configFiles: [],
