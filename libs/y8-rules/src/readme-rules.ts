@@ -1,4 +1,3 @@
-import { below } from "@r_masseater/quinvaro";
 import {
   tag,
   defineRule,
@@ -19,9 +18,9 @@ import {
   titleOf,
 } from "@r_masseater/y8";
 import { Array as Arr, Option, Predicate, String as Str, pipe } from "effect";
-import { minimatch } from "minimatch";
 
 import { bannedHeading, maxLines, titleRule } from "./shapes.ts";
+import { shippedBy } from "./shipped-files.ts";
 
 type MarkdownNode = Parameters<typeof descendants>[0];
 
@@ -98,19 +97,6 @@ const isProjectDocsHeading = (text: string): boolean => {
   return pipe(
     PROJECT_DOC_PREFIXES,
     Arr.some((prefix) => Str.startsWith(prefix)(lower)),
-  );
-};
-
-const isAlwaysShipped = (path: string): boolean => {
-  if (Str.includes(SEPARATOR)(path)) {
-    return false;
-  }
-  const lower = Str.toLowerCase(path);
-  return (
-    lower === "package.json" ||
-    Str.startsWith("readme")(lower) ||
-    Str.startsWith("license")(lower) ||
-    Str.startsWith("licence")(lower)
   );
 };
 
@@ -308,23 +294,6 @@ export const readmeNoInlineProjectDocs: Rule = defineRule({
   }),
 });
 
-const filesOf = (manifest: PackageManifest): Option.Option<readonly string[]> =>
-  pipe(
-    Option.fromNullishOr(manifest.data["files"]),
-    Option.filter((value): value is readonly unknown[] => Arr.isArray(value)),
-    Option.map(Arr.filter(Predicate.isString)),
-  );
-
-const isShipped = (patterns: readonly string[], path: string): boolean =>
-  isAlwaysShipped(path) ||
-  pipe(
-    patterns,
-    Arr.some(
-      (pattern) =>
-        minimatch(path, pattern, { dot: true }) || minimatch(path, `${pattern}/**`, { dot: true }),
-    ),
-  );
-
 /** @hime5 y8-rules.readme-rules.readme-no-unshipped-links */
 export const readmeNoUnshippedLinks: Rule = defineRule({
   meta: {
@@ -333,28 +302,22 @@ export const readmeNoUnshippedLinks: Rule = defineRule({
   },
   create: (context) => ({
     document: (): void => {
-      for (const manifest of Option.toArray(publishedManifest(context))) {
-        for (const patterns of Option.toArray(filesOf(manifest))) {
-          for (const node of linksOf(context)) {
-            const target = pipe(localTargetOf(context)(node), Option.filter(context.exists));
-            const unshipped = pipe(
-              target,
-              Option.filter((path) =>
-                pipe(
-                  below(manifest.directory)(path),
-                  Option.match({
-                    onNone: () => true,
-                    onSome: (inner) => !isShipped(patterns, inner),
-                  }),
-                ),
-              ),
-            );
-            for (const path of Option.toArray(unshipped)) {
-              context.report({
-                node,
-                message: `${path} is not in the npm package, so this link breaks on npmjs.com`,
-              });
-            }
+      const shipped = pipe(
+        publishedManifest(context),
+        Option.flatMap((manifest) => shippedBy(context, manifest)),
+      );
+      for (const isShipped of Option.toArray(shipped)) {
+        for (const node of linksOf(context)) {
+          const unshipped = pipe(
+            localTargetOf(context)(node),
+            Option.filter(context.exists),
+            Option.filter(Predicate.not(isShipped)),
+          );
+          for (const path of Option.toArray(unshipped)) {
+            context.report({
+              node,
+              message: `${path} is not in the npm package, so this link breaks on npmjs.com`,
+            });
           }
         }
       }

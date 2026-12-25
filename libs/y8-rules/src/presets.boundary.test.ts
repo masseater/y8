@@ -153,6 +153,87 @@ test.each([
   }).pipe(services.runPromise),
 );
 
+test.each([
+  {
+    summary: "ファイルを読む。変わった行を探す。結果を書き出す。",
+    expected: ["README.md readme/summary"],
+  },
+  { summary: "読めた？直した！終わり。", expected: ["README.md readme/summary"] },
+  { summary: "ファイルを読む。変わった行を探す。", expected: [] },
+  { summary: "「終わった。」と「次へ。」を出す。（もう一度出せる。）", expected: [] },
+  { summary: "本当に速い！？はい。", expected: [] },
+])("a Japanese summary holds at most two sentences: $summary", ({ summary, expected }) =>
+  Effect.gen(function* japaneseSummary() {
+    const errors = yield* readmeErrors(`# @scope/demo\n\n${summary}\n`);
+
+    expect(errors).toStrictEqual(expected);
+  }).pipe(services.runPromise),
+);
+
+const paragraphsWith = (
+  rule: string,
+  paragraphs: readonly string[],
+): Effect.Effect<readonly string[], ToolError, Needs> => {
+  const lines = ["# Guide", "", ...Arr.intersperse(paragraphs, ""), ""];
+  return lintRepository({ "guide.md": Arr.join(lines, "\n") }).pipe(
+    Effect.map((diagnostics) => {
+      const reported = new Set(
+        pipe(
+          diagnostics,
+          Arr.filter((diagnostic) => diagnostic.rule === rule),
+          Arr.map(({ line }) => line),
+        ),
+      );
+      return pipe(
+        lines,
+        Arr.prepend(""),
+        Arr.filter((_line, at) => reported.has(at)),
+      );
+    }),
+  );
+};
+
+test("coming soon is a placeholder in any letter case, outside code", () =>
+  Effect.gen(function* comingSoon() {
+    const placeholders = [
+      "Coming soon.",
+      "Coming Soon",
+      "coming soon",
+      "The guide is COMING SOON.",
+    ];
+    const others = ["It is coming, but not soon.", "Write `Coming soon` there.", "The Todo app."];
+    const reported = yield* paragraphsWith("docs/no-placeholder", [...placeholders, ...others]);
+
+    expect(reported).toStrictEqual(placeholders);
+  }).pipe(services.runPromise));
+
+test("a path in a home directory is reported wherever it starts, but not in a URL", () =>
+  Effect.gen(function* localPaths() {
+    const local = [
+      "/home/alice/bin",
+      "X=/home/alice/bin",
+      "--dir=/Users/alice/x",
+      "PATH:/home/alice/bin",
+      "/usr/bin,/home/alice/bin",
+      "date >/home/alice/log",
+      String.raw`DIR=C:\Users\alice`,
+      "file:///home/alice/work",
+      "FILE:///home/alice/work",
+      "file:///C:/Users/alice/work",
+      "[site](https://example.com),/home/alice/work",
+      "https://example.com HOME=/home/alice/work",
+    ];
+    const others = [
+      "https://example.com/home/alice/x",
+      "https://example.com/?from=/home/alice/x",
+      "https://example.com/a:/home/alice/x,/Users/alice/x",
+      "src/home/alice/x",
+    ];
+    const reported = yield* paragraphsWith("docs/no-local-path", [...local, ...others]);
+
+    expect(reported).toStrictEqual(local);
+  }).pipe(services.runPromise));
+
 test("a line that names thousands of people is read for email addresses", () =>
   Effect.gen(function* thanks() {
     const people = pipe(

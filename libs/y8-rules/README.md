@@ -35,7 +35,7 @@ export default defineConfig({
 
 ```sh
 vp run y8
-vp exec y8 --fix
+vp run y8 --fix
 ```
 
 `--fix` corrects what markdownlint corrects, the agnix findings whose fix agnix marks as safe, and the backslashes that `docs/link-forward-slash` reports.

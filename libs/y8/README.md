@@ -40,19 +40,21 @@ vp run y8
 
 `vp run y8 --fix` writes the correction of each finding that has only one.
 
-Without a rule turned on, the run fails with `0 enabled rules`.
+Without a rule turned on, the run fails.
 
 ## Write a rule
 
 ```ts
-import { defineRule, definePlugin } from "@r_masseater/y8";
+import { definePlugin, defineRule, proseNodes } from "@r_masseater/y8";
 
 const noTodo = defineRule({
   meta: { description: "No TODO in the text" },
   create: (context) => ({
-    text: (node) => {
-      if (context.textOf(node).includes("TODO")) {
-        context.report({ node, message: "Remove the TODO" });
+    document: () => {
+      for (const node of proseNodes(context)) {
+        if (context.textOf(node).includes("TODO")) {
+          context.report({ node, message: "Remove the TODO" });
+        }
       }
     },
   }),
@@ -61,7 +63,7 @@ const noTodo = defineRule({
 export const local = definePlugin({ rules: { "no-todo": noTodo } });
 ```
 
-A rule that knows the only correction adds `fix: { start, end, text }` to the report.
+`proseNodes` gives the text outside code. A rule that knows the only correction adds `fix: { start, end, text }` to the report.
 
 Register it under `plugins: { local }` and turn it on with `rules: { "local/no-todo": "error" }`.
 

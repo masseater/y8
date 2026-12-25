@@ -24,7 +24,7 @@ Every other markdownlint rule keeps markdownlint's default and is on.
 | `docs/source-reference`   | a `github:` link with a line anchor such as `#L10`, or an `npm:` link with a version range |                                                                                  |
 | `docs/no-local-path`      | a line with a path inside a home directory under `/home`, `/Users` or `C:\Users`           |                                                                                  |
 | `docs/no-email`           | an email address                                                                           | `allow`: lower-case addresses, default `git@github.com`, `noreply@anthropic.com` |
-| `docs/no-placeholder`     | `TODO`, `FIXME`, `TBD`, `WIP` or `coming soon` in prose, outside code                      |                                                                                  |
+| `docs/no-placeholder`     | `TODO`, `FIXME`, `TBD`, `WIP`, or `coming soon` in any letter case, in prose outside code  |                                                                                  |
 
 `recommended({ emails })` sets `allow` of `docs/no-email` to `emails`, replacing the defaults.
 
@@ -45,7 +45,7 @@ Every other markdownlint rule keeps markdownlint's default and is on.
 | `readme/no-requirements`        | a Requirements, Prerequisites or Compatibility heading                                                               |                        |
 | `readme/no-migration`           | a Migration, Upgrading or Breaking changes heading                                                                   |                        |
 | `readme/no-inline-project-docs` | a Contributing, Changelog or Security section with more than one block or link                                       |                        |
-| `readme/no-unshipped-links`     | in a published README, a link to a file outside the `files` of `package.json`                                        |                        |
+| `readme/no-unshipped-links`     | in a published README, a link to a file that `npm pack` leaves out because of `files` in `package.json`              |                        |
 
 Change any of them in an `overrides` entry for `**/README.md`, as the skill explains.
 

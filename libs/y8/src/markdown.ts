@@ -18,7 +18,13 @@ const PROTOCOL_RELATIVE = "//";
 const BACKTICK = "`";
 
 /** @hime5 y8.markdown.sentence-ends */
-const SENTENCE_ENDS = ".!?。！？";
+const SENTENCE_ENDS = ".!?";
+
+/** @hime5 y8.markdown.japanese-sentence-ends */
+const JAPANESE_SENTENCE_ENDS = "。！？";
+
+/** @hime5 y8.markdown.sentence-goes-on */
+const SENTENCE_GOES_ON = /^[\p{Close_Punctuation}。！？]/u;
 
 /** @hime5 y8.markdown.title-level */
 const TITLE_LEVEL = 1;
@@ -226,9 +232,14 @@ export const characterAt = (text: string, at: number): string =>
     Option.getOrElse(() => ""),
   );
 
-const endsSentence = (text: string, at: number): boolean =>
-  Str.includes(characterAt(text, at))(SENTENCE_ENDS) &&
-  Str.isEmpty(Str.trim(characterAt(text, at + ONE)));
+const endsSentence = (text: string, at: number): boolean => {
+  const character = characterAt(text, at);
+  const next = characterAt(text, at + ONE);
+  return (
+    (Str.includes(character)(SENTENCE_ENDS) && Str.isEmpty(Str.trim(next))) ||
+    (Str.includes(character)(JAPANESE_SENTENCE_ENDS) && !SENTENCE_GOES_ON.test(next))
+  );
+};
 
 export const sentenceCount = (text: string): number =>
   Math.max(
