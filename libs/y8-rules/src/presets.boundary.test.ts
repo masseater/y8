@@ -207,6 +207,33 @@ test("coming soon is a placeholder in any letter case, outside code", () =>
     expect(reported).toStrictEqual(placeholders);
   }).pipe(services.runPromise));
 
+test("a path in a home directory is reported wherever it starts, but not in a URL", () =>
+  Effect.gen(function* localPaths() {
+    const local = [
+      "/home/alice/bin",
+      "X=/home/alice/bin",
+      "--dir=/Users/alice/x",
+      "PATH:/home/alice/bin",
+      "/usr/bin,/home/alice/bin",
+      "date >/home/alice/log",
+      String.raw`DIR=C:\Users\alice`,
+      "file:///home/alice/work",
+      "FILE:///home/alice/work",
+      "file:///C:/Users/alice/work",
+      "[site](https://example.com),/home/alice/work",
+      "https://example.com HOME=/home/alice/work",
+    ];
+    const others = [
+      "https://example.com/home/alice/x",
+      "https://example.com/?from=/home/alice/x",
+      "https://example.com/a:/home/alice/x,/Users/alice/x",
+      "src/home/alice/x",
+    ];
+    const reported = yield* paragraphsWith("docs/no-local-path", [...local, ...others]);
+
+    expect(reported).toStrictEqual(local);
+  }).pipe(services.runPromise));
+
 test("a line that names thousands of people is read for email addresses", () =>
   Effect.gen(function* thanks() {
     const people = pipe(

@@ -34,7 +34,16 @@ const HOME_PREFIXES: readonly string[] = ["/home/", "/Users/"];
 const WINDOWS_HOME = ":\\Users\\";
 
 /** @hime5 y8-rules.general-rules.path-openers */
-const PATH_OPENERS = "`'\"(<[";
+const PATH_OPENERS = "`'\"(<[>=:,";
+
+/** @hime5 y8-rules.general-rules.scheme-end */
+const SCHEME_END = "://";
+
+/** @hime5 y8-rules.general-rules.file-scheme */
+const FILE_SCHEME = "file";
+
+/** @hime5 y8-rules.general-rules.url-symbols */
+const URL_SYMBOLS = "-._~%!$&*+,;=:@/?#";
 
 /** @hime5 y8-rules.general-rules.slash */
 const SLASH = "/";
@@ -87,6 +96,9 @@ const isLocalCharacter = (character: string): boolean =>
   character === "_" ||
   Str.includes(character)(LOCAL_SYMBOLS);
 
+const isUrlCharacter = (character: string): boolean =>
+  isAsciiLetter(character) || isAsciiDigit(character) || Str.includes(character)(URL_SYMBOLS);
+
 const itemAt = (items: readonly string[], at: number): string =>
   pipe(
     Arr.get(items, at),
@@ -117,15 +129,6 @@ const homeAt = (line: string, at: number): boolean =>
 const windowsHomeAt = (line: string, at: number): boolean =>
   isAsciiLetter(characterAt(line, at)) && Str.startsWith(WINDOWS_HOME, at + NEXT_LINE)(line);
 
-const hasHome = includesAny([...HOME_PREFIXES, WINDOWS_HOME]);
-
-const hasLocalPath = (line: string): boolean =>
-  hasHome(line) &&
-  Arr.some(
-    Arr.makeBy(line.length, (at) => at),
-    (at) => opensPath(line, at) && (homeAt(line, at) || windowsHomeAt(line, at)),
-  );
-
 const endOfRun = (text: string, from: number, keep: (character: string) => boolean): number => {
   let end = from;
   while (end < text.length && keep(characterAt(text, end))) {
@@ -133,6 +136,31 @@ const endOfRun = (text: string, from: number, keep: (character: string) => boole
   }
   return end;
 };
+
+const outsideUrls = (line: string): readonly string[] => {
+  const parts = Str.split(line, SCHEME_END);
+  const afterSchemes = pipe(
+    Arr.zip(parts, Arr.drop(parts, NEXT_CHARACTER)),
+    Arr.map(([before, after]) => {
+      if (Str.endsWith(FILE_SCHEME)(Str.toLowerCase(before))) {
+        return after;
+      }
+      return Str.slice(endOfRun(after, FIRST, isUrlCharacter))(after);
+    }),
+  );
+  return [Arr.headNonEmpty(parts), ...afterSchemes];
+};
+
+const hasHome = includesAny([...HOME_PREFIXES, WINDOWS_HOME]);
+
+const opensHome = (text: string): boolean =>
+  Arr.some(
+    Arr.makeBy(text.length, (at) => at),
+    (at) => opensPath(text, at) && (homeAt(text, at) || windowsHomeAt(text, at)),
+  );
+
+const hasLocalPath = (line: string): boolean =>
+  hasHome(line) && pipe(outsideUrls(line), Arr.some(opensHome));
 
 const topLevelOf = (label: string): string =>
   Str.slice(FIRST, endOfRun(label, FIRST, isAsciiLetter))(label);
