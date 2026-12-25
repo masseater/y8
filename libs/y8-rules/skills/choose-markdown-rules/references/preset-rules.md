@@ -45,7 +45,7 @@ Every other markdownlint rule keeps markdownlint's default and is on.
 | `readme/no-requirements`        | a Requirements, Prerequisites or Compatibility heading                                                               |                        |
 | `readme/no-migration`           | a Migration, Upgrading or Breaking changes heading                                                                   |                        |
 | `readme/no-inline-project-docs` | a Contributing, Changelog or Security section with more than one block or link                                       |                        |
-| `readme/no-unshipped-links`     | in a published README, a link to a file outside the `files` of `package.json`                                        |                        |
+| `readme/no-unshipped-links`     | in a published README, a link to a file that `npm pack` leaves out because of `files` in `package.json`              |                        |
 
 Change any of them in an `overrides` entry for `**/README.md`, as the skill explains.
 
