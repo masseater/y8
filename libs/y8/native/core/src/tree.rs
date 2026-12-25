@@ -124,7 +124,7 @@ pub fn options() -> Options {
         | Options::ENABLE_MATH
 }
 
-fn link_kind(link: LinkType) -> LinkKind {
+const fn link_kind(link: LinkType) -> LinkKind {
     match link {
         LinkType::Inline => LinkKind::Inline,
         LinkType::Reference | LinkType::ReferenceUnknown => LinkKind::Reference,
@@ -136,7 +136,7 @@ fn link_kind(link: LinkType) -> LinkKind {
     }
 }
 
-fn level(level: HeadingLevel) -> u8 {
+const fn level(level: HeadingLevel) -> u8 {
     match level {
         HeadingLevel::H1 => 1,
         HeadingLevel::H2 => 2,

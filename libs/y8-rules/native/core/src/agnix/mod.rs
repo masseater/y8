@@ -87,7 +87,7 @@ fn certain_fix(fixes: &[agnix_core::Fix]) -> Option<Edit> {
     }
 }
 
-type Memo = HashMap<(String, u64), Rc<Vec<AgentDiagnostic>>>;
+type Memo = HashMap<(String, u64), Rc<[AgentDiagnostic]>>;
 
 thread_local! {
     static CHECKERS: RefCell<HashMap<String, Rc<AgentChecker>>> = RefCell::new(HashMap::new());
@@ -106,7 +106,7 @@ fn checker_for(root: &str) -> Option<Rc<AgentChecker>> {
     })
 }
 
-fn diagnostics_of(root: &str, file: &File) -> Rc<Vec<AgentDiagnostic>> {
+fn diagnostics_of(root: &str, file: &File) -> Rc<[AgentDiagnostic]> {
     let mut hasher = DefaultHasher::new();
     root.hash(&mut hasher);
     file.path.hash(&mut hasher);
@@ -115,8 +115,9 @@ fn diagnostics_of(root: &str, file: &File) -> Rc<Vec<AgentDiagnostic>> {
     if let Some(found) = MEMO.with(|memo| memo.borrow().get(&key).cloned()) {
         return found;
     }
-    let found =
-        Rc::new(checker_for(root).map_or_default(|checker| checker.check(&file.path, &file.text)));
+    let found: Rc<[AgentDiagnostic]> = checker_for(root)
+        .map_or_default(|checker| checker.check(&file.path, &file.text))
+        .into();
     MEMO.with(|memo| memo.borrow_mut().insert(key, Rc::clone(&found)));
     found
 }

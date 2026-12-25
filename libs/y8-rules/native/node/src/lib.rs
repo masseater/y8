@@ -1,6 +1,9 @@
 use napi::bindgen_prelude::Buffer;
 use y8_rules_core::{described, run};
 
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 #[napi_derive::napi]
 #[must_use]
 pub fn vpa_lintframe_version() -> String {

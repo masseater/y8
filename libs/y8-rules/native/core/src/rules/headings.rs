@@ -373,11 +373,8 @@ impl Rule for Md022 {
                 {
                     f.detail = f.detail.take().map(|d| format!("{d}; Below"));
                     let (at, _) = ctx.source.line_range(heading.last + 1);
-                    f.context(text.clone()).replace(
-                        at,
-                        at,
-                        blank_lines(heading.last + 1, below - actual),
-                    );
+                    f.context(text)
+                        .replace(at, at, blank_lines(heading.last + 1, below - actual));
                 }
             }
         }

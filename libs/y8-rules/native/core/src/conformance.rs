@@ -13,9 +13,9 @@ type Entry = (
     Option<(usize, usize)>,
 );
 
-fn sorted(mut entries: Vec<Entry>) -> Vec<String> {
+fn sorted(entries: Vec<Entry>) -> Vec<String> {
     let mut keys: Vec<String> = entries
-        .drain(..)
+        .into_iter()
         .map(|e| serde_json::to_string(&e).expect("entry"))
         .collect();
     keys.sort();

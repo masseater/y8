@@ -3,10 +3,9 @@ import type { installAll } from "@r_masseater/vpa";
 import { Array as Arr, Effect, ManagedRuntime, String as Str, pipe } from "effect";
 import { afterAll, describe, expect, test } from "vite-plus/test";
 
-import { checkRepository } from "#/check-repository.ts";
-import type { Needs } from "#/check-repository.ts";
 import type { Rule } from "#/config/index.ts";
 import { definePlugin, defineRule, headingOf, numberOption } from "#/index.ts";
+import { lintFiles } from "#/testing.ts";
 
 import {
   HEADING_DOCUMENT,
@@ -15,6 +14,8 @@ import {
 } from "./write-markdown-rules.test.fixture.ts";
 
 type ToolError = Effect.Error<typeof installAll>;
+
+type Needs = Effect.Services<ReturnType<typeof lintFiles>>;
 
 /** @hime5 y8.test.skill-tasks.rule-services */
 const services = ManagedRuntime.make(nodeServices);
@@ -35,7 +36,7 @@ const lengthOf = (text: string): number => Arr.fromIterable(SEGMENTER.segment(te
 const linesReportedBy = (
   rule: Rule,
 ): Effect.Effect<readonly (number | undefined)[], ToolError, Needs> =>
-  checkRepository(
+  lintFiles(
     { "doc.md": HEADING_DOCUMENT },
     {
       plugins: { local: definePlugin({ rules: { "heading-length": rule } }) },

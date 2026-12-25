@@ -144,7 +144,7 @@ fn column(ctx: &Context<'_>, offset: usize) -> usize {
     ctx.source.column_of(offset)
 }
 
-fn style_of(marker: u8) -> &'static str {
+const fn style_of(marker: u8) -> &'static str {
     match marker {
         b'-' => "dash",
         b'+' => "plus",

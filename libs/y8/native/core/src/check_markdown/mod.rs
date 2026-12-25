@@ -92,7 +92,7 @@ impl Linter {
     }
 
     #[must_use]
-    pub fn reporting_unused_directives(mut self, report: bool) -> Self {
+    pub const fn reporting_unused_directives(mut self, report: bool) -> Self {
         self.report_unused = report;
         self
     }

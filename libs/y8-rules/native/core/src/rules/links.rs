@@ -296,7 +296,7 @@ rule!(
 
 fn autolink_able(destination: &str) -> bool {
     static SCHEME: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^([A-Za-z][A-Za-z0-9+.-]*):(.*)$").expect("scheme"));
+        LazyLock::new(|| Regex::new("^([A-Za-z][A-Za-z0-9+.-]*):(.*)$").expect("scheme"));
     let Some(caps) = SCHEME.captures(destination) else {
         return false;
     };

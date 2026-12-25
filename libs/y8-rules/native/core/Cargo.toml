@@ -18,17 +18,5 @@ unicode-width = "=0.2.3"
 y8-core = { path = "../../../y8/native/core" }
 vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.6.2" }
 
-[lints.rust]
-unsafe_code = "deny"
-
-[lints.clippy]
-pedantic = { level = "warn", priority = -1 }
-missing_errors_doc = "allow"
-missing_panics_doc = "allow"
-cast_possible_truncation = "allow"
-cast_precision_loss = "allow"
-cast_sign_loss = "allow"
-cast_possible_wrap = "allow"
-similar_names = "allow"
-many_single_char_names = "allow"
-needless_range_loop = "allow"
+[lints]
+workspace = true

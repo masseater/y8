@@ -1,99 +1,347 @@
-import { Option, Result } from "effect";
-import { expect, it } from "vite-plus/test";
+import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import type { Observation, Verdict } from "@tanstack/oracles";
+import { Array as Arr, Option, Record as Rec, Result, String as Str, pipe } from "effect";
+import { array, constantFrom, oneof, record, string } from "fast-check";
 
 import { branchLinkReference, describeReference, parseReference } from "./source-reference.ts";
 
-const written = (destination: string): string =>
+/** @hime5 y8-rules.test.source-reference.runs */
+const RUNS = 500;
+
+/** @hime5 y8-rules.test.source-reference.none */
+const NONE = 0;
+
+/** @hime5 y8-rules.test.source-reference.one */
+const ONE = 1;
+
+/** @hime5 y8-rules.test.source-reference.two */
+const TWO = 2;
+
+/** @hime5 y8-rules.test.source-reference.release-parts */
+const RELEASE_PARTS = 3;
+
+/** @hime5 y8-rules.test.source-reference.usable-weight */
+const USABLE_WEIGHT = 4;
+
+/** @hime5 y8-rules.test.source-reference.commit-length */
+const COMMIT_LENGTH = 40;
+
+/** @hime5 y8-rules.test.source-reference.fixed-seeds */
+const FIXED_SEEDS: readonly number[] = [ONE];
+
+/** @hime5 y8-rules.test.source-reference.at-most-one */
+const AT_MOST_ONE = { maxLength: ONE };
+
+/** @hime5 y8-rules.test.source-reference.path-length */
+const PATH_LENGTH = { maxLength: 4 };
+
+/** @hime5 y8-rules.test.source-reference.text-length */
+const TEXT_LENGTH = { minLength: ONE, maxLength: 8 };
+
+/** @hime5 y8-rules.test.source-reference.authority */
+const AUTHORITY =
+  "The grammar that docs/source-reference prints with its finding: github:<owner>/<repo>[/<path>][#<symbol>] and npm:<package>[@<version>].";
+
+/** @hime5 y8-rules.test.source-reference.answer */
+const ANSWER = "answer";
+
+/** @hime5 y8-rules.test.source-reference.digits */
+const DIGITS = "0123456789";
+
+/** @hime5 y8-rules.test.source-reference.lower-letters */
+const LOWER_LETTERS = "abcdefghijklmnopqrstuvwxyz";
+
+/** @hime5 y8-rules.test.source-reference.letters */
+const LETTERS = `${LOWER_LETTERS}${Str.toUpperCase(LOWER_LETTERS)}`;
+
+/** @hime5 y8-rules.test.source-reference.reason */
+const REASON = {
+  repository: "not a repository path",
+  path: "trailing slash",
+  line: "line number",
+  name: "not a declared name",
+  file: "needs the file",
+  package: "not a package name",
+  version: "neither an exact version nor a dist-tag",
+} as const;
+
+const madeOf =
+  (characters: string) =>
+  (text: string): boolean =>
+    pipe(
+      Str.split(text, ""),
+      Arr.every((character) => Str.includes(character)(characters)),
+    );
+
+const startsIn =
+  (characters: string) =>
+  (text: string): boolean =>
+    pipe(
+      Str.at(text, NONE),
+      Option.exists((first) => Str.includes(first)(characters)),
+    );
+
+const answerIn = (observations: readonly Observation[]): unknown =>
+  pipe(
+    observations,
+    Arr.findFirst(({ checkpoint }) => checkpoint === ANSWER),
+    Option.map(({ value }) => value),
+    Option.getOrUndefined,
+  );
+
+const judged = (observations: readonly Observation[], law: string, expected: unknown): Verdict =>
+  differs(ANSWER, law, answerIn(observations), expected) ?? pass;
+
+const reasonIn = (message: string): string =>
+  pipe(
+    Rec.values(REASON),
+    Arr.findFirst((reason) => Str.includes(reason)(message)),
+    Option.getOrElse(() => message),
+  );
+
+const answerTo = (destination: string): string =>
   Result.match(parseReference(destination), {
-    onFailure: (message) => `error: ${message}`,
+    onFailure: reasonIn,
     onSuccess: describeReference,
   });
 
-it("parseReference reads a repository, a path and a symbol", () => {
-  expect(written("github:masseater/ecosystems")).toBe("github:masseater/ecosystems");
-  expect(written("github:masseater/ecosystems/libs/msch")).toBe(
-    "github:masseater/ecosystems/libs/msch",
+const after = (marker: string, parts: readonly string[]): string =>
+  pipe(
+    parts,
+    Arr.map((part) => `${marker}${part}`),
+    Arr.join(""),
   );
-  expect(written("github:masseater/ecosystems/libs/msch/src/app/runtime.ts#runCli")).toBe(
-    "github:masseater/ecosystems/libs/msch/src/app/runtime.ts#runCli",
+
+/** @hime5 y8-rules.test.source-reference.refusal */
+type Refusal = readonly [holds: boolean, reason: string];
+
+const firstRefusal = (refusals: readonly Refusal[]): Option.Option<string> =>
+  pipe(
+    refusals,
+    Arr.findFirst(([holds]) => holds),
+    Option.map(([, reason]) => reason),
   );
-  expect(written("github:owner/repo/src/a.rs#Config.validate")).toBe(
-    "github:owner/repo/src/a.rs#Config.validate",
+
+/** @hime5 y8-rules.test.source-reference.unusable */
+const UNUSABLE = ["", ".", ".."] as const;
+
+/** @hime5 y8-rules.test.source-reference.segment */
+const segment = constantFrom("src", "a.ts", "...", ".github", "libs");
+
+/** @hime5 y8-rules.test.source-reference.any-segment */
+const anySegment = oneof(
+  { weight: USABLE_WEIGHT, arbitrary: segment },
+  { weight: ONE, arbitrary: constantFrom(...UNUSABLE) },
+);
+
+/** @hime5 y8-rules.test.source-reference.symbol-character */
+const symbolCharacter = constantFrom("L", "a", "Z", "$", "_", "1", "0", "-", ".", "#");
+
+/** @hime5 y8-rules.test.source-reference.symbol */
+const symbol = oneof(
+  string({ ...TEXT_LENGTH, unit: symbolCharacter }),
+  constantFrom(
+    "Config",
+    "Config.validate",
+    "Config.1",
+    "L",
+    "L10",
+    "L10-L20",
+    "L10-20",
+    "Lx1",
+    "L1L",
+  ),
+);
+
+const isFilledWith =
+  (characters: string) =>
+  (text: string): boolean =>
+    text !== "" && madeOf(characters)(text);
+
+const isLineNumber = (text: string): boolean => {
+  const ends = Str.split(text, "-");
+  const numbered = pipe(
+    ends,
+    Arr.every((end) => Str.startsWith("L")(end) && isFilledWith(DIGITS)(Str.slice(ONE)(end))),
   );
+  return numbered && ends.length <= TWO;
+};
+
+const isDeclaredName = (text: string): boolean =>
+  pipe(
+    Str.split(text, "."),
+    Arr.every((part) => startsIn(`${LETTERS}_$`)(part) && madeOf(`${LETTERS}${DIGITS}_$`)(part)),
+  );
+
+const isUnusable = (text: string): boolean =>
+  pipe(
+    UNUSABLE,
+    Arr.some((unusable) => unusable === text),
+  );
+
+oracleProperty({
+  id: "y8-rules.source-reference.github",
+  owns: ["src/source-reference.ts#parseReference", "src/source-reference.ts#describeReference"],
+  law: {
+    statement:
+      "A github: destination is read into its owner, repository, path and symbol, and written the same again, exactly when no segment of its path is empty, . or .., its symbol is a declared name and a symbol has a path before it. Otherwise the message names the first of these that fails.",
+    authority: AUTHORITY,
+    limits: "Owners and repositories come from a list of names that GitHub accepts.",
+  },
+  histories: {
+    arbitrary: record({
+      owner: constantFrom("o", "owner", "r-masseater", "0x"),
+      repo: constantFrom("r", "repo", "masseater.dev", "a_b-c"),
+      segments: array(anySegment, PATH_LENGTH),
+      symbols: array(symbol, AT_MOST_ONE),
+    }),
+    runs: RUNS,
+    fixedSeeds: FIXED_SEEDS,
+  },
+  model: ({ owner, repo, segments, symbols }) => {
+    const path = after("/", segments);
+    const refusal = firstRefusal([
+      [path === "/", REASON.repository],
+      [pipe(segments, Arr.some(isUnusable)), REASON.path],
+      [pipe(symbols, Arr.some(isLineNumber)), REASON.line],
+      [!pipe(symbols, Arr.every(isDeclaredName)), REASON.name],
+      [symbols.length > segments.length, REASON.file],
+    ]);
+    return Option.getOrElse(refusal, () => `github:${owner}/${repo}${path}${after("#", symbols)}`);
+  },
+  driver: ({ owner, repo, segments, symbols }, observe) => {
+    const place = Arr.join([owner, repo, ...segments], "/");
+    observe(ANSWER, answerTo(`github:${Arr.join([place, ...symbols], "#")}`));
+  },
+  check: (_plan, observations, expected) => judged(observations, "github reference", expected),
 });
 
-it("parseReference keeps the parts apart", () => {
-  const parsed = parseReference("github:owner/repo/dir/file.ts#name");
+/** @hime5 y8-rules.test.source-reference.scope */
+const scope = constantFrom("@acme/", "@r_masseater/");
 
-  expect(Result.getSuccess(parsed)).toStrictEqual(
-    Option.some({
-      kind: "github",
-      owner: "owner",
-      repo: "repo",
-      path: "dir/file.ts",
-      symbol: Option.some("name"),
-      ref: Option.none(),
+/** @hime5 y8-rules.test.source-reference.package-character */
+const packageCharacter = constantFrom("a", "z", "0", ".", "_", "-", "~", "A", "/");
+
+/** @hime5 y8-rules.test.source-reference.package-name */
+const packageName = oneof(
+  constantFrom("effect", "pulldown-cmark", "a.b_c", "7zip"),
+  string({ ...TEXT_LENGTH, unit: packageCharacter }),
+);
+
+/** @hime5 y8-rules.test.source-reference.version-character */
+const versionCharacter = constantFrom("1", "0", ".", "-", "+", "a", "B", "^", "_");
+
+/** @hime5 y8-rules.test.source-reference.version */
+const version = oneof(
+  constantFrom("4.0.0-beta.9", "0.64.1", "latest", "next", "1.2.3+build.5", "^4", ">=4.0.0", "4"),
+  string({ ...TEXT_LENGTH, unit: versionCharacter }),
+);
+
+const isPackageName = (name: string): boolean =>
+  startsIn(`${LOWER_LETTERS}${DIGITS}~-`)(name) && madeOf(`${LOWER_LETTERS}${DIGITS}._~-`)(name);
+
+const splitOnce = (text: string, marker: string): readonly string[] =>
+  pipe(
+    Str.indexOf(text, marker),
+    Option.match({
+      onNone: () => [text],
+      onSome: (at) => [Str.slice(NONE, at)(text), Str.slice(at + ONE)(text)],
     }),
   );
-});
 
-it("parseReference reads an npm package", () => {
-  expect(written("npm:effect")).toBe("npm:effect");
-  expect(written("npm:@r_masseater/msch")).toBe("npm:@r_masseater/msch");
-});
-
-it("parseReference reads the version of an npm package", () => {
-  expect(written("npm:effect@4.0.0-beta.9")).toBe("npm:effect@4.0.0-beta.9");
-  expect(written("npm:@r_masseater/msch@0.64.1")).toBe("npm:@r_masseater/msch@0.64.1");
-  expect(written("npm:effect@latest")).toBe("npm:effect@latest");
-  expect(Result.getSuccess(parseReference("npm:@r_masseater/msch@next"))).toStrictEqual(
-    Option.some({ kind: "npm", name: "@r_masseater/msch", version: Option.some("next") }),
+const isExactVersion = (text: string): boolean => {
+  const [release = "", ...build] = splitOnce(text, "+");
+  const [core = "", ...prerelease] = splitOnce(release, "-");
+  const numbers = Str.split(core, ".");
+  const labelled = pipe(
+    [...prerelease, ...build],
+    Arr.every(isFilledWith(`${LETTERS}${DIGITS}.-`)),
   );
+  const numbered = pipe(numbers, Arr.every(isFilledWith(DIGITS)));
+  return labelled && numbered && numbers.length === RELEASE_PARTS;
+};
+
+const isDistTag = (text: string): boolean =>
+  startsIn(LETTERS)(text) && madeOf(`${LETTERS}${DIGITS}_.-`)(text);
+
+oracleProperty({
+  id: "y8-rules.source-reference.npm",
+  owns: ["src/source-reference.ts#parseReference", "src/source-reference.ts#describeReference"],
+  law: {
+    statement:
+      "An npm: destination is read into its package name and version, and written the same again, exactly when the name is a package name and the version, if there is one, is an exact version or a dist-tag.",
+    authority: AUTHORITY,
+    limits: "Versions are not empty and hold no white space.",
+  },
+  histories: {
+    arbitrary: record({
+      scopes: array(scope, AT_MOST_ONE),
+      name: packageName,
+      versions: array(version, AT_MOST_ONE),
+    }),
+    runs: RUNS,
+    fixedSeeds: FIXED_SEEDS,
+  },
+  model: ({ scopes, name, versions }) => {
+    const accepted = pipe(
+      versions,
+      Arr.every((text) => isExactVersion(text) || isDistTag(text)),
+    );
+    const refusal = firstRefusal([
+      [!isPackageName(name), REASON.package],
+      [!accepted, REASON.version],
+    ]);
+    return Option.getOrElse(
+      refusal,
+      () => `npm:${after("", scopes)}${name}${after("@", versions)}`,
+    );
+  },
+  driver: ({ scopes, name, versions }, observe) => {
+    const place = Arr.join([...scopes, name], "");
+    observe(ANSWER, answerTo(`npm:${Arr.join([place, ...versions], "@")}`));
+  },
+  check: (_plan, observations, expected) => judged(observations, "npm reference", expected),
 });
 
-it("parseReference rejects a version range", () => {
-  expect(written("npm:effect@^4")).toContain("neither an exact version nor a dist-tag");
-  expect(written("npm:effect@>=4.0.0")).toContain("neither an exact version nor a dist-tag");
-  expect(written("npm:effect@4")).toContain("neither an exact version nor a dist-tag");
-});
+/** @hime5 y8-rules.test.source-reference.hexadecimal */
+const hexadecimal = constantFrom(...Str.split(`${DIGITS}abcdef`, ""));
 
-it("parseReference rejects a path that cannot name a file", () => {
-  expect(written("github:owner/repo/dir/")).toContain("trailing slash");
-  expect(written("github:owner/repo/a//b")).toContain("empty");
-  expect(written("github:owner/repo/../b")).toContain("`..`");
-});
+/** @hime5 y8-rules.test.source-reference.ref */
+const ref = oneof(
+  constantFrom("main", "dev", "v1.2"),
+  string({ minLength: COMMIT_LENGTH, maxLength: COMMIT_LENGTH, unit: hexadecimal }),
+);
 
-it("parseReference rejects a line number and a name that is not a declaration", () => {
-  expect(written("github:owner/repo/a.ts#L10")).toContain("line number");
-  expect(written("github:owner/repo/a.ts#L10-L20")).toContain("line number");
-  expect(written("github:owner/repo/a.ts#1abc")).toContain("not a declared name");
-  expect(written("github:owner/repo/a.ts#a-b")).toContain("not a declared name");
-});
-
-it("parseReference rejects a symbol without a file", () => {
-  expect(written("github:owner/repo#Config")).toContain("needs the file");
-});
-
-it("parseReference rejects what is not an owner and repository or a package", () => {
-  expect(written("github:owner")).toContain("not a repository path");
-  expect(written("npm:Not A Package")).toContain("not a package name");
-});
-
-const described = (destination: string): Option.Option<string> =>
-  Option.map(branchLinkReference(destination), describeReference);
-
-it("branchLinkReference reads a link to a branch and ignores a commit", () => {
-  expect(described("https://github.com/o/r/blob/dev/src/a.ts#L10")).toStrictEqual(
-    Option.some("github:o/r/src/a.ts on dev"),
-  );
-  expect(described("https://github.com/o/r/tree/main/libs/msch")).toStrictEqual(
-    Option.some("github:o/r/libs/msch on main"),
-  );
-  expect(described("https://github.com/o/r/tree/main")).toStrictEqual(
-    Option.some("github:o/r on main"),
-  );
-  expect(
-    described("https://github.com/o/r/blob/5dbbf4abd9b3a5b1a74bc30c89ca7bd6712bd929/a.ts"),
-  ).toStrictEqual(Option.none());
-  expect(described("https://github.com/o/r/pull/12")).toStrictEqual(Option.none());
+oracleProperty({
+  id: "y8-rules.source-reference.branch-link",
+  owns: ["src/source-reference.ts#branchLinkReference"],
+  law: {
+    statement:
+      "A link to a file or directory of github.com is read as a reference on its branch exactly when it names a branch and not a commit, without the slash at its end and its fragment.",
+    authority: AUTHORITY,
+    limits: "Branches hold no slash, because the link does not say where the branch ends.",
+  },
+  histories: {
+    arbitrary: record({
+      kind: constantFrom("tree", "blob", "pull", "commit"),
+      ref,
+      segments: array(segment, PATH_LENGTH),
+      ending: constantFrom("", "/", "#L10", "/#readme"),
+    }),
+    runs: RUNS,
+    fixedSeeds: FIXED_SEEDS,
+  },
+  model: (plan) => {
+    const isFile = plan.kind === "tree" || plan.kind === "blob";
+    return pipe(
+      [`github:o/r${after("/", plan.segments)} on ${plan.ref}`],
+      Arr.filter(() => isFile && plan.ref.length !== COMMIT_LENGTH),
+    );
+  },
+  driver: (plan, observe) => {
+    const path = Arr.join(["https://github.com/o/r", plan.kind, plan.ref, ...plan.segments], "/");
+    const found = Option.map(branchLinkReference(`${path}${plan.ending}`), describeReference);
+    observe(ANSWER, Option.toArray(found));
+  },
+  check: (_plan, observations, expected) => judged(observations, "branch link", expected),
 });

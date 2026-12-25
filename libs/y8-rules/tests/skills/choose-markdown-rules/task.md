@@ -8,4 +8,4 @@ Write the `y8` section of `vite.config.ts`.
 ## Check
 
 The starting repository is `RULES_REPOSITORY` in [the fixture](../../../src/skill-tasks/choose-markdown-rules.test.fixture.ts).
-[The check](../../../src/skill-tasks/choose-markdown-rules.test.ts) lints it with a candidate config and expects the long line of `docs/guide.md`, the placeholder of `notes.md` and the remaining agnix error of `SKILL.md`, and it shows that a line length set at the top level, a config without `agnix()` and a config that leaves `AS-004` on each fail.
+[The check](../../../src/skill-tasks/choose-markdown-rules.boundary.test.ts) lints it with a candidate config and expects the long line of `docs/guide.md`, the placeholder of `notes.md` and the remaining agnix error of `SKILL.md`, and it shows that a line length set at the top level, a config without `agnix()` and a config that leaves `AS-004` on each fail.

@@ -51,7 +51,7 @@ impl Source {
     }
 
     #[must_use]
-    pub fn line_count(&self) -> usize {
+    pub const fn line_count(&self) -> usize {
         self.line_starts.len()
     }
 
@@ -89,7 +89,7 @@ impl Source {
     }
 
     #[must_use]
-    pub fn body_lines(&self) -> std::ops::Range<usize> {
+    pub const fn body_lines(&self) -> std::ops::Range<usize> {
         self.body_line..self.line_count()
     }
 

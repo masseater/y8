@@ -1,11 +1,10 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import type { installAll } from "@r_masseater/vpa";
 import type { y8 } from "@r_masseater/y8";
+import { lintFiles } from "@r_masseater/y8/testing";
 import { Array as Arr, Effect, ManagedRuntime, String as Str, pipe } from "effect";
 import { afterAll, describe, expect, test } from "vite-plus/test";
 
-import { checkRepository } from "#/check-repository.ts";
-import type { Needs } from "#/check-repository.ts";
 import { agnix, recommended } from "#/index.ts";
 
 import { RULES_EXPECTED, RULES_REPOSITORY } from "./choose-markdown-rules.test.fixture.ts";
@@ -14,13 +13,15 @@ type ToolError = Effect.Error<typeof installAll>;
 
 type Y8Settings = ReturnType<typeof y8>["settings"]["Type"];
 
+type Needs = Effect.Services<ReturnType<typeof lintFiles>>;
+
 /** @hime5 y8-rules.test.skill-tasks.services */
 const services = ManagedRuntime.make(nodeServices);
 
 afterAll(() => services.dispose());
 
 const findingsWith = (settings: Y8Settings): Effect.Effect<readonly string[], ToolError, Needs> =>
-  checkRepository(RULES_REPOSITORY, settings).pipe(
+  lintFiles(RULES_REPOSITORY, settings).pipe(
     Effect.map((found) =>
       pipe(
         found,

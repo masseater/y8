@@ -239,7 +239,7 @@ impl Rule for Md034 {
                 .chain(ctx.tree.ancestors(parent).map(|(id, _)| id))
                 .map(|id| ctx.tree.node(id))
                 .find(|n| is_leaf_block(&n.kind) || matches!(n.kind, Kind::TableCell))
-                .map_or(ctx.tree.node(parent).start, |n| n.start);
+                .map_or_else(|| ctx.tree.node(parent).start, |n| n.start);
             let mut depth: Vec<String> = Vec::new();
             let mut segments: Vec<(usize, usize)> = Vec::new();
             for &child in children {
@@ -379,7 +379,7 @@ fn strip_html(text: &str) -> (String, Vec<usize>) {
     (reduced, map)
 }
 
-static COMMENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<!--.*?-->").expect("comment"));
+static COMMENT: LazyLock<Regex> = LazyLock::new(|| Regex::new("(?s)<!--.*?-->").expect("comment"));
 
 fn emphasis_paragraphs<'a>(
     tree: &Tree,
@@ -495,8 +495,7 @@ impl Rule for Md037 {
                     .filter(|(_, m)| *m == marker)
                     .map(|(s, _)| *s)
                     .collect();
-                for pair in matching.as_chunks::<2>().0 {
-                    let (start, end) = (pair[0], pair[1]);
+                for &[start, end] in matching.as_chunks::<2>().0 {
                     let start_line = ctx.source.line_of(start);
                     let (_, start_line_end) = ctx.source.line_range(start_line);
                     let after = &ctx.source.sanitized[start + marker.len()..start_line_end];

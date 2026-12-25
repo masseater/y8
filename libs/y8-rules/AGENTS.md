@@ -2,7 +2,7 @@
 
 This workspace holds the official rules for `@r_masseater/y8` and the functions that return configs from them, such as `recommended()`.
 
-- The markdownlint rules and the agnix rules run in this workspace's own Rust addon (`native/core`, `native/node`). `native/core/tests/fixtures/markdownlint/` holds fixtures and expected results taken from markdownlint; do not edit them by hand. Check that `cargo test -p y8-rules-core` matches them all.
-- The rule ids in `src/markdownlint-ids.ts` and `src/agnix-ids.json` must equal the ids the addon lists; the test in `src/markdownlint.test.ts` checks it.
+- The markdownlint rules and the agnix rules run in this workspace's own Rust addon (`native/core`, `native/node`). `native/core/tests/fixtures/markdownlint/` holds fixtures and expected results taken from markdownlint; do not edit them by hand. Check that `cargo nextest run -p y8-rules-core` matches them all.
+- The rule ids in `src/markdownlint-ids.ts` and `src/agnix-ids.json` must equal the ids the addon lists; the test in `src/markdownlint.boundary.test.ts` checks it.
 - The `docs/*` and `readme/*` rules are written in TypeScript with the rule API of `@r_masseater/y8`.
 - Build the addon with `vp run native`. The tests depend on that task.

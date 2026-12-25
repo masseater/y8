@@ -108,7 +108,7 @@ Write `\n` for a line break; y8 keeps the line breaks and the byte order mark of
 ### Read options
 
 Options are the second element of the rule's tuple in the config, on `context.options`.
-Helpers in `@r_masseater/y8/rules` read one key and ignore a value of the wrong type: `numberOption({ key, fallback })` and `stringsOption({ key, fallback })` return the value or the fallback, `stringOption(key)` returns an Effect `Option`, and `stringListsOption(key)` returns the lists of strings in an array of arrays.
+Helpers of `@r_masseater/y8` read one key and ignore a value of the wrong type: `numberOption({ key, fallback })` and `stringsOption({ key, fallback })` return the value or the fallback, `stringOption(key)` returns an Effect `Option`, and `stringListsOption(key)` returns the lists of strings in an array of arrays.
 Each helper returns a function of the context, so call it inside `create`.
 
 ### Look at the repository
@@ -122,7 +122,7 @@ Each helper returns a function of the context, so call it inside `create`.
 | `manifest`, `manifestOf(file)`    | the nearest `package.json` above the file, as `{ directory, data }`              |
 
 Paths are relative to the repository root.
-`linksOf`, `localTargetOf`, `headingsOf`, `sectionsOf` and `titleOf` in `@r_masseater/y8/rules` give the links, link targets, headings and sections the built-in presets use.
+`linksOf`, `localTargetOf`, `headingsOf`, `sectionsOf` and `titleOf` of `@r_masseater/y8` give the links, link targets, headings and sections the built-in presets use.
 
 ```ts
 import { defineRule, linksOf, localTargetOf } from "@r_masseater/y8";
@@ -154,42 +154,30 @@ export const noLinksIntoSrc = defineRule({
 
 ### Test the rule with the linter
 
-`checkRepository` of `@r_masseater/y8` lints the files that git lists in a directory.
-Write the fixture files into a temporary directory, run `git init` there, and give it the key, the root, the settings and no arguments.
+`lintFiles` of `@r_masseater/y8/testing` writes the given files into a temporary Git repository, lints them with the given settings, and returns the findings.
 
 ```ts
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
-import { NodeServices } from "@effect/platform-node";
-import { checkRepository } from "@r_masseater/y8";
+import { layer as nodeServices } from "@effect/platform-node/NodeServices";
+import { lintFiles } from "@r_masseater/y8/testing";
 import { Effect } from "effect";
 import { expect, test } from "vite-plus/test";
 
 import { local } from "./markdown-rules.ts";
 
-test("a long heading is reported", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rules-"));
-  writeFileSync(join(root, "doc.md"), "# 見出し\n\n## これはとても長い日本語の見出しになります\n");
-  execFileSync("git", ["init", "-q"], { cwd: root });
-
-  const outcome = await Effect.runPromise(
-    checkRepository({
-      key: "y8",
-      root,
-      configFiles: [],
-      settings: {
-        plugins: { local },
-        rules: { "local/heading-length": ["error", { max: 10 }] },
-      },
-      arguments: [],
-    }).pipe(Effect.provide(NodeServices.layer)),
-  );
-
-  expect(outcome.findings.map((finding) => finding.line)).toEqual([3]);
-});
+test("a long heading is reported", () =>
+  lintFiles(
+    { "doc.md": "# 見出し\n\n## これはとても長い日本語の見出しになります\n" },
+    {
+      plugins: { local },
+      rules: { "local/heading-length": ["error", { max: 10 }] },
+    },
+  ).pipe(
+    Effect.map((findings) => {
+      expect(findings.map((finding) => finding.line)).toEqual([3]);
+    }),
+    Effect.provide(nodeServices),
+    Effect.runPromise,
+  ));
 ```
 
 A settings object naming a rule id that no plugin has makes the Effect fail.
@@ -225,7 +213,7 @@ Without it, y8 fails and names the rule.
 
 ## Completion
 
-1. A Vitest test calls `checkRepository` with a fixture that breaks the rule and one that follows it, and asserts the rule id and line of each finding.
+1. A Vitest test calls `lintFiles` with a file that breaks the rule and one that follows it, and asserts the rule id and line of each finding.
 2. `vp run y8` in the project prints the rule's findings with the id `<plugin key>/<rule key>`.
 3. A `<!-- y8-disable-next-line <plugin key>/<rule key> -->` comment above a finding silences it, which shows the id is the one users will write.
 

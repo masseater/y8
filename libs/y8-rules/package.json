@@ -60,8 +60,10 @@
     "@r_masseater/vpa": "catalog:",
     "@r_masseater/vpa-lintframe": "catalog:",
     "@r_masseater/y8": "workspace:*",
+    "@tanstack/oracles": "catalog:",
     "@types/node": "catalog:",
     "effect": "catalog:stack",
+    "fast-check": "catalog:",
     "publint": "catalog:",
     "vite": "catalog:",
     "vite-plus": "catalog:stack"
