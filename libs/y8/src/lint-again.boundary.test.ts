@@ -6,16 +6,18 @@ import { afterAll, expect, test } from "vite-plus/test";
 import { definePlugin, defineRule } from "./index.ts";
 import type { y8 } from "./index.ts";
 import { testRepository } from "./testing.ts";
-import type { TestRepository } from "./testing.ts";
 
 type Y8Settings = ReturnType<typeof y8>["settings"]["Type"];
 
 type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
 
-type Files = Parameters<TestRepository["write"]>[0];
+type TestRepository = Effect.Success<ReturnType<typeof testRepository>>;
 
-type ToolError = Effect.Error<ReturnType<TestRepository["lint"]>>;
+type Files = Parameters<typeof testRepository>[0];
 
+type ToolError = Effect.Error<ReturnType<typeof testRepository>>;
+
+/** @hime5 y8.test.lint-again.needs */
 type Needs = Effect.Services<ReturnType<TestRepository["lint"]>>;
 
 /** @hime5 y8.test.lint-again.services */

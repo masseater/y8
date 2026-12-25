@@ -2,8 +2,8 @@ import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import { Array as Arr, Effect, ManagedRuntime, Record as Rec, String as Str, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
-import { definePlugin, defineRule } from "#/index.ts";
-import { lintFiles } from "#/testing.ts";
+import { definePlugin, defineRule } from "./index.ts";
+import { lintFiles } from "./testing.ts";
 
 /** @hime5 y8.test.comments.services */
 const services = ManagedRuntime.make(nodeServices);

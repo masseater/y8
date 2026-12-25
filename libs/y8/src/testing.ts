@@ -25,6 +25,7 @@ const bytesOf = (content: string | Uint8Array): Uint8Array =>
     Match.orElse((bytes) => bytes),
   );
 
+/** @hime5 y8.testing.repository-services */
 type RepositoryServices =
   | FileSystem.FileSystem
   | Path.Path
@@ -34,11 +35,8 @@ type RepositoryServices =
 /** @hime5 y8.testing.files */
 type Files = Readonly<Record<string, string | Uint8Array>>;
 
-/**
- * @hime5 y8.testing.repository
- * @stability experimental
- */
-export interface TestRepository {
+/** @hime5 y8.testing.repository */
+interface TestRepository {
   readonly root: string;
   readonly write: (files: Files) => Effect.Effect<void, ToolError, RepositoryServices>;
   readonly lint: (

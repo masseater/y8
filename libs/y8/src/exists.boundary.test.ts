@@ -3,8 +3,8 @@ import { run } from "@r_masseater/node-repo/process";
 import { Array as Arr, Effect, FileSystem, ManagedRuntime, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
-import { definePlugin, defineRule } from "#/index.ts";
-import { testRepository } from "#/testing.ts";
+import { definePlugin, defineRule } from "./index.ts";
+import { testRepository } from "./testing.ts";
 
 /** @hime5 y8.test.project.services */
 const services = ManagedRuntime.make(nodeServices);

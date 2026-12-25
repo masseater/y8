@@ -8,6 +8,7 @@ import { applyDirectives } from "./apply.ts";
 
 type Finding = Parameters<typeof applyDirectives>[0]["found"][number];
 
+/** @hime5 y8.test.apply.found */
 type Found = Finding & Readonly<{ line: number }>;
 
 /** @hime5 y8.test.apply.runs */
@@ -73,7 +74,6 @@ interface Plan {
   readonly rows: readonly Row[];
 }
 
-/** @hime5 y8.test.apply.placed */
 interface Placed<Part> {
   readonly part: Part;
   readonly line: number;
