@@ -3,6 +3,6 @@
 This workspace is the Markdown linter without rules. It reads the files git lists, parses them in Rust (`native/core`, called through the napi addon in `native/node`), and runs the rules that the `y8` key of `vite.config.ts` turns on. The settings come from `defineLinter` of `@r_masseater/vpa-lintframe`.
 
 - Keep rules out of this workspace. The official rules live in `libs/y8-rules`; this one only has the rule API and the tree helpers such as `headingsOf`, `linksOf` and `sectionsOf`.
-- A run with no rule turned on fails with `0 enabled rules`.
+- A run with no rule turned on fails with `有効なルールが 0 個`.
 - Give Rust code tracing spans. When `OTEL_EXPORTER_OTLP_ENDPOINT` is set, the spans go under the caller's trace.
 - Build the addon with `vp run native`. The tests depend on that task.

@@ -67,6 +67,7 @@ Check: `vp run y8` prints `local/heading-length` findings for headings over 60 c
 
 Visitor keys are node types; `<type>:exit` runs after the node's children.
 `document` runs once per file on the root, so a rule that looks at the whole file reports from there.
+`text` also runs for the text in a code block, so a rule about prose loops over `proseNodes(context)` in `document` instead: the `text` nodes outside code.
 
 Node types: `document`, `paragraph`, `heading`, `blockQuote`, `codeBlock`, `htmlBlock`, `list`, `listItem`, `footnoteDefinition`, `table`, `tableHead`, `tableRow`, `tableCell`, `emphasis`, `strong`, `strikethrough`, `link`, `image`, `text`, `code`, `html`, `inlineHtml`, `softBreak`, `hardBreak`, `thematicBreak`, `math`, `mathBlock`, `footnoteReference`, `taskListMarker`, `other`.
 
@@ -122,7 +123,7 @@ Each helper returns a function of the context, so call it inside `create`.
 | `manifest`, `manifestOf(file)`    | the nearest `package.json` above the file, as `{ directory, data }`              |
 
 Paths are relative to the repository root.
-`linksOf`, `localTargetOf`, `headingsOf`, `sectionsOf` and `titleOf` of `@r_masseater/y8` give the links, link targets, headings and sections the built-in presets use.
+`proseNodes`, `linksOf`, `localTargetOf`, `headingsOf`, `sectionsOf` and `titleOf` of `@r_masseater/y8` give the prose, links, link targets, headings and sections the built-in presets use.
 
 ```ts
 import { defineRule, linksOf, localTargetOf } from "@r_masseater/y8";

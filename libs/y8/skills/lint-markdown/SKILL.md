@@ -7,7 +7,7 @@ description: Use when setting up or changing Markdown linting with @r_masseater/
 
 y8 reads its settings from the `y8` key of `vite.config.ts` and lints the Markdown files git lists.
 It has no rules of its own: the rules come from `@r_masseater/y8-rules`, or from rules you write, and a rule that no `rules` entry turns on does not run.
-A run with no rule turned on fails with `0 enabled rules`.
+A run with no rule turned on fails with `有効なルールが 0 個`.
 
 ## Setup
 
@@ -33,7 +33,7 @@ Run it from the directory that holds `vite.config.ts`:
 vp run y8
 ```
 
-Check: the command prints one line per finding with its file, line, rule id and message, and exits 0 when it finds nothing.
+Check: the command prints each finding as `× <rule id>: <message>` with its file, line and text below, then the number of findings, and exits 0 when there is none.
 
 ## Core Patterns
 
@@ -137,7 +137,7 @@ Set `inlineConfig: false` to ignore all such comments.
 ### Run the command
 
 `y8` with no arguments lints the files `git ls-files -co --exclude-standard` lists that end in `.md`: tracked and untracked files that `.gitignore` does not exclude, in every directory.
-Arguments narrow the files: `vp exec y8 docs/`.
+Arguments narrow the files: `vp run y8 docs/`.
 The directory must be inside a git work tree.
 The findings of each file are remembered in `node_modules/.cache/y8` until the file, the rules that apply to it or the versions change, and there is no setting to turn that off.
 
@@ -211,7 +211,7 @@ A finding that it can correct ends with `(y8 --fix で直る)`.
 ## Completion
 
 1. Run `vp run y8` in the project; it exits 0 and prints no finding.
-2. Break one rule you changed on purpose in a scratch Markdown file and run `vp exec y8 <that file>`; the finding appears with the rule id you configured.
+2. Break one rule you changed on purpose in a scratch Markdown file and run `vp run y8 <that file>`; the finding appears with the rule id you configured.
 3. If the run stops with an id that no plugin has, the prefix is missing from `plugins` or misspelled in `rules` or `overrides`.
 
 ## 出典
