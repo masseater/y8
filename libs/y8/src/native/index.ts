@@ -21,18 +21,7 @@ export interface SourceFile {
 /** @hime5 y8.native.read-options */
 export interface ReadOptions {
   readonly tree: boolean;
-  readonly comments: boolean;
   readonly traceparent?: string;
-}
-
-/** @hime5 y8.native.comment */
-export interface Comment {
-  readonly action: "disable" | "enable" | "disable-line" | "disable-next-line";
-  readonly names: readonly string[];
-  readonly line: number;
-  readonly column: number;
-  readonly length: number;
-  readonly nextLine?: number;
 }
 
 /** @hime5 y8.native.read-output */
@@ -40,7 +29,6 @@ export interface ReadOutput {
   readonly path: string;
   readonly text?: string;
   readonly source?: Uint8Array;
-  readonly comments: readonly Comment[];
 }
 
 /** @hime5 y8.native.native */

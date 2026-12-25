@@ -1,0 +1,4 @@
+# MD052: markdownlint reports a footnote without a definition only when shortcut_syntax is on. Readers see such a footnote as the bare text of its label, so y8 always reports it.
+reference-links-and-images.md ["MD052",145,"Missing link or image reference definition: \"^2\"","[^2]",[8,4]]
+markdownlint-test-scenarios#480 ["MD052",145,"Missing link or image reference definition: \"^2\"","[^2]",[8,4],"error"]
+markdownlint-test-scenarios#481 ["MD052",145,"Missing link or image reference definition: \"^2\"","[^2]",[8,4],"error"]

@@ -5,8 +5,8 @@ use regex::Regex;
 use super::common::{insert_blank_lines, is_blank_at, lines_of};
 use super::headings::{content_start, rule};
 use super::whitespace::{code_indented_lines, fence_closed};
+pub use y8_core::CodeBlock;
 use y8_core::Kind;
-pub use y8_core::parsed::CodeBlock;
 use y8_core::utf16_len;
 use y8_core::{Context, Report, Rule, RuleMeta};
 

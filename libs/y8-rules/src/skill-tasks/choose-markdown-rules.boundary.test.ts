@@ -37,7 +37,7 @@ const EXPECTED = pipe(RULES_EXPECTED, Arr.sortBy(Str.Order));
 /** @hime5 y8-rules.test.skill-tasks.solution */
 const SOLUTION: Y8Settings = {
   extends: [recommended(), agnix()],
-  rules: { "agnix/AS-004": "off" },
+  rules: { "agnix/REF-001": "off" },
   overrides: [
     { files: ["docs/**"], rules: { "markdownlint/MD013": ["error", { line_length: 80 }] } },
   ],
@@ -65,13 +65,13 @@ describe("skill task: choose-markdown-rules", () => {
     {
       name: "agnix left out",
       config: { ...SOLUTION, extends: [recommended()], rules: {} } satisfies Y8Settings,
-      line: "skills/demo/SKILL.md:2 agnix/AS-017",
+      line: "skills/demo/SKILL.md:4 agnix/CC-SK-008",
       reported: false,
     },
     {
-      name: "AS-004 left on",
+      name: "REF-001 left on",
       config: { ...SOLUTION, rules: {} } satisfies Y8Settings,
-      line: "skills/demo/SKILL.md:2 agnix/AS-004",
+      line: "AGENTS.md:3 agnix/REF-001",
       reported: true,
     },
   ])("the grader rejects $name", ({ config, line, reported }) =>

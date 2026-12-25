@@ -50,7 +50,8 @@
     "@r_masseater/glossary": "catalog:",
     "@r_masseater/node-repo": "catalog:",
     "@r_masseater/quinvaro": "catalog:",
-    "minimatch": "catalog:"
+    "minimatch": "catalog:",
+    "yaml": "catalog:"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",

@@ -3,9 +3,9 @@ use std::path::Path;
 
 use rayon::prelude::*;
 use serde_json::{Map, Value};
-use y8_core::{Linter, Severity};
 
 use crate::fixing::fixed;
+use crate::inline_config::{InlineLinter, Severity};
 use crate::rules::builtin;
 
 type Entry = (
@@ -25,20 +25,27 @@ fn sorted(entries: Vec<Entry>) -> Vec<String> {
     keys
 }
 
+fn added_to<'l>(list: &'l str, id: &'l str) -> impl Iterator<Item = String> + 'l {
+    list.lines()
+        .filter_map(move |line| line.strip_prefix(id)?.strip_prefix(' '))
+        .map(str::to_owned)
+}
+
 #[test]
 fn matches_markdownlint_on_its_fixtures() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/markdownlint");
+    let added = std::fs::read_to_string(dir.join("added-findings.txt")).expect("added");
     let expected: BTreeMap<String, Vec<Entry>> = serde_json::from_str(
         &std::fs::read_to_string(dir.join("expected.json")).expect("expected.json"),
     )
     .expect("parse expected");
-    let linter = Linter::new(builtin(), Map::new(), true);
+    let linter = InlineLinter::new(builtin(), Map::new(), true);
     let compare = |(name, want): (&String, &Vec<Entry>)| {
         let text = std::fs::read_to_string(dir.join(name)).expect("fixture");
         let actual: Vec<Entry> = linter
             .lint(name, &text)
             .iter()
-            .map(|d| {
+            .map(|(d, _)| {
                 (
                     d.rule_names[0].to_owned(),
                     d.line,
@@ -48,7 +55,9 @@ fn matches_markdownlint_on_its_fixtures() {
                 )
             })
             .collect();
-        let want = sorted(want.clone());
+        let mut want = sorted(want.clone());
+        want.extend(added_to(&added, name));
+        want.sort();
         let got = sorted(actual);
         (want != got).then(|| {
             let missing: Vec<&String> = want.iter().filter(|k| !got.contains(k)).collect();
@@ -94,11 +103,11 @@ fn call_outcome(call: &LintCall) -> Vec<String> {
     if !call.unsupported.is_empty() {
         return vec![format!("not run: {}", call.unsupported.join(", "))];
     }
-    let mut keys: Vec<String> = Linter::new(builtin(), call.config.clone(), call.inline)
+    let mut keys: Vec<String> = InlineLinter::new(builtin(), call.config.clone(), call.inline)
         .lint(&call.name, &call.content)
         .iter()
-        .map(|d| {
-            let severity = match d.severity {
+        .map(|(d, severity)| {
+            let severity = match severity {
                 Severity::Error => "error",
                 Severity::Warning => "warning",
             };
@@ -124,6 +133,7 @@ fn matches_markdownlint_on_every_lint_call_of_its_tests() {
         &std::fs::read_to_string(dir.join("lint-calls.json")).expect("lint-calls.json"),
     )
     .expect("parse lint calls");
+    let added = std::fs::read_to_string(dir.join("added-findings.txt")).expect("added");
     let known_text =
         std::fs::read_to_string(dir.join("lint-calls-known-failures.txt")).expect("known");
     let known: Vec<&str> = known_text
@@ -138,6 +148,7 @@ fn matches_markdownlint_on_every_lint_call_of_its_tests() {
             .expect
             .iter()
             .map(|entry| serde_json::to_string(entry).expect("entry"))
+            .chain(added_to(&added, &call.id))
             .collect();
         want.sort();
         let got = call_outcome(call);
@@ -223,7 +234,7 @@ fn rules_that_fix_differently(document: &Fixed<'_>) -> Vec<String> {
         .filter_map(|rule| {
             let id = rule.meta().id();
             let edits: Vec<&FixEntry> = document.edits.iter().filter(|e| e.0 == id).collect();
-            let linter = Linter::new(vec![rule], document.config.clone(), document.inline);
+            let linter = InlineLinter::new(vec![rule], document.config.clone(), document.inline);
             let same =
                 fixed(&linter, &text).is_some_and(|got| got == with_every_edit(&text, &edits));
             (!same).then(|| format!("{} {id}", document.id))

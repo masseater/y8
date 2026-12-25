@@ -1,23 +1,27 @@
 use serde_json::{Map, Value, json};
-use y8_core::{Diagnostic, Edit, Linter, Rule};
+use y8_core::{Diagnostic, Edit, Rule};
 
+use crate::inline_config::{InlineLinter, Severity};
 use crate::rules::builtin;
 
 const MOST_PASSES: usize = 10;
 
-fn linter(names: &[&str], config: Value) -> Linter {
+fn linter(names: &[&str], config: Value) -> InlineLinter {
     let rules: Vec<&'static dyn Rule> = builtin()
         .into_iter()
         .filter(|rule| names.is_empty() || names.contains(&rule.meta().id()))
         .collect();
     let Value::Object(config) = config else {
-        return Linter::new(rules, Map::new(), true);
+        return InlineLinter::new(rules, Map::new(), true);
     };
-    Linter::new(rules, config, true)
+    InlineLinter::new(rules, config, true)
 }
 
-fn applied(text: &str, findings: &[Diagnostic]) -> String {
-    let mut edits: Vec<&Edit> = findings.iter().filter_map(|f| f.fix.as_ref()).collect();
+fn applied(text: &str, findings: &[(Diagnostic, Severity)]) -> String {
+    let mut edits: Vec<&Edit> = findings
+        .iter()
+        .filter_map(|(found, _)| found.fix.as_ref())
+        .collect();
     edits.sort_by_key(|edit| (edit.start, edit.end));
     let mut fixed = String::new();
     let mut last = None;
@@ -32,7 +36,7 @@ fn applied(text: &str, findings: &[Diagnostic]) -> String {
     fixed
 }
 
-pub fn fixed(linter: &Linter, written: &str) -> Option<String> {
+pub fn fixed(linter: &InlineLinter, written: &str) -> Option<String> {
     let mut text = written.to_owned();
     for _ in 0..MOST_PASSES {
         let next = applied(&text, &linter.lint("a.md", &text));
@@ -251,7 +255,7 @@ fn a_rule_reads_tabs_after_a_marker() {
             linter(&[name], Value::Null)
                 .lint("a.md", written)
                 .iter()
-                .map(|finding| finding.detail.clone())
+                .map(|(finding, _)| finding.detail.clone())
                 .collect::<Vec<_>>(),
             Vec::new(),
             "{name} {written:?}"

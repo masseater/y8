@@ -216,7 +216,6 @@ Without it, y8 fails and names the rule.
 
 1. A Vitest test calls `lintFiles` with a file that breaks the rule and one that follows it, and asserts the rule id and line of each finding.
 2. `vp run y8` in the project prints the rule's findings with the id `<plugin key>/<rule key>`.
-3. A `<!-- y8-disable-next-line <plugin key>/<rule key> -->` comment above a finding silences it, which shows the id is the one users will write.
 
 ## 出典
 

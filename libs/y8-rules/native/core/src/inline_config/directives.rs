@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::check_markdown::rule::Rule;
+use y8_core::Rule;
 
 pub struct Names {
     lookup: HashMap<String, Vec<usize>>,

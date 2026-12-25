@@ -1,15 +1,13 @@
 mod check_markdown;
-mod comments;
 mod reading;
 mod source;
 mod transfer;
 mod tree;
 
 pub use check_markdown::{
-    Context, Diagnostic, Edit, Finding, Linter, Report, Rule, RuleMeta, Severity, Written,
-    ellipsify, parsed,
+    CodeBlock, Context, Diagnostic, Edit, Finding, Heading, HeadingStyle, Item, Linter, List,
+    Piece, ReferenceData, Report, Row, Rule, RuleMeta, Table, Usage, Written, ellipsify,
 };
-pub use comments::{Action, Comment};
-pub use reading::{Reading, Wanted, read};
+pub use reading::read;
 pub use source::{Source, utf16_len};
 pub use tree::{Kind, LinkKind, Node, Tree};

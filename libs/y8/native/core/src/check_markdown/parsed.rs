@@ -1,5 +1,5 @@
 use crate::tree::Node;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 pub struct CodeBlock<'a> {
     pub id: u32,
@@ -47,6 +47,7 @@ pub struct Usage {
 pub struct ReferenceData {
     pub references: HashMap<String, Vec<Usage>>,
     pub shortcuts: HashMap<String, Vec<Usage>>,
+    pub undefined_footnotes: HashSet<String>,
     pub definitions: HashMap<String, (usize, String)>,
     pub definition_order: Vec<String>,
     pub duplicates: Vec<(String, usize)>,

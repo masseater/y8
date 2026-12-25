@@ -1,0 +1,194 @@
+import { layer as nodeServices } from "@effect/platform-node/NodeServices";
+import type { mergeOutcomes } from "@r_masseater/vpa";
+import { lintFiles, testRepository } from "@r_masseater/y8/testing";
+import { Array as Arr, Effect, ManagedRuntime, String as Str, pipe } from "effect";
+import { afterAll, expect, test } from "vite-plus/test";
+
+import { agnix } from "./index.ts";
+
+type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
+
+/** @hime5 y8-rules.test.agnix.services */
+const services = ManagedRuntime.make(nodeServices);
+
+afterAll(() => services.dispose());
+
+/** @hime5 y8-rules.test.agnix.skill-parts */
+interface SkillParts {
+  readonly frontmatter: readonly string[];
+  readonly body?: string;
+}
+
+const skillOf = ({ frontmatter, body = "# Read files\n" }: SkillParts): string =>
+  pipe(["---", ...frontmatter, "---", "", body], Arr.join("\n"));
+
+/** @hime5 y8-rules.test.agnix.named */
+const NAMED = ["name: read-files", "description: Reads files. Use when a file must be read."];
+
+const placesOf = (findings: readonly Finding[]): readonly string[] =>
+  pipe(
+    findings,
+    Arr.map(({ file, line, column, rule }) => `${file}:${String(line)}:${String(column)} ${rule}`),
+    Arr.sortBy(Str.Order),
+  );
+
+test.each([
+  {
+    name: "a skill name that mdlct reports",
+    files: {
+      "skills/read-files/SKILL.md": skillOf({
+        frontmatter: ["name: Read_Files", "description: Reads files."],
+      }),
+    },
+    found: [],
+  },
+  {
+    name: "a tool that does not exist in allowed-tools",
+    files: {
+      "skills/read-files/SKILL.md": skillOf({
+        frontmatter: [...NAMED, "allowed-tools: Read FooBar"],
+      }),
+    },
+    found: ["skills/read-files/SKILL.md:4:1 agnix/CC-SK-008"],
+  },
+  {
+    name: "a tool that does not exist in disallowed-tools",
+    files: {
+      "skills/read-files/SKILL.md": skillOf({
+        frontmatter: [...NAMED, "disallowed-tools: Write, FooBar"],
+      }),
+    },
+    found: ["skills/read-files/SKILL.md:4:1 agnix/CC-SK-008"],
+  },
+  {
+    name: "a command in an example that runs when the skill loads",
+    files: {
+      "skills/read-files/SKILL.md": skillOf({
+        frontmatter: NAMED,
+        body: "```markdown\nBranch: !`git branch --show-current`\n```\n",
+      }),
+    },
+    found: ["skills/read-files/SKILL.md:7:9 agnix/CC-SK-035"],
+  },
+  {
+    name: "an imported file that does not exist",
+    files: { "AGENTS.md": "# A\n\n@docs/none.md\n" },
+    found: ["AGENTS.md:3:1 agnix/REF-001"],
+  },
+])("agnix reports only what mdlct does not look at: $name", ({ files, found }) =>
+  Effect.gen(function* kept() {
+    const findings = yield* lintFiles(files, agnix());
+
+    expect(placesOf(findings)).toStrictEqual(found);
+  }).pipe(services.runPromise),
+);
+
+test.each([
+  {
+    name: "Japanese text",
+    files: { "AGENTS.md": "# A\n\n日本語の文 @docs/none.md を読む。\n" },
+    found: ["AGENTS.md:3:7 agnix/REF-001"],
+  },
+  {
+    name: "a character of two UTF-16 units",
+    files: { "AGENTS.md": "# A\n\n😀 @docs/none.md\n" },
+    found: ["AGENTS.md:3:4 agnix/REF-001"],
+  },
+  {
+    name: "a byte order mark and CRLF",
+    files: { "AGENTS.md": "\uFEFF日本語 @docs/none.md\r\n\r\n日本語 @docs/gone.md\r\n" },
+    found: ["AGENTS.md:1:5 agnix/REF-001", "AGENTS.md:3:5 agnix/REF-001"],
+  },
+  {
+    name: "a second byte order mark, which is part of the text",
+    files: { "AGENTS.md": "\uFEFF\uFEFF日本語 @docs/none.md\n" },
+    found: ["AGENTS.md:1:6 agnix/REF-001"],
+  },
+  {
+    name: "a form feed and a vertical tab, which end a line for agnix alone",
+    files: { "AGENTS.md": "# A\n\n日本\f語\u000B @docs/none.md\n\n@docs/gone.md\n" },
+    found: ["AGENTS.md:3:7 agnix/REF-001", "AGENTS.md:5:1 agnix/REF-001"],
+  },
+  {
+    name: "a command in a skill",
+    files: {
+      "skills/read-files/SKILL.md": skillOf({
+        frontmatter: NAMED,
+        body: "形\f\n\n```markdown\nいまの枝: !`git branch --show-current`\n```\n",
+      }),
+    },
+    found: ["skills/read-files/SKILL.md:9:7 agnix/CC-SK-035"],
+  },
+])("agnix gives its places the way the other rules do, after $name", ({ files, found }) =>
+  Effect.gen(function* places() {
+    const findings = yield* lintFiles(files, agnix());
+
+    expect(placesOf(findings)).toStrictEqual(found);
+  }).pipe(services.runPromise),
+);
+
+test("a missing import of an imported file is reported in the imported file", () =>
+  Effect.gen(function* imported() {
+    const findings = yield* lintFiles(
+      {
+        "AGENTS.md": "# A\n\n@docs/guide.txt\n",
+        "docs/guide.txt": "\uFEFF日本語 @none.md\r\n\r\n日本語 @gone.md\r\n",
+      },
+      agnix(),
+    );
+
+    expect(placesOf(findings)).toStrictEqual([
+      "docs/guide.txt:1:5 agnix/REF-001",
+      "docs/guide.txt:3:5 agnix/REF-001",
+    ]);
+  }).pipe(services.runPromise));
+
+test.each([
+  {
+    name: "an imported file that appears",
+    files: { "AGENTS.md": "# A\n\n@guide.md\n" },
+    changed: { "guide.md": "# Guide\n" },
+    before: ["AGENTS.md:3:1 agnix/REF-001"],
+    after: [],
+  },
+  {
+    name: "a manifest that gives a skill to another agent",
+    files: { "custom/SKILL.md": skillOf({ frontmatter: [...NAMED, "allowed-tools: FooBar"] }) },
+    changed: { "package.json": `{ "keywords": ["pi-package"], "pi": { "skills": ["custom"] } }` },
+    before: ["custom/SKILL.md:4:1 agnix/CC-SK-008"],
+    after: [],
+  },
+])("agnix follows the other files from one check to the next: $name", (given) =>
+  Effect.gen(function* following() {
+    const { write, lint } = yield* testRepository(given.files);
+    const before = yield* lint(agnix());
+    yield* write(given.changed);
+    const after = yield* lint(agnix());
+
+    expect(placesOf(before)).toStrictEqual(given.before);
+    expect(placesOf(after)).toStrictEqual(given.after);
+  }).pipe(Effect.scoped, services.runPromise),
+);
+
+test("a rule of agnix can be turned off by its id", () =>
+  Effect.gen(function* turnedOff() {
+    const findings = yield* lintFiles(
+      { "AGENTS.md": "# A\n\n@docs/none.md\n" },
+      { extends: [agnix()], rules: { "agnix/REF-001": "off" } },
+    );
+
+    expect(findings).toStrictEqual([]);
+  }).pipe(services.runPromise));
+
+test.each(["error", "off"] as const)(
+  "a rule of agnix that mdlct already covers does not exist, even to set it to %s",
+  (level) =>
+    Effect.gen(function* removed() {
+      const failure = yield* lintFiles(
+        { "a.md": "# A\n" },
+        { extends: [agnix()], rules: { "agnix/AS-004": level } },
+      ).pipe(Effect.flip);
+
+      expect(failure.message).toContain("agnix/AS-004");
+    }).pipe(services.runPromise),
+);

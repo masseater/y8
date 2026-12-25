@@ -220,44 +220,6 @@ test("a file that is not UTF-8 is reported instead of stopping the run", () =>
     ).toStrictEqual(["ok.md local/no-todo", "bad.md y8/utf8"]);
   }).pipe(services.runPromise));
 
-test("a y8 comment stops the rule only between its two comments", () =>
-  Effect.gen(function* range() {
-    const text =
-      "# T\n\nx <!-- y8-disable local/no-todo --> TODO <!-- y8-enable local/no-todo --> TODO\n";
-    const found = yield* checkLines(
-      { "a.md": text },
-      { plugins: { local }, rules: { "local/no-todo": "error" } },
-    );
-
-    expect(found).toStrictEqual([expect.stringMatching(/^a\.md:3:\d+ local\/no-todo$/u)]);
-  }).pipe(services.runPromise));
-
-test("reportUnusedDirectives reports a y8 comment that stops nothing", () =>
-  Effect.gen(function* unused() {
-    const text = "# T\n\n<!-- y8-disable-next-line local/no-todo -->\nshort\n";
-    const quiet = yield* checkLines(
-      { "a.md": text },
-      { plugins: { local }, rules: { "local/no-todo": "error" } },
-    );
-    const reported = yield* checkLines(
-      { "a.md": text },
-      { plugins: { local }, rules: { "local/no-todo": "error" }, reportUnusedDirectives: true },
-    );
-
-    expect(quiet).toStrictEqual([]);
-    expect(reported).toStrictEqual(["a.md:3:1 y8/unused-directive"]);
-  }).pipe(services.runPromise));
-
-test("inlineConfig false ignores the comments", () =>
-  Effect.gen(function* inline() {
-    const found = yield* checkLines(
-      { "a.md": "# T\n\n<!-- y8-disable-next-line local/no-todo -->\nTODO\n" },
-      { plugins: { local }, rules: { "local/no-todo": "error" }, inlineConfig: false },
-    );
-
-    expect(found).toStrictEqual(["a.md:4:1 local/no-todo"]);
-  }).pipe(services.runPromise));
-
 test("extends layers its rules below the ones the config writes", () =>
   Effect.gen(function* extended() {
     const found = yield* checkLines(

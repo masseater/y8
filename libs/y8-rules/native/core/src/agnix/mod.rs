@@ -1,15 +1,18 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 
 use agnix_core::{
-    Diagnostic, DiagnosticLevel, FileType, LintConfig, ValidatorRegistry, validate_content,
+    Diagnostic, FileType, LintConfig, ValidatorRegistry, normalize_line_endings, validate_content,
 };
 use tracing::info_span;
-use vpa_lintframe::{Call, File, Finding, Fix, Meta};
-use y8_core::Edit;
+use vpa_lintframe::{Call, File, Finding, Meta};
+use y8_core::utf16_len;
 
 use crate::Found;
+
+const RULES: [&str; 3] = ["CC-SK-008", "CC-SK-035", "REF-001"];
 
 const COMMON_TYPES: [FileType; 3] = [
     FileType::ClaudeMd,
@@ -17,13 +20,18 @@ const COMMON_TYPES: [FileType; 3] = [
     FileType::Skill,
 ];
 
+const MARK: char = '\u{feff}';
+
+const LINE_ENDS: [char; 3] = ['\n', '\u{b}', '\u{c}'];
+
 pub fn knows(name: &str) -> bool {
-    agnix_rules::RULES_DATA.iter().any(|(id, _)| *id == name)
+    RULES.contains(&name)
 }
 
 pub fn described() -> Vec<Meta> {
     agnix_rules::RULES_DATA
         .iter()
+        .filter(|(id, _)| knows(id))
         .map(|&(id, name)| Meta {
             name: Cow::Borrowed(id),
             description: Cow::Borrowed(name),
@@ -50,17 +58,6 @@ fn registry_for(asked: &HashMap<String, usize>) -> ValidatorRegistry {
     registry
 }
 
-fn certain_fix(fixes: &[agnix_core::Fix]) -> Option<Edit> {
-    match fixes {
-        [fix] if fix.is_safe() && fix.depends_on.is_none() => Some(Edit {
-            start: fix.start_byte,
-            end: fix.end_byte,
-            text: fix.replacement.clone(),
-        }),
-        _ => None,
-    }
-}
-
 fn message_of(diagnostic: Diagnostic) -> String {
     match diagnostic.suggestion {
         Some(suggestion) => format!("{} ({suggestion})", diagnostic.message),
@@ -68,10 +65,66 @@ fn message_of(diagnostic: Diagnostic) -> String {
     }
 }
 
+struct Place {
+    file: String,
+    line: usize,
+    column: usize,
+}
+
+fn text_before<'text>(text: &'text str, diagnostic: &Diagnostic) -> &'text str {
+    let line_start: usize = text
+        .split_inclusive(LINE_ENDS)
+        .take(diagnostic.line.saturating_sub(1))
+        .map(str::len)
+        .sum();
+    &text[..line_start + diagnostic.column.saturating_sub(1)]
+}
+
+fn place_after(file: String, before: &str) -> Place {
+    let start = before.rfind('\n').map_or(0, |end| end + 1);
+    Place {
+        file,
+        line: before.matches('\n').count() + 1,
+        column: utf16_len(&before[start..]) + 1,
+    }
+}
+
 struct Checker {
     root: PathBuf,
     config: LintConfig,
     registry: ValidatorRegistry,
+}
+
+impl Checker {
+    fn name_of(&self, file: &Path) -> String {
+        let parts: Vec<Cow<'_, str>> = file
+            .strip_prefix(&self.root)
+            .unwrap_or(file)
+            .iter()
+            .map(OsStr::to_string_lossy)
+            .collect();
+        parts.join("/")
+    }
+
+    fn place_of(&self, file: &File, text: &str, diagnostic: &Diagnostic) -> Result<Place, String> {
+        let path = self.root.join(&file.path);
+        let real = path.canonicalize();
+        if diagnostic.file == path || real.is_ok_and(|real| diagnostic.file == real) {
+            return Ok(place_after(
+                file.path.clone(),
+                text_before(text, diagnostic),
+            ));
+        }
+        let name = self.name_of(&diagnostic.file);
+        let imported = std::fs::read_to_string(&diagnostic.file)
+            .map_err(|error| format!("agnix: {name}: {error}"))?;
+        let imported = normalize_line_endings(&imported);
+        let before = text_before(&imported, diagnostic);
+        Ok(place_after(
+            name,
+            before.strip_prefix(MARK).unwrap_or(before),
+        ))
+    }
 }
 
 pub struct Agents {
@@ -93,7 +146,9 @@ impl Agents {
                 checker: None,
             });
         }
-        let root = PathBuf::from(root);
+        let root = Path::new(root)
+            .canonicalize()
+            .map_err(|error| format!("agnix: {root}: {error}"))?;
         let config = LintConfig::builder()
             .root_dir(root.clone())
             .build_lenient()
@@ -106,29 +161,58 @@ impl Agents {
         Ok(Self { asked, checker })
     }
 
-    pub fn check(&self, file: &File, fix: &dyn Fn(&Edit) -> Fix) -> Vec<Found> {
+    pub fn check(&self, file: &File) -> Result<Vec<Found>, String> {
         let Some(checker) = &self.checker else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
         let _span = info_span!("y8.agnix", "code.file.path" = file.path.as_str()).entered();
-        let text = file.text.strip_prefix('\u{feff}').unwrap_or(&file.text);
-        let path = checker.root.join(&file.path);
-        validate_content(&path, text, &checker.config, &checker.registry)
-            .into_iter()
-            .filter(|diagnostic| diagnostic.level == DiagnosticLevel::Error)
-            .filter_map(|diagnostic| {
-                Some(Found {
-                    call: *self.asked.get(&diagnostic.rule)?,
-                    finding: Finding {
-                        file: file.path.clone(),
-                        line: u32::try_from(diagnostic.line.max(1)).ok(),
-                        column: u32::try_from(diagnostic.column.max(1)).ok(),
-                        length: None,
-                        fix: certain_fix(&diagnostic.fixes).as_ref().map(fix),
-                        message: message_of(diagnostic),
-                    },
-                })
+        let text = normalize_line_endings(file.text.strip_prefix(MARK).unwrap_or(&file.text));
+        validate_content(
+            &checker.root.join(&file.path),
+            &text.replace(LINE_ENDS, "\n"),
+            &checker.config,
+            &checker.registry,
+        )
+        .into_iter()
+        .filter_map(|diagnostic| Some((*self.asked.get(&diagnostic.rule)?, diagnostic)))
+        .map(|(call, diagnostic)| {
+            let place = checker.place_of(file, &text, &diagnostic)?;
+            Ok(Found {
+                call,
+                finding: Finding {
+                    file: place.file,
+                    line: u32::try_from(place.line).ok(),
+                    column: u32::try_from(place.column).ok(),
+                    message: message_of(diagnostic),
+                    ..Finding::default()
+                },
             })
-            .collect()
+        })
+        .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn agnix_has_only_the_rules_compared_with_mdlct() {
+        let compared: Vec<&str> =
+            serde_json::from_str(include_str!("../../tests/fixtures/agnix-ids.json"))
+                .expect("the ids decode");
+        let now: BTreeMap<&str, &str> = agnix_rules::RULES_DATA.iter().copied().collect();
+        let added: Vec<_> = now
+            .iter()
+            .filter(|(id, _)| !compared.contains(id))
+            .collect();
+        let removed: Vec<_> = compared
+            .iter()
+            .filter(|id| !now.contains_key(*id))
+            .collect();
+        assert!(
+            added.is_empty() && removed.is_empty(),
+            "added {added:?}, removed {removed:?}"
+        );
     }
 }

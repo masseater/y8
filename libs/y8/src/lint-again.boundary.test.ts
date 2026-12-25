@@ -54,14 +54,10 @@ const guideTitle = defineRule({
 const SETTINGS: Y8Settings = {
   plugins: { local: definePlugin({ rules: { "no-todo": noTodo, "guide-title": guideTitle } }) },
   rules: { "local/no-todo": "error", "local/guide-title": "error" },
-  reportUnusedDirectives: true,
 };
 
 /** @hime5 y8.test.lint-again.not-utf8 */
 const NOT_UTF8 = Buffer.from("# \u00FF\n", "latin1");
-
-/** @hime5 y8.test.lint-again.disabling */
-const DISABLING = "<!-- y8-disable-next-line local/no-todo -->\n";
 
 /** @hime5 y8.test.lint-again.step */
 interface Step {
@@ -72,34 +68,19 @@ interface Step {
 /** @hime5 y8.test.lint-again.steps */
 const STEPS: readonly Step[] = [
   {
-    changed: { "a.md": "# A\n\nTODO\n", "b.md": NOT_UTF8, "c.md": `${DISABLING}done\n` },
-    found: [
-      "a.md:1 no guide",
-      "a.md:3 TODO is left",
-      "b.md:1 y8/utf8",
-      "c.md:1 y8/unused-directive",
-    ],
+    changed: { "a.md": "# A\n\nTODO\n", "b.md": NOT_UTF8 },
+    found: ["a.md:1 no guide", "a.md:3 TODO is left", "b.md:1 y8/utf8"],
   },
   {
     changed: {},
-    found: [
-      "a.md:1 no guide",
-      "a.md:3 TODO is left",
-      "b.md:1 y8/utf8",
-      "c.md:1 y8/unused-directive",
-    ],
+    found: ["a.md:1 no guide", "a.md:3 TODO is left", "b.md:1 y8/utf8"],
   },
   {
     changed: { "guide.txt": "The guide\n" },
-    found: [
-      "a.md:1 The guide",
-      "a.md:3 TODO is left",
-      "b.md:1 y8/utf8",
-      "c.md:1 y8/unused-directive",
-    ],
+    found: ["a.md:1 The guide", "a.md:3 TODO is left", "b.md:1 y8/utf8"],
   },
   {
-    changed: { "b.md": "# B\n", "c.md": `${DISABLING}TODO\n` },
+    changed: { "b.md": "# B\n" },
     found: ["a.md:1 The guide", "a.md:3 TODO is left", "b.md:1 The guide"],
   },
   {

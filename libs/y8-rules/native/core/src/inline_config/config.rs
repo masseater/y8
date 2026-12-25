@@ -2,8 +2,9 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use serde_json::{Map, Value};
+use y8_core::Source;
 
-use crate::source::Source;
+use super::directives::{Directive, Names};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Severity {
@@ -17,8 +18,6 @@ pub struct Setting {
     pub severity: Severity,
     pub options: Value,
 }
-
-pub use crate::check_markdown::directives::{Directive, Names};
 
 #[must_use]
 pub fn effective(rule_count: usize, names: &Names, config: &Map<String, Value>) -> Vec<Setting> {

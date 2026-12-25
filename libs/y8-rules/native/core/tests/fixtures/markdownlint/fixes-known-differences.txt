@@ -43,6 +43,9 @@ markdownlint-test-scenarios#546 MD030
 # MD032: Where two lists meet, y8 adds one blank line instead of two.
 lists-in-blockquote.md MD032
 markdownlint-test-scenarios#357 MD032
+# MD053: markdownlint deletes a footnote definition that no text refers to. When only the label is misspelled, that loses the text of the footnote, so y8 gives no fix.
+reference-links-and-images.md MD053
+markdownlint-test-scenarios#480 MD053
 # MD054: markdownlint drops the title of the link when it applies these fixes, so y8 gives no fix.
 link-style-autolink-only.md MD054
 link-style-autolink-or-inline.md MD054

@@ -4,14 +4,14 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use super::common::headings;
-use super::common::{definition_lines, inline_math_spans, text_segments};
+use super::common::{definition_lines, inline_math_spans};
 use super::headings::is_docfx_tab;
 use super::headings::rule;
 use super::inline::{html_tags, label_range};
-pub use y8_core::parsed::{ReferenceData, Usage};
 use y8_core::utf16_len;
 use y8_core::{Context, Report, Rule, RuleMeta, ellipsify};
 use y8_core::{Kind, LinkKind};
+pub use y8_core::{ReferenceData, Usage};
 
 rule!(
     Md052,
@@ -34,8 +34,6 @@ pub fn normalize_label(text: &str) -> String {
         .join(" ")
 }
 
-static FOOTNOTE_CALL: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\[\^([^\]\s]+)\]").expect("footnote call"));
 static DEFINITION: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^ {0,3}\[([^\]]*[^\\])\]:").expect("definition"));
 
@@ -60,6 +58,7 @@ fn add_usage(data: &mut ReferenceData, shortcut: bool, label: &str, start: usize
 fn compute_reference_data(ctx: &Context<'_>) -> ReferenceData {
     let mut data = ReferenceData::default();
     collect_usages(ctx, &mut data);
+    collect_undefined_footnotes(ctx, &mut data);
     collect_undefined(ctx, &mut data);
     collect_definitions(ctx, &mut data);
     data
@@ -90,19 +89,56 @@ fn collect_usages(ctx: &Context<'_>, data: &mut ReferenceData) {
             _ => {}
         }
     }
-    for &(_, start, end) in text_segments(ctx) {
-        let text = &ctx.source.text[start..end];
-        for caps in FOOTNOTE_CALL.captures_iter(text) {
-            let found = caps.get(0).expect("match");
-            if found.start() > 0 && text.as_bytes()[found.start() - 1] == b'\\' {
-                continue;
-            }
-            add(
-                true,
-                &format!("^{}", &caps[1]),
-                start + found.start(),
-                start + found.end(),
-            );
+}
+
+struct Bracket {
+    cell: Option<u32>,
+    end: usize,
+}
+
+fn brackets(ctx: &Context<'_>) -> Vec<Bracket> {
+    let nearest = |id: u32, wanted: fn(&Kind) -> bool| {
+        ctx.tree
+            .ancestors(id)
+            .find(|(_, node)| wanted(&node.kind))
+            .map(|(ancestor, _)| ancestor)
+    };
+    let text = &ctx.source.text;
+    let mut read_to = 0;
+    let mut found = Vec::new();
+    for (id, node) in ctx.tree.iter() {
+        if !matches!(node.kind, Kind::Text) {
+            continue;
+        }
+        let is_escaped = node.start > read_to && text[..node.start].ends_with('\\');
+        read_to = node.end;
+        if matches!(&text[node.start..node.end], "[" | "![" | "]")
+            && !is_escaped
+            && nearest(id, |kind| matches!(kind, Kind::CodeBlock { .. })).is_none()
+        {
+            found.push(Bracket {
+                cell: nearest(id, |kind| matches!(kind, Kind::TableCell)),
+                end: node.end,
+            });
+        }
+    }
+    found
+}
+
+fn collect_undefined_footnotes(ctx: &Context<'_>, data: &mut ReferenceData) {
+    for pair in brackets(ctx).windows(2) {
+        let start = pair[0].end - 1;
+        let end = pair[1].end;
+        let label = ctx.source.text[start..end]
+            .strip_prefix('[')
+            .and_then(|text| text.strip_suffix(']'))
+            .filter(|label| label.len() > 1 && label.starts_with('^'))
+            .filter(|label| !label.contains(['[', ']']) && !label.contains(char::is_whitespace));
+        if let Some(label) = label
+            && pair[0].cell == pair[1].cell
+        {
+            add_usage(data, true, label, start, end);
+            data.undefined_footnotes.insert(normalize_label(label));
         }
     }
 }
@@ -200,9 +236,9 @@ impl Rule for Md052 {
             .unwrap_or_else(|| vec!["x".to_owned()]);
         let data = reference_data(ctx);
         let mut entries: Vec<(&String, &Vec<Usage>)> = data.references.iter().collect();
-        if shortcut_syntax {
-            entries.extend(data.shortcuts.iter());
-        }
+        entries.extend(data.shortcuts.iter().filter(|(label, _)| {
+            shortcut_syntax || data.undefined_footnotes.contains(label.as_str())
+        }));
         for (label, usages) in entries {
             if data.definitions.contains_key(label) || ignored.contains(label) {
                 continue;
@@ -233,19 +269,18 @@ impl Rule for Md053 {
             .unwrap_or_else(|| vec!["//".to_owned()]);
         let data = reference_data(ctx);
         let several_lines = |line: usize| {
-            let ends_later = |start: usize, end: usize| {
+            ctx.tree.definitions.iter().any(|definition| {
+                let (start, end) = (definition.start, definition.end);
                 let written = ctx.source.text[start..end].trim_end().len();
                 ctx.source.line_of(start) == line
                     && ctx.source.line_of(start + written.saturating_sub(1)) > line
-            };
-            ctx.tree
-                .definitions
-                .iter()
-                .any(|definition| ends_later(definition.start, definition.end))
-                || ctx.tree.iter().any(|(_, node)| {
-                    matches!(node.kind, Kind::FootnoteDefinition { .. })
-                        && ends_later(node.start, node.end)
-                })
+            })
+        };
+        let is_footnote = |line: usize| {
+            ctx.tree.iter().any(|(_, node)| {
+                matches!(node.kind, Kind::FootnoteDefinition { .. })
+                    && ctx.source.line_of(node.start) == line
+            })
         };
         let mut emit = |line: usize, detail: String| {
             let text = ctx.source.line(line);
@@ -254,7 +289,10 @@ impl Rule for Md053 {
                 .detail(detail)
                 .context(ellipsify(text, false, false))
                 .range(1, utf16_len(text));
-            if !DEFINITION.replace(text, "").trim().is_empty() && !several_lines(line) {
+            if !DEFINITION.replace(text, "").trim().is_empty()
+                && !several_lines(line)
+                && !is_footnote(line)
+            {
                 finding.delete_line(ctx.source, line);
             }
         };

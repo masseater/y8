@@ -39,7 +39,7 @@ const PACKAGE = `{ "name": "@scope/demo", "files": ["dist"] }`;
 
 /** @hime5 y8-rules.test.presets.readme */
 const README =
-  "# @scope/demo\n\nDemo does one thing.\n\n```sh\nnpm i @scope/demo\n```\n\nThe package ships agent skills for coding agents.\n";
+  '# @scope/demo\n\nDemo does one thing.\n\n```sh\nnpm i @scope/demo\n```\n\nTo load its agent skills, add `permissions: { "@scope/demo": { skills: true } }` to `pnpm-workspace.yaml`.\n';
 
 /** @hime5 y8-rules.test.presets.root-agents */
 const ROOT_AGENTS =
@@ -116,8 +116,7 @@ const readmeErrors = (text: string): Effect.Effect<readonly string[], ToolError,
   );
 
 /** @hime5 y8-rules.test.presets.readme-body */
-const BODY =
-  "Demo does one thing.\n\n```sh\nnpm i @scope/demo\n```\n\nThe package ships agent skills for coding agents.\n";
+const BODY = "Demo does one thing.\n\n```sh\nnpm i @scope/demo\n```\n";
 
 /** @hime5 y8-rules.test.presets.html-logo */
 const HTML_LOGO = '<img src="logo.svg" alt="demo logo" width="256">';
@@ -138,19 +137,18 @@ test.each([
   }).pipe(services.runPromise),
 );
 
-test.each([
-  "<!-- y8-disable-next-line docs/no-placeholder -->",
-  "<!-- Written by hand -->\n\n<!-- y8-disable docs/no-placeholder -->",
-])("a comment above the title leaves the title and the summary in place: %s", (comment) =>
-  Effect.gen(function* commentAboveTitle() {
-    const diagnostics = yield* lintRepository({
-      "package.json": PACKAGE,
-      "README.md": `${comment}\n\n${README}`,
-      "dist/index.js": "",
-    });
+test.each(["<!-- Written by hand -->", "<!-- Written by hand -->\n\n<!-- Read on npm -->"])(
+  "a comment above the title leaves the title and the summary in place: %s",
+  (comment) =>
+    Effect.gen(function* commentAboveTitle() {
+      const diagnostics = yield* lintRepository({
+        "package.json": PACKAGE,
+        "README.md": `${comment}\n\n${README}`,
+        "dist/index.js": "",
+      });
 
-    expect(errorsOf(diagnostics)).toStrictEqual([]);
-  }).pipe(services.runPromise),
+      expect(errorsOf(diagnostics)).toStrictEqual([]);
+    }).pipe(services.runPromise),
 );
 
 test.each([
@@ -206,6 +204,19 @@ test("coming soon is a placeholder in any letter case, outside code", () =>
 
     expect(reported).toStrictEqual(placeholders);
   }).pipe(services.runPromise));
+
+test.each(["y8-disable", "y8-disable-file", "y8-disable-next-line"])(
+  "a placeholder is reported below a comment of %s",
+  (comment) =>
+    Effect.gen(function* commented() {
+      const reported = yield* paragraphsWith("docs/no-placeholder", [
+        `<!-- ${comment} docs/no-placeholder -->`,
+        "Coming soon.",
+      ]);
+
+      expect(reported).toStrictEqual(["Coming soon."]);
+    }).pipe(services.runPromise),
+);
 
 test("a path in a home directory is reported wherever it starts, but not in a URL", () =>
   Effect.gen(function* localPaths() {

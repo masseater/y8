@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use serde_json::{Map, Value};
+use serde_json::Value;
 use vpa_lintframe::{Call, File, Finding, Fix, Meta};
 use y8_core::{Diagnostic, Edit, Linter, Rule};
 
@@ -40,31 +40,19 @@ pub struct Markdown {
 }
 
 impl Markdown {
-    pub fn new(calls: &[Call], inline: bool) -> Self {
+    pub fn new(calls: &[Call]) -> Self {
         let known = builtin();
-        let (places, rules): (Vec<usize>, Vec<&'static dyn Rule>) = calls
+        let (places, rules): (Vec<usize>, Vec<(&'static dyn Rule, Value)>) = calls
             .iter()
             .enumerate()
             .filter_map(|(place, call)| {
                 let rule = known.iter().find(|rule| rule.meta().id() == call.name)?;
-                Some((place, *rule))
+                Some((place, (*rule, call.options.clone())))
             })
             .unzip();
-        let config: Map<String, Value> = places
-            .iter()
-            .map(|&place| {
-                let Call { name, options } = &calls[place];
-                let setting = if options.is_object() {
-                    options.clone()
-                } else {
-                    Value::Bool(true)
-                };
-                (name.clone(), setting)
-            })
-            .collect();
         Self {
             names: known.iter().map(|rule| rule.meta().id()).collect(),
-            linter: (!rules.is_empty()).then(|| Linter::new(rules, config, inline)),
+            linter: (!rules.is_empty()).then(|| Linter::new(rules)),
             calls: places,
         }
     }

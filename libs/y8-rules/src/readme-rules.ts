@@ -1,5 +1,6 @@
 import {
   tag,
+  codeTextOf,
   defineRule,
   descendants,
   externalDestinationOf,
@@ -11,13 +12,13 @@ import {
   linksOf,
   localTargetOf,
   plainText,
-  proseNodes,
   sectionsOf,
   sentenceCount,
   numberOption,
   titleOf,
 } from "@r_masseater/y8";
-import { Array as Arr, Option, Predicate, String as Str, pipe } from "effect";
+import { Array as Arr, Option, Predicate, Schema, String as Str, pipe } from "effect";
+import { parse } from "yaml";
 
 import { bannedHeading, maxLines, titleRule } from "./shapes.ts";
 import { shippedBy } from "./shipped-files.ts";
@@ -49,9 +50,6 @@ const SEPARATOR = "/";
 /** @hime5 y8-rules.readme-rules.docs-keywords */
 const DOCS_KEYWORDS = ["doc", "guide", "ドキュメント"] as const;
 
-/** @hime5 y8-rules.readme-rules.skills-keywords */
-const SKILLS_KEYWORDS = ["skill", "スキル"] as const;
-
 /** @hime5 y8-rules.readme-rules.skill-file */
 const SKILL_FILE = "SKILL.md";
 
@@ -77,14 +75,6 @@ const hasDocsKeyword = (text: string): boolean => {
   const lower = Str.toLowerCase(text);
   return pipe(
     DOCS_KEYWORDS,
-    Arr.some((keyword) => Str.includes(keyword)(lower)),
-  );
-};
-
-const isSkillsHeading = (text: string): boolean => {
-  const lower = Str.toLowerCase(text);
-  return pipe(
-    SKILLS_KEYWORDS,
     Arr.some((keyword) => Str.includes(keyword)(lower)),
   );
 };
@@ -196,28 +186,54 @@ export const readmeUsage: Rule = defineRule({
 const shipsSkills = (context: RuleContext, manifest: PackageManifest): boolean =>
   pipe(context.filesUnder(joinPath(manifest.directory, "skills")), Arr.some(isSkillFile));
 
+/** @hime5 y8-rules.readme-rules.loaded-skills */
+const LoadedSkills = Schema.Struct({
+  skills: Schema.Union([Schema.Literal(true), Schema.NonEmptyArray(Schema.NonEmptyString)]),
+});
+
+const codesIn = (context: RuleContext): readonly string[] =>
+  pipe(
+    descendants(context.root),
+    Arr.flatMap((node) => {
+      if (node.type === tag().codeBlock) {
+        return [pipe(node.children, Arr.map(context.textOf), Arr.join(""))];
+      }
+      if (node.type === tag().code) {
+        return [pipe(codeTextOf(context)(node), Str.replaceAll("\n", " "))];
+      }
+      return [];
+    }),
+  );
+
+const yamlOf = Option.liftThrowable((code: string): unknown => parse(code, { logLevel: "error" }));
+
+const loadsSkillsOf = (name: string): ((settings: unknown) => boolean) =>
+  Schema.is(Schema.Struct({ permissions: Schema.Struct({ [name]: LoadedSkills }) }));
+
 /** @hime5 y8-rules.readme-rules.readme-agent-skills */
 export const readmeAgentSkills: Rule = defineRule({
   meta: {
-    description: "A package that ships agent skills says in its README how to load them",
+    description:
+      "A package that ships agent skills shows in its README the setting that loads them",
     readsOtherFiles: true,
   },
   create: (context) => ({
     document: (): void => {
-      const missing = pipe(
+      const untold = pipe(
         publishedManifest(context),
         Option.filter((manifest) => shipsSkills(context, manifest)),
-        Option.filter(() =>
+        Option.flatMap(nameOf),
+        Option.filter((name) =>
           pipe(
-            proseNodes(context),
-            Arr.every((node) => !isSkillsHeading(context.textOf(node))),
+            codesIn(context),
+            Arr.every((code) => !Option.exists(yamlOf(code), loadsSkillsOf(name))),
           ),
         ),
       );
-      if (Option.isSome(missing)) {
+      for (const name of Option.toArray(untold)) {
         context.report({
           line: ONE,
-          message: "The package ships agent skills; add a section that says how to load them",
+          message: `The README does not say how to load the agent skills of the package; tell readers to add \`permissions: { "${name}": { skills: true } }\` to \`pnpm-workspace.yaml\``,
         });
       }
     },

@@ -4,8 +4,8 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use y8_core::Source;
-pub use y8_core::parsed::{Heading, HeadingStyle};
 use y8_core::{Context, Finding};
+pub use y8_core::{Heading, HeadingStyle};
 use y8_core::{Kind, Node, Tree};
 
 const TAB_STOP: usize = 4;

@@ -6,25 +6,16 @@ mod rules;
 mod conformance;
 #[cfg(test)]
 mod fixing;
+#[cfg(test)]
+mod inline_config;
 
 use rayon::prelude::*;
-use serde::Deserialize;
+use serde::de::IgnoredAny;
 use vpa_lintframe::{Call, File, Finding, Fix, Input, Meta};
 use y8_core::{Edit, Written};
 
 use agnix::Agents;
 use markdown::Markdown;
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Read {
-    #[serde(default = "inline_by_default")]
-    pub inline_config: bool,
-}
-
-const fn inline_by_default() -> bool {
-    true
-}
 
 #[must_use]
 pub fn described() -> Vec<Meta> {
@@ -46,8 +37,8 @@ fn fixes_in(file: &File) -> impl Fn(&Edit) -> Fix {
     }
 }
 
-pub fn run(input: &Input<Read>, calls: &[Call]) -> Result<Vec<Vec<Finding>>, String> {
-    let markdown = Markdown::new(calls, input.read.inline_config);
+pub fn run(input: &Input<IgnoredAny>, calls: &[Call]) -> Result<Vec<Vec<Finding>>, String> {
+    let markdown = Markdown::new(calls);
     let agents = Agents::new(calls, &input.root)?;
     if let Some(unknown) = calls
         .iter()
@@ -56,12 +47,15 @@ pub fn run(input: &Input<Read>, calls: &[Call]) -> Result<Vec<Vec<Finding>>, Str
         return Err(format!("no rule {}", unknown.name));
     }
     let check = |file: &File| {
-        let fix = fixes_in(file);
-        let mut found = markdown.check(file, &fix);
-        found.append(&mut agents.check(file, &fix));
-        found
+        let mut found = markdown.check(file, &fixes_in(file));
+        found.append(&mut agents.check(file)?);
+        Ok(found)
     };
-    let per_file: Vec<Vec<Found>> = input.files.par_iter().map(check).collect();
+    let per_file: Vec<Vec<Found>> = input
+        .files
+        .par_iter()
+        .map(check)
+        .collect::<Result<_, String>>()?;
     let mut findings: Vec<Vec<Finding>> = calls.iter().map(|_| Vec::new()).collect();
     for Found { call, finding } in per_file.into_iter().flatten() {
         findings[call].push(finding);
@@ -71,10 +65,11 @@ pub fn run(input: &Input<Read>, calls: &[Call]) -> Result<Vec<Vec<Finding>>, Str
 
 #[cfg(test)]
 mod tests {
+    use serde::de::IgnoredAny;
     use serde_json::json;
     use vpa_lintframe::{Call, Input};
 
-    use super::{Read, described, run};
+    use super::{described, run};
 
     fn call(name: &str) -> Call {
         Call {
@@ -83,12 +78,12 @@ mod tests {
         }
     }
 
-    fn agent_documents() -> Input<Read> {
+    fn agent_documents() -> Input<IgnoredAny> {
         serde_json::from_value(json!({
             "root": env!("CARGO_MANIFEST_DIR"),
             "files": [
-                { "path": "AGENTS.md", "text": "# A\n\n[a](missing.md) and @missing.md\n\n<example>\n" },
-                { "path": "skills/Bad_Name/SKILL.md", "text": "---\nname: Bad_Name\n---\n\n# A\n#B\n\n[a](missing.md)\n" },
+                { "path": "AGENTS.md", "text": "# A\n\nRead @missing.md\n\n<example>\n" },
+                { "path": "skills/a/SKILL.md", "text": "---\nname: a\nallowed-tools: None\n---\n\n# A\n#B\n\n```md\n!`date`\n```\n" },
                 { "path": "a.md", "text": "\u{feff}# A\r\n\r\n- a\r\n* b\r\n\r\n<example>\r\n" },
             ],
             "read": {},
@@ -111,18 +106,20 @@ mod tests {
     }
 
     #[test]
-    fn a_link_to_a_missing_file_is_broken() {
-        let found = run(&agent_documents(), &[call("REF-002")]).expect("the rule runs");
-        let places: Vec<(&str, Option<u32>)> = found
+    fn each_rule_of_agnix_reports_its_place() {
+        let calls = [call("CC-SK-008"), call("CC-SK-035"), call("REF-001")];
+        let found = run(&agent_documents(), &calls).expect("the rules run");
+        let places: Vec<(&str, Option<u32>, Option<u32>)> = found
             .iter()
             .flatten()
-            .map(|finding| (finding.file.as_str(), finding.line))
+            .map(|finding| (finding.file.as_str(), finding.line, finding.column))
             .collect();
         assert_eq!(
             places,
             [
-                ("AGENTS.md", Some(3)),
-                ("skills/Bad_Name/SKILL.md", Some(8))
+                ("skills/a/SKILL.md", Some(3), Some(1)),
+                ("skills/a/SKILL.md", Some(10), Some(1)),
+                ("AGENTS.md", Some(3), Some(6)),
             ]
         );
     }

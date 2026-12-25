@@ -6,6 +6,7 @@ These come from markdownlint 0.42.2. `LICENSE` is its license (MIT).
 - `lint-calls.json` holds every distinct call that markdownlint's own test suite makes to lint one document with the built-in rules only: the document, the config, whether inline config is on, and the errors markdownlint returned as `[rule, line, detail, context, range, severity]`. Calls that use custom rules are left out because y8 runs those through markdownlint itself. `unsupported` names options y8 does not have; those calls are not run. `lint-calls-known-failures.txt` lists the calls that do not match, with the reason.
 
 - `fixes.json` holds what `applyFixes` of markdownlint does with each error that has a fix, one error at a time, for the scenarios and for the calls: `[rule, line, start, deleted length, inserted text]`, counted in UTF-16 units of the document without its byte order mark and with `\n` as its line break. The test applies all fixes of one rule and compares the document with what y8 makes of it. `fixes-known-differences.txt` lists each `<document> <rule>` where the two differ, under the reason.
+- `added-findings.txt` lists the findings that y8 gives for the scenarios and the calls and markdownlint does not, with the reason.
 
 `conformance.rs` checks all of them.
 

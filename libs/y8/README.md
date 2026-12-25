@@ -2,7 +2,7 @@
 
 ![Logo](https://raw.githubusercontent.com/masseater/y8/main/logo.svg)
 
-A Markdown linter for a [Vite+](https://viteplus.dev) repository, configured in the `y8` key of `vite.config.ts`. It parses Markdown in Rust and runs rules written in TypeScript or Rust, and it has no rules of its own: the official rules, including those of [markdownlint](https://github.com/DavidAnson/markdownlint) and [agnix](https://github.com/agent-sh/agnix), come from [`@r_masseater/y8-rules`](https://www.npmjs.com/package/@r_masseater/y8-rules).
+A Markdown linter for a [Vite+](https://viteplus.dev) repository, configured in the `y8` key of `vite.config.ts`. It parses Markdown in Rust and runs rules written in TypeScript or Rust, and it has no rules of its own: the official rules, including those of [markdownlint](https://github.com/DavidAnson/markdownlint) and some of [agnix](https://github.com/agent-sh/agnix), come from [`@r_masseater/y8-rules`](https://www.npmjs.com/package/@r_masseater/y8-rules).
 
 ## Core Concepts
 
@@ -68,6 +68,8 @@ export const local = definePlugin({ rules: { "no-todo": noTodo } });
 Register it under `plugins: { local }` and turn it on with `rules: { "local/no-todo": "error" }`.
 
 ## Skills
+
+The package ships agent skills in `skills/`. Add `permissions: { "@r_masseater/y8": { skills: true } }` to `pnpm-workspace.yaml` and `vp install` links them into the skill directories of your agents.
 
 - [lint-markdown](skills/lint-markdown/SKILL.md)
 - [write-markdown-rules](skills/write-markdown-rules/SKILL.md)

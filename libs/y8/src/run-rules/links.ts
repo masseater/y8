@@ -52,7 +52,7 @@ export const linksIn = (
       addon: native,
       name: "y8",
       files: files.length,
-      call: (addon) => addon.parseTexts(files, { tree: true, comments: false }),
+      call: (addon) => addon.parseTexts(files, { tree: true }),
       failWith: toolFailed,
     }),
     Effect.map(Arr.flatMap(linksOfResult)),

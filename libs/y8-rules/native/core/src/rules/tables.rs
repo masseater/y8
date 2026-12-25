@@ -3,8 +3,8 @@ use unicode_width::UnicodeWidthStr;
 use super::common::{insert_blank_lines, is_blank_at};
 use super::headings::{content_start, rule};
 use y8_core::Kind;
-pub use y8_core::parsed::{Piece, Row, Table};
 use y8_core::{Context, Edit, Report, Rule, RuleMeta};
+pub use y8_core::{Piece, Row, Table};
 
 rule!(
     Md055,

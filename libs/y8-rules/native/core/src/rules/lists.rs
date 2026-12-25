@@ -2,8 +2,8 @@ use super::common::{insert_blank_lines, is_blank_at, is_blank_line};
 use super::headings::rule;
 use super::move_block::move_block;
 use y8_core::Kind;
-pub use y8_core::parsed::{Item, List};
 use y8_core::{Context, Finding, Report, Rule, RuleMeta};
+pub use y8_core::{Item, List};
 
 rule!(
     Md004,

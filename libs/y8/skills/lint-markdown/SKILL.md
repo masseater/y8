@@ -1,6 +1,6 @@
 ---
 name: lint-markdown
-description: Use when setting up or changing Markdown linting with @r_masseater/y8 in a project's vite.config.ts, applying the recommended() rules of @r_masseater/y8-rules, turning a rule off or changing its options for some files, silencing one finding with a comment, or running the y8 command locally or in CI. Covers the y8 key, the rule ids of the markdownlint, docs and readme rules, how extends, rules and overrides combine, and what the command lints and when it fails. For writing a new TypeScript rule, use the write-markdown-rules skill of the same package.
+description: Use when setting up or changing Markdown linting with @r_masseater/y8 in a project's vite.config.ts, applying the recommended() rules of @r_masseater/y8-rules, turning a rule off or changing its options for some files, or running the y8 command locally or in CI. Covers the y8 key, the rule ids of the markdownlint, docs and readme rules, how extends, rules and overrides combine, and what the command lints and when it fails. For writing a new TypeScript rule, use the write-markdown-rules skill of the same package.
 ---
 
 # lint-markdown
@@ -106,33 +106,7 @@ So an override from `recommended()` beats the `rules` you write at the top level
 `recommended()` turns every `readme/*` rule off at the top level and on again in an override for `**/README.md`, so a `readme/*` rule is changed only by an override for `**/README.md`.
 
 `ignores` are globs of files the command never lints.
-
-### Silence one finding in the document
-
-```markdown
-<!-- y8-disable-next-line markdownlint/MD033 -->
-
-<kbd>Ctrl</kbd>
-
-<!-- y8-disable docs/no-placeholder -->
-
-The TODO list format is described below.
-<!-- y8-enable docs/no-placeholder -->
-```
-
-A `y8-` comment stops the rules whose ids it names, or every rule when it names none.
-
-| Comment                | Where it stops them                                                                             |
-| ---------------------- | ----------------------------------------------------------------------------------------------- |
-| `y8-disable`           | from the end of the comment to the next `y8-enable` that names the rule or names none           |
-| `y8-disable-line`      | on its own line                                                                                 |
-| `y8-disable-next-line` | on the next line that holds text; blank lines and lines with only such comments are passed over |
-
-A finding without a column belongs to its whole line, so a comment on that line stops it.
-A comment inside a code block or a code span is code and stops nothing.
-The markdownlint spelling `markdownlint-disable MD033` works for the rules of markdownlint by their number, name or tag, and `markdownlint-disable-file` and the other comments of markdownlint work only in that spelling.
-Set `reportUnusedDirectives: true` to report each id in a `y8-` comment that stops nothing as `y8/unused-directive`.
-Set `inlineConfig: false` to ignore all such comments.
+No comment in a document stops a finding, not even `<!-- markdownlint-disable -->`: correct the text, or turn the rule off for the file here.
 
 ### Run the command
 
@@ -143,8 +117,7 @@ The findings of each file are remembered in `node_modules/.cache/y8` until the f
 
 ### Check agent files with agnix
 
-`agnix()` from `@r_masseater/y8-rules` registers the agnix rules that check agent files such as `SKILL.md` and `AGENTS.md`, each as `agnix/<id>`.
-Only the findings agnix gives as errors are reported.
+`agnix()` from `@r_masseater/y8-rules` turns on three rules of agnix for agent files such as `SKILL.md` and `AGENTS.md`; <skill:@r_masseater/y8-rules#choose-markdown-rules> says what each reports.
 
 ```ts
 import { defineConfig } from "@r_masseater/vpa";
@@ -153,12 +126,10 @@ import { agnix, recommended } from "@r_masseater/y8-rules";
 export default defineConfig({
   y8: {
     extends: [recommended(), agnix()],
-    rules: { "agnix/AS-004": "off" },
+    rules: { "agnix/REF-001": "off" },
   },
 });
 ```
-
-To turn an agnix rule off, run once, take the rule id from the finding, and set it to `"off"`.
 
 ## Common Mistakes
 
