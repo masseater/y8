@@ -11,6 +11,6 @@ jobs:
       actions: write
       contents: read
       id-token: write
-    uses: masseater/ecosystems/.github/workflows/release.yml@cd8a0ebbe2db173936c1ecaf1a0141df83a50a79
+    uses: masseater/ecosystems/.github/workflows/release.yml@71fcaa0e576b6c0e85ef35870b35cb5c8c8a2154
     secrets:
       TAKUMI_GUARD_TOKEN: ${{ secrets.TAKUMI_GUARD_TOKEN }}
