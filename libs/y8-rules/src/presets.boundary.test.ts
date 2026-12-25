@@ -153,6 +153,23 @@ test.each([
   }).pipe(services.runPromise),
 );
 
+test.each([
+  {
+    summary: "ファイルを読む。変わった行を探す。結果を書き出す。",
+    expected: ["README.md readme/summary"],
+  },
+  { summary: "読めた？直した！終わり。", expected: ["README.md readme/summary"] },
+  { summary: "ファイルを読む。変わった行を探す。", expected: [] },
+  { summary: "「終わった。」と「次へ。」を出す。（もう一度出せる。）", expected: [] },
+  { summary: "本当に速い！？はい。", expected: [] },
+])("a Japanese summary holds at most two sentences: $summary", ({ summary, expected }) =>
+  Effect.gen(function* japaneseSummary() {
+    const errors = yield* readmeErrors(`# @scope/demo\n\n${summary}\n`);
+
+    expect(errors).toStrictEqual(expected);
+  }).pipe(services.runPromise),
+);
+
 test("a line that names thousands of people is read for email addresses", () =>
   Effect.gen(function* thanks() {
     const people = pipe(
