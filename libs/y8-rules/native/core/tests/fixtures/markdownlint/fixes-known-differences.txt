@@ -1,35 +1,57 @@
-# markdownlint drops the title of the link when it applies these fixes, so this port gives no fix.
-link-style-autolink-only.md missing ["MD054",11,223,34,"<https://example.com>"]
-link-style-autolink-only.md missing ["MD054",21,441,11,"<https://example.com>"]
-link-style-autolink-only.md missing ["MD054",25,504,7,"<https://example.com>"]
-link-style-autolink-only.md missing ["MD054",29,559,5,"<https://example.com>"]
-link-style-autolink-or-inline.md missing ["MD054",21,388,5,"(https://example.com)"]
-link-style-autolink-or-inline.md missing ["MD054",23,420,5,"(https://example.com)"]
-link-style-autolink-or-inline.md missing ["MD054",25,450,2,"(https://example.com)"]
-link-style-autolink-or-inline.md missing ["MD054",27,478,2,"(https://example.com)"]
-link-style-autolink-or-inline.md missing ["MD054",29,505,0,"(https://example.com)"]
-link-style-autolink-or-inline.md missing ["MD054",31,531,0,"(https://example.com)"]
-link-style-autolink-or-reference.md missing ["MD054",11,231,34,"<https://example.com>"]
-link-style-inline-only.md missing ["MD054",21,381,5,"(https://example.com)"]
-link-style-inline-only.md missing ["MD054",23,413,5,"(https://example.com)"]
-link-style-inline-only.md missing ["MD054",25,443,2,"(https://example.com)"]
-link-style-inline-only.md missing ["MD054",27,471,2,"(https://example.com)"]
-link-style-inline-only.md missing ["MD054",29,498,0,"(https://example.com)"]
-link-style-inline-only.md missing ["MD054",31,524,0,"(https://example.com)"]
-markdownlint-test-scenarios#309 missing ["MD054",11,223,34,"<https://example.com>"]
-markdownlint-test-scenarios#309 missing ["MD054",21,441,11,"<https://example.com>"]
-markdownlint-test-scenarios#309 missing ["MD054",25,504,7,"<https://example.com>"]
-markdownlint-test-scenarios#309 missing ["MD054",29,559,5,"<https://example.com>"]
-markdownlint-test-scenarios#311 missing ["MD054",21,388,5,"(https://example.com)"]
-markdownlint-test-scenarios#311 missing ["MD054",23,420,5,"(https://example.com)"]
-markdownlint-test-scenarios#311 missing ["MD054",25,450,2,"(https://example.com)"]
-markdownlint-test-scenarios#311 missing ["MD054",27,478,2,"(https://example.com)"]
-markdownlint-test-scenarios#311 missing ["MD054",29,505,0,"(https://example.com)"]
-markdownlint-test-scenarios#311 missing ["MD054",31,531,0,"(https://example.com)"]
-markdownlint-test-scenarios#313 missing ["MD054",11,231,34,"<https://example.com>"]
-markdownlint-test-scenarios#317 missing ["MD054",21,381,5,"(https://example.com)"]
-markdownlint-test-scenarios#317 missing ["MD054",23,413,5,"(https://example.com)"]
-markdownlint-test-scenarios#317 missing ["MD054",25,443,2,"(https://example.com)"]
-markdownlint-test-scenarios#317 missing ["MD054",27,471,2,"(https://example.com)"]
-markdownlint-test-scenarios#317 missing ["MD054",29,498,0,"(https://example.com)"]
-markdownlint-test-scenarios#317 missing ["MD054",31,524,0,"(https://example.com)"]
+# MD009: y8 keeps as many spaces as a line break needs, so the two lines stay apart.
+hard-line-breaks.md MD009
+trailing-spaces-in-code-default.md MD009
+trailing-spaces-in-code-false.md MD009
+trailing-spaces-in-code-true.md MD009
+trailing_spaces_br.md MD009
+markdownlint-test-scenarios#197 MD009
+markdownlint-test-scenarios#595 MD009
+markdownlint-test-scenarios#597 MD009
+markdownlint-test-scenarios#599 MD009
+markdownlint-test-scenarios#607 MD009
+# MD010: y8 fills a tab that indents up to its tab stop, so code stays code and a nested list stays nested. It drops the tabs at the end of a line, because spaces there can be a line break.
+4-tabs-MD010.md MD010
+break-all-the-rules.md MD010
+code-block-with-language-allowed.md MD010
+code-block-with-tabs.md MD010
+code-with-tabs-blocked.md MD010
+default-spaces-MD010.md MD010
+front-matter-with-dashes.md MD010
+no-tabs-edge-case-MD010.md MD010
+markdownlint-test#72 MD010
+markdownlint-test#76 MD010
+markdownlint-test-result-object#6 MD010
+markdownlint-test-scenarios#0 MD010
+markdownlint-test-scenarios#80 MD010
+markdownlint-test-scenarios#84 MD010
+markdownlint-test-scenarios#93 MD010
+markdownlint-test-scenarios#119 MD010
+markdownlint-test-scenarios#185 MD010
+markdownlint-test-scenarios#427 MD010
+# MD012: Without any blank line two paragraphs become one, so y8 gives no fix.
+no-multiple-blanks-maximum-0.md MD012
+markdownlint-test-scenarios#421 MD012
+# MD027: y8 moves the other lines of a list item together with its first line.
+lists-in-blockquote-start-indented.md MD027
+markdownlint-test-scenarios#355 MD027
+# MD029: A list that starts with 0 cannot follow a line of text, so y8 gives no fix that would turn the list into text.
+ordered-list-item-prefix-zero.md MD029
+markdownlint-test-scenarios#445 MD029
+# MD030: y8 moves the other lines of a list item together with its first line.
+spaces_after_list_marker.md MD030
+markdownlint-test-scenarios#546 MD030
+# MD032: Where two lists meet, y8 adds one blank line instead of two.
+lists-in-blockquote.md MD032
+markdownlint-test-scenarios#357 MD032
+# MD054: markdownlint drops the title of the link when it applies these fixes, so y8 gives no fix.
+link-style-autolink-only.md MD054
+link-style-autolink-or-inline.md MD054
+link-style-autolink-or-reference.md MD054
+link-style-inline-only.md MD054
+markdownlint-test-scenarios#309 MD054
+markdownlint-test-scenarios#311 MD054
+markdownlint-test-scenarios#313 MD054
+markdownlint-test-scenarios#317 MD054
+# MD058: The closing ::: of a directive is a row of the table for y8, so y8 gives no fix that would make it a paragraph.
+blanks-around-tables.md MD058
+markdownlint-test-scenarios#58 MD058

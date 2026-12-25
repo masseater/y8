@@ -39,6 +39,7 @@ vp run y8 --fix
 ```
 
 `--fix` corrects what markdownlint corrects, the agnix findings whose fix agnix marks as safe, and the backslashes that `docs/link-forward-slash` reports.
+A finding about layout has no correction where the correction would change the structure of the document, such as moving a paragraph out of its list item.
 
 `recommended()` turns on the markdownlint rules, with settings for prose that keeps one sentence per line, the `docs/*` rules for every file and the `readme/*` rules for each `README.md`. `markdownlint()`, `markdownStyle()`, `documents()`, `readme()` and `agnix()` give the parts on their own. `bannedHeading`, `maxLines`, `noShouting`, `noTimeSensitive` and `titleRule` build rules of your own.
 

@@ -2,8 +2,10 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use rayon::prelude::*;
+use serde_json::{Map, Value};
 use y8_core::{Linter, Severity};
 
+use crate::fixing::fixed;
 use crate::rules::builtin;
 
 type Entry = (
@@ -30,7 +32,7 @@ fn matches_markdownlint_on_its_fixtures() {
         &std::fs::read_to_string(dir.join("expected.json")).expect("expected.json"),
     )
     .expect("parse expected");
-    let linter = Linter::new(builtin(), serde_json::Map::new(), true);
+    let linter = Linter::new(builtin(), Map::new(), true);
     let compare = |(name, want): (&String, &Vec<Entry>)| {
         let text = std::fs::read_to_string(dir.join(name)).expect("fixture");
         let actual: Vec<Entry> = linter
@@ -82,7 +84,7 @@ struct LintCall {
     id: String,
     name: String,
     content: String,
-    config: serde_json::Map<String, serde_json::Value>,
+    config: Map<String, Value>,
     inline: bool,
     unsupported: Vec<String>,
     expect: Vec<CallEntry>,
@@ -174,63 +176,59 @@ fn plain(text: &str) -> String {
         .replace('\r', "\n")
 }
 
-fn smallest_edit(before: &str, after: &str) -> (usize, usize, String) {
-    let before: Vec<u16> = before.encode_utf16().collect();
-    let after: Vec<u16> = after.encode_utf16().collect();
-    let shorter = before.len().min(after.len());
-    let start = (0..shorter)
-        .find(|&index| before[index] != after[index])
-        .unwrap_or(shorter);
-    let tail = (0..shorter - start)
-        .find(|&index| before[before.len() - 1 - index] != after[after.len() - 1 - index])
-        .unwrap_or(shorter - start);
-    (
-        start,
-        before.len() - tail - start,
-        String::from_utf16_lossy(&after[start..after.len() - tail]),
-    )
+fn with_every_edit(text: &str, edits: &[&FixEntry]) -> String {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let mut edits: Vec<(usize, usize, usize, &str)> = edits
+        .iter()
+        .map(|(_, line, start, length, inserted)| {
+            let is_deletion = inserted.is_empty();
+            let shift = (0..*start)
+                .take_while(|by| {
+                    is_deletion && units[start - by - 1] == units[start + length - by - 1]
+                })
+                .count();
+            (start - shift, *line, *length, inserted.as_str())
+        })
+        .collect();
+    edits.sort_unstable();
+    edits.dedup();
+    let mut fixed: Vec<u16> = Vec::new();
+    let mut at = 0;
+    let mut last = None;
+    for (start, _, length, inserted) in edits {
+        let is_second_insertion = length == 0 && last == Some(start);
+        if !is_second_insertion {
+            fixed.extend(&units[at..start.max(at)]);
+            fixed.extend(inserted.encode_utf16());
+            at = start.max(at) + length;
+        }
+        last = Some(start);
+    }
+    fixed.extend(&units[at..]);
+    String::from_utf16_lossy(&fixed)
 }
 
-fn fixes_of(linter: &Linter, content: &str) -> Vec<FixEntry> {
-    let text = plain(content);
-    linter
-        .lint("document", &text)
-        .iter()
-        .filter_map(|diagnostic| {
-            let edit = diagnostic.fix.as_ref()?;
-            let fixed = format!("{}{}{}", &text[..edit.start], edit.text, &text[edit.end..]);
-            let (start, length, inserted) = smallest_edit(&text, &fixed);
-            Some((
-                diagnostic.rule_names[0].to_owned(),
-                diagnostic.line,
-                start,
-                length,
-                inserted,
-            ))
+struct Fixed<'a> {
+    id: &'a str,
+    content: &'a str,
+    config: Map<String, Value>,
+    inline: bool,
+    edits: &'a [FixEntry],
+}
+
+fn rules_that_fix_differently(document: &Fixed<'_>) -> Vec<String> {
+    let text = plain(document.content);
+    builtin()
+        .into_iter()
+        .filter_map(|rule| {
+            let id = rule.meta().id();
+            let edits: Vec<&FixEntry> = document.edits.iter().filter(|e| e.0 == id).collect();
+            let linter = Linter::new(vec![rule], document.config.clone(), document.inline);
+            let same =
+                fixed(&linter, &text).is_some_and(|got| got == with_every_edit(&text, &edits));
+            (!same).then(|| format!("{} {id}", document.id))
         })
         .collect()
-}
-
-fn fix_differences(id: &str, want: &[FixEntry], got: &[FixEntry]) -> Vec<String> {
-    let missing = want
-        .iter()
-        .filter(|entry| !got.contains(entry))
-        .map(|entry| {
-            format!(
-                "{id} missing {}",
-                serde_json::to_string(entry).expect("entry")
-            )
-        });
-    let extra = got
-        .iter()
-        .filter(|entry| !want.contains(entry))
-        .map(|entry| {
-            format!(
-                "{id} extra {}",
-                serde_json::to_string(entry).expect("entry")
-            )
-        });
-    missing.chain(extra).collect()
 }
 
 #[test]
@@ -239,22 +237,47 @@ fn fixes_as_markdownlint_does() {
     let read = |name: &str| std::fs::read_to_string(dir.join(name)).expect("fixture");
     let expected: Fixes = serde_json::from_str(&read("fixes.json")).expect("parse fixes");
     let calls: Vec<LintCall> = serde_json::from_str(&read("lint-calls.json")).expect("parse calls");
-    let default = Linter::new(builtin(), serde_json::Map::new(), true);
-    let mut differences: Vec<String> = expected
+    let contents: BTreeMap<&String, String> = expected
         .files
-        .iter()
-        .flat_map(|(name, want)| fix_differences(name, want, &fixes_of(&default, &read(name))))
+        .keys()
+        .map(|name| (name, read(name)))
         .collect();
+    let files = expected.files.iter().map(|(name, edits)| Fixed {
+        id: name,
+        content: &contents[name],
+        config: Map::new(),
+        inline: true,
+        edits,
+    });
     let runnable = calls.iter().filter(|call| call.unsupported.is_empty());
-    differences.extend(runnable.flat_map(|call| {
-        let linter = Linter::new(builtin(), call.config.clone(), call.inline);
-        let want = expected.calls.get(&call.id).map_or(&[][..], Vec::as_slice);
-        fix_differences(&call.id, want, &fixes_of(&linter, &call.content))
-    }));
+    let documents: Vec<Fixed<'_>> = files
+        .chain(runnable.map(|call| Fixed {
+            id: &call.id,
+            content: &call.content,
+            config: call.config.clone(),
+            inline: call.inline,
+            edits: expected.calls.get(&call.id).map_or(&[], Vec::as_slice),
+        }))
+        .collect();
+    let differences: Vec<String> = documents
+        .par_iter()
+        .flat_map(rules_that_fix_differently)
+        .collect();
     let known_text = read("fixes-known-differences.txt");
     let known: Vec<&str> = known_text
         .lines()
         .filter(|line| !line.starts_with('#'))
         .collect();
-    assert_eq!(known, differences);
+    let unexpected: Vec<&String> = differences
+        .iter()
+        .filter(|line| !known.contains(&line.as_str()))
+        .collect();
+    let gone: Vec<&&str> = known
+        .iter()
+        .filter(|line| !differences.iter().any(|found| found == *line))
+        .collect();
+    assert!(
+        unexpected.is_empty() && gone.is_empty(),
+        "differ: {unexpected:#?}\nno longer differ: {gone:#?}"
+    );
 }

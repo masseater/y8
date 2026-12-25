@@ -334,6 +334,6 @@ test("Rust and TypeScript rules give the fix in the text of the file", () =>
         fix: { range: [link, link + written.length], text: "[a](docs/b.md)" },
       },
       { rule: "markdownlint/MD009", fix: { range: [tab, tab + "\t".length], text: "" } },
-      { rule: "markdownlint/MD010", fix: { range: [tab, tab + "\t".length], text: " " } },
+      { rule: "markdownlint/MD010", fix: { range: [tab, tab + "\t".length], text: "" } },
     ]);
   }).pipe(services.runPromise));

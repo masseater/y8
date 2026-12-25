@@ -1,5 +1,6 @@
-use super::common::{blank_line_after, is_blank_line};
+use super::common::{insert_blank_lines, is_blank_at, is_blank_line};
 use super::headings::rule;
+use super::move_block::move_block;
 use y8_core::Kind;
 pub use y8_core::parsed::{Item, List};
 use y8_core::{Context, Finding, Report, Rule, RuleMeta};
@@ -41,10 +42,10 @@ rule!(
     ["bullet", "ul", "ol", "blank_lines"]
 );
 
-fn item(ctx: &Context<'_>, start: usize) -> Item {
+fn item(ctx: &Context<'_>, id: u32) -> Item {
     let bytes = ctx.source.text.as_bytes();
-    let mut marker = start;
-    while matches!(bytes.get(marker), Some(b' ' | b'\t' | b'\n')) {
+    let mut marker = ctx.tree.node(id).start;
+    while matches!(bytes.get(marker), Some(b' ' | b'\t' | b'\n' | b'>')) {
         marker += 1;
     }
     let mut value_end = marker;
@@ -66,6 +67,7 @@ fn item(ctx: &Context<'_>, start: usize) -> Item {
         Some((marker_end, space_end))
     };
     Item {
+        id,
         line,
         marker,
         value: (marker, value_end),
@@ -97,7 +99,7 @@ fn compute_lists(ctx: &Context<'_>) -> Vec<List> {
             let items: Vec<Item> = node
                 .children
                 .iter()
-                .map(|&child| item(ctx, ctx.tree.node(child).start))
+                .map(|&child| item(ctx, child))
                 .collect();
             let first = items
                 .first()
@@ -120,13 +122,6 @@ fn compute_lists(ctx: &Context<'_>) -> Vec<List> {
                         .line_of(n.start + trimmed.len().saturating_sub(1))
                 })
                 .chain(items.iter().map(|i| i.line))
-                .chain(
-                    ctx.tree
-                        .math_blocks
-                        .iter()
-                        .filter(|&&(s, _)| s >= node.start && s < node.end)
-                        .map(|&(s, e)| ctx.source.line_of(e.saturating_sub(1).max(s))),
-                )
                 .max()
                 .unwrap_or(first);
             Some(List {
@@ -160,20 +155,32 @@ fn marker_of(style: &str) -> &'static str {
     }
 }
 
-fn reindent(
+#[must_use]
+pub const fn content_of(item: &Item) -> usize {
+    match item.whitespace {
+        Some((_, end)) => end,
+        None => item.prefix_end + 1,
+    }
+}
+
+fn move_item(
     ctx: &Context<'_>,
     finding: &mut Finding,
-    marker: usize,
-    expected: usize,
-    actual: usize,
+    item: &Item,
+    edited: (usize, usize),
+    text: &str,
 ) {
-    if expected >= actual {
-        finding.replace(marker, marker, " ".repeat(expected - actual));
-        return;
-    }
-    let start = marker - (actual - expected);
-    if ctx.source.text[start..marker].trim().is_empty() {
-        finding.replace(start, marker, "");
+    move_block(ctx, finding, (item.id, content_of(item)), edited, text);
+}
+
+fn reindent(ctx: &Context<'_>, finding: &mut Finding, item: &Item, expected: usize, actual: usize) {
+    let start = item.marker - actual.saturating_sub(expected);
+    if ctx.source.text[start..item.marker]
+        .bytes()
+        .all(|byte| byte == b' ')
+    {
+        let added = " ".repeat(expected.saturating_sub(actual));
+        move_item(ctx, finding, item, (start, item.marker), &added);
     }
 }
 
@@ -230,11 +237,10 @@ impl Rule for Md004 {
                     actual.clone_into(&mut expected);
                 }
                 if let Some(finding) = report.expected(item.line, &expected, actual) {
-                    finding.range(column(ctx, item.marker), 1).replace(
-                        item.marker,
-                        item.marker + 1,
-                        marker_of(&expected),
-                    );
+                    finding
+                        .range(column(ctx, item.marker), 1)
+                        .replace(item.marker, item.marker + 1, marker_of(&expected))
+                        .keeping_meaning();
                 }
             }
         }
@@ -286,7 +292,7 @@ impl Rule for Md005 {
                             expected_indent
                         };
                         let finding = report.add(item.line).detail(detail).range(range.0, range.1);
-                        reindent(ctx, finding, item.marker, expected, actual_indent);
+                        reindent(ctx, finding, item, expected, actual_indent);
                     }
                 }
             }
@@ -355,7 +361,7 @@ impl Rule for Md007 {
                     report.expected(item.line, &expected.to_string(), &actual.to_string())
                 {
                     finding.range(1, column(ctx, item.prefix_end) - 1);
-                    reindent(ctx, finding, item.marker, expected, actual);
+                    reindent(ctx, finding, item, expected, actual);
                 }
             }
         }
@@ -414,7 +420,7 @@ impl Rule for Md029 {
                     } else {
                         format!("{expected:>width$}")
                     };
-                    report
+                    let finding = report
                         .add(item.line)
                         .detail(format!(
                             "Expected: {expected}; Actual: {actual}; Style: {example}"
@@ -422,8 +428,8 @@ impl Rule for Md029 {
                         .range(
                             column(ctx, item.marker),
                             column(ctx, item.prefix_end) - column(ctx, item.marker),
-                        )
-                        .replace(item.value.0, item.value.1, text);
+                        );
+                    move_item(ctx, finding, item, item.value, &text);
                 }
                 if list_style == "ordered" {
                     expected += 1;
@@ -458,16 +464,12 @@ impl Rule for Md030 {
                 if let Some(finding) =
                     report.expected(item.line, &expected.to_string(), &actual.to_string())
                 {
-                    finding
-                        .range(
-                            column(ctx, item.marker),
-                            column(ctx, item.prefix_end) - column(ctx, item.marker),
-                        )
-                        .replace(
-                            start,
-                            end,
-                            " ".repeat(usize::try_from(expected).unwrap_or(1)),
-                        );
+                    finding.range(
+                        column(ctx, item.marker),
+                        column(ctx, item.prefix_end) - column(ctx, item.marker),
+                    );
+                    let gap = " ".repeat(usize::try_from(expected).unwrap_or(1));
+                    move_item(ctx, finding, item, (start, end), &gap);
                 }
             }
         }
@@ -480,29 +482,22 @@ impl Rule for Md032 {
     }
     fn check(&self, ctx: &Context<'_>, report: &mut Report) {
         let body = ctx.source.body_line;
-        let blank = |index: Option<usize>| {
-            index.is_none_or(|i| {
-                i < body || i >= ctx.source.line_count() || is_blank_line(ctx.line(i))
-            })
-        };
+        let blank = |line: Option<usize>| line.is_none_or(|at| at < body || is_blank_at(ctx, at));
         for list in lists(ctx) {
             if ctx.tree.inside(list.id, |k| {
                 matches!(k, Kind::List { .. } | Kind::HtmlBlock)
             }) {
                 continue;
             }
-            let start = ctx.tree.node(list.id).start;
             if !blank(list.first.checked_sub(1)) {
-                let (at, _) = ctx.source.line_range(list.first);
-                report
-                    .context(list.first, ctx.line(list.first).trim(), false, false)
-                    .replace(at, at, blank_line_after(ctx, list.first, start));
+                let context = ctx.line(list.first).trim();
+                let finding = report.context(list.first, context, false, false);
+                insert_blank_lines(ctx, finding, list.first, 1);
             }
             if !blank(Some(list.last + 1)) {
-                let (at, _) = ctx.source.line_range(list.last + 1);
-                report
-                    .context(list.last, ctx.line(list.last).trim(), false, false)
-                    .replace(at, at, blank_line_after(ctx, list.last, start));
+                let context = ctx.line(list.last).trim();
+                let finding = report.context(list.last, context, false, false);
+                insert_blank_lines(ctx, finding, list.last + 1, 1);
             }
         }
     }

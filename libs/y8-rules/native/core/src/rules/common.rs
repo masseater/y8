@@ -3,10 +3,12 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use y8_core::Context;
 use y8_core::Source;
 pub use y8_core::parsed::{Heading, HeadingStyle};
+use y8_core::{Context, Finding};
 use y8_core::{Kind, Node, Tree};
+
+const TAB_STOP: usize = 4;
 
 #[must_use]
 pub fn lines_of(source: &Source, node: &Node) -> (usize, usize) {
@@ -107,37 +109,43 @@ fn compute_headings(ctx: &Context<'_>) -> Vec<Heading> {
         .collect()
 }
 
-#[must_use]
-pub fn blank_line_after(ctx: &Context<'_>, line: usize, inside_of: usize) -> String {
-    let (start, end) = ctx.source.line_range(line);
-    let mut depth = ctx
+fn quote_marks(line: &str, quotes: usize) -> String {
+    let mut marks = String::new();
+    let mut left = quotes;
+    for c in line.chars() {
+        let is_marker = matches!(
+            c,
+            ' ' | '\t' | '>' | '-' | '+' | '*' | '.' | ')' | '0'..='9'
+        );
+        if left == 0 || !is_marker {
+            break;
+        }
+        marks.push(if c == '>' { '>' } else { ' ' });
+        left -= usize::from(c == '>');
+    }
+    marks.trim_end().to_owned()
+}
+
+pub fn insert_blank_lines(ctx: &Context<'_>, finding: &mut Finding, before: usize, count: usize) {
+    let around = [before - 1, before];
+    let quotes = ctx
         .tree
         .iter()
         .filter(|(_, node)| {
             let (first, last) = lines_of(ctx.source, node);
             matches!(node.kind, Kind::BlockQuote)
-                && node.start < inside_of
-                && (first..=last).contains(&line)
+                && around.iter().all(|line| (first..=last).contains(line))
         })
         .count();
-    let mut prefix = String::new();
-    for c in ctx.source.text[start..end].chars() {
-        if depth == 0
-            || !matches!(
-                c,
-                ' ' | '\t' | '>' | '-' | '+' | '*' | '.' | ')' | '0'..='9'
-            )
-        {
-            break;
-        }
-        if c == '>' {
-            depth -= 1;
-            prefix.push('>');
-        } else {
-            prefix.push(' ');
-        }
-    }
-    format!("{}\n", prefix.trim_end())
+    let marks = around
+        .map(|line| quote_marks(ctx.source.line(line), quotes))
+        .into_iter()
+        .max_by_key(|marks| marks.matches('>').count())
+        .unwrap_or_default();
+    let (_, end) = ctx.source.line_range(before - 1);
+    finding
+        .replace(end, end, format!("\n{marks}").repeat(count))
+        .keeping_meaning();
 }
 
 pub fn add_range<S: std::hash::BuildHasher>(
@@ -167,7 +175,10 @@ pub const fn is_code_block(kind: &Kind) -> bool {
 
 #[must_use]
 pub const fn is_ignored_block(kind: &Kind) -> bool {
-    matches!(kind, Kind::CodeBlock { .. } | Kind::HtmlBlock)
+    matches!(
+        kind,
+        Kind::CodeBlock { .. } | Kind::HtmlBlock | Kind::MathBlock
+    )
 }
 
 #[must_use]
@@ -190,6 +201,25 @@ pub fn is_blank_line(line: &str) -> bool {
         }
     }
     line.trim().is_empty() || s.replace('>', "").trim().is_empty()
+}
+
+#[must_use]
+pub fn is_blank_at(ctx: &Context<'_>, line: usize) -> bool {
+    line >= ctx.source.line_count()
+        || is_blank_line(ctx.line(line))
+        || is_blank_line(ctx.source.line(line))
+}
+
+#[must_use]
+pub fn columns_of(written: &str) -> usize {
+    written.chars().fold(0, |columns, c| {
+        columns
+            + if c == '\t' {
+                TAB_STOP - columns % TAB_STOP
+            } else {
+                1
+            }
+    })
 }
 
 #[must_use]
@@ -224,19 +254,7 @@ pub fn is_comment_html(text: &str) -> bool {
 pub fn ignored_block_lines<'c>(ctx: &Context<'c>) -> &'c HashSet<usize> {
     ctx.cache
         .ignored_blocks
-        .get_or_init(|| compute_ignored_block_lines(ctx))
-}
-
-fn compute_ignored_block_lines(ctx: &Context<'_>) -> HashSet<usize> {
-    let mut set = block_lines(ctx, is_ignored_block);
-    for &(start, end) in &ctx.tree.math_blocks {
-        add_range(
-            &mut set,
-            ctx.source.line_of(start),
-            ctx.source.line_of(end.saturating_sub(1).max(start)),
-        );
-    }
-    set
+        .get_or_init(|| block_lines(ctx, is_ignored_block))
 }
 
 #[must_use]

@@ -1,5 +1,7 @@
 mod config;
 mod directives;
+mod layout_fixes;
+mod meaning;
 pub mod parsed;
 mod rule;
 mod written;
@@ -14,6 +16,7 @@ use tracing::info_span;
 use crate::source::Source;
 use crate::tree::Tree;
 use config::Names;
+use layout_fixes::keep_the_meaning;
 use rule::Cache;
 
 #[derive(Debug, Clone)]
@@ -57,21 +60,19 @@ impl Linter {
             self.inline,
         );
         let cache = Cache::default();
-        let mut diagnostics = Vec::new();
+        let mut found: Vec<(usize, Finding)> = Vec::new();
         for (index, rule) in self.rules.iter().enumerate() {
             if !plan.used(index) {
                 continue;
             }
-            let meta = rule.meta();
-            let setting = &plan.settings[index];
             let mut report = Report::default();
-            let _rule = info_span!("y8.rule", "y8.rule.id" = meta.id()).entered();
+            let _rule = info_span!("y8.rule", "y8.rule.id" = rule.meta().id()).entered();
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 rule.check(
                     &Context {
                         source,
                         tree,
-                        options: &setting.options,
+                        options: &plan.settings[index].options,
                         cache: &cache,
                     },
                     &mut report,
@@ -83,11 +84,22 @@ impl Linter {
                     .add(source.body_line)
                     .detail("This rule threw an exception");
             }
-            for finding in report.findings {
-                if !plan.enabled(index, finding.line) {
-                    continue;
-                }
-                diagnostics.push(Diagnostic {
+            let findings = report.findings.into_iter();
+            found.extend(
+                findings
+                    .filter(|finding| plan.enabled(index, finding.line))
+                    .map(|finding| (index, finding)),
+            );
+        }
+        found.sort_by_key(|(_, finding)| finding.line);
+        info_span!("y8.check_fixes").in_scope(|| {
+            keep_the_meaning(source, tree, found.iter_mut().map(|(_, finding)| finding));
+        });
+        found
+            .into_iter()
+            .map(|(index, finding)| {
+                let meta = self.rules[index].meta();
+                Diagnostic {
                     line: finding.line + 1,
                     rule: index,
                     rule_names: meta.names,
@@ -95,13 +107,11 @@ impl Linter {
                     detail: finding.detail,
                     context: finding.context.filter(|c| !c.is_empty()),
                     range: finding.range,
-                    severity: setting.severity,
+                    severity: plan.settings[index].severity,
                     fix: finding.fix,
-                });
-            }
-        }
-        diagnostics.sort_by_key(|diagnostic| diagnostic.line);
-        diagnostics
+                }
+            })
+            .collect()
     }
 
     #[must_use]

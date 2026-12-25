@@ -4,12 +4,12 @@ use regex::Regex;
 use serde_json::Value;
 
 use super::common::{
-    Heading, HeadingStyle, blank_line_after, front_matter_has_title, headings, ignored_block_lines,
-    is_blank_line, is_comment_html,
+    Heading, HeadingStyle, columns_of, front_matter_has_title, headings, ignored_block_lines,
+    insert_blank_lines, is_blank_at, is_comment_html,
 };
 use y8_core::Kind;
 use y8_core::utf16_len;
-use y8_core::{Context, Report, Rule, RuleMeta};
+use y8_core::{Context, Finding, Report, Rule, RuleMeta};
 
 macro_rules! rule {
     ($ty:ident, [$($name:literal),+], $description:literal, [$($tag:literal),*]) => {
@@ -330,51 +330,50 @@ impl Rule for Md022 {
     fn check(&self, ctx: &Context<'_>, report: &mut Report) {
         let include_front = ctx.bool_option("include_front_matter", false);
         let body = ctx.source.body_line;
-        let line_at = |index: i64| -> String {
-            if index >= body as i64 && (index as usize) < ctx.source.line_count() {
-                ctx.line(index as usize).to_owned()
-            } else if include_front && index >= 0 && index < body as i64 {
-                ctx.source.line(index as usize).to_owned()
-            } else {
-                String::new()
-            }
+        let blank = |line: Option<usize>| {
+            line.is_none_or(|at| at < body && !include_front || is_blank_at(ctx, at))
         };
-        let blank_lines = |line: usize, count: i64| {
-            blank_line_after(ctx, line, usize::MAX).repeat(usize::try_from(count).unwrap_or(0))
+        let separate = |finding: &mut Finding, before: usize, count: i64| {
+            insert_blank_lines(ctx, finding, before, usize::try_from(count).unwrap_or(0));
         };
         for heading in headings(ctx) {
             let text = ctx.line(heading.first).trim().to_owned();
             let above = lines_setting(ctx.option("lines_above"), heading.level);
             if above >= 0 {
                 let mut actual = 0;
-                while actual < above && is_blank_line(&line_at(heading.first as i64 - 1 - actual)) {
+                while actual < above
+                    && blank(
+                        heading
+                            .first
+                            .checked_sub(1 + usize::try_from(actual).unwrap_or(0)),
+                    )
+                {
                     actual += 1;
                 }
                 if let Some(f) =
                     report.expected(heading.first, &above.to_string(), &actual.to_string())
                 {
                     f.detail = f.detail.take().map(|d| format!("{d}; Above"));
-                    let (at, _) = ctx.source.line_range(heading.first);
-                    f.context(text.clone()).replace(
-                        at,
-                        at,
-                        blank_lines(heading.first - 1, above - actual),
-                    );
+                    f.context(text.clone());
+                    separate(f, heading.first, above - actual);
                 }
             }
             let below = lines_setting(ctx.option("lines_below"), heading.level);
             if below >= 0 {
                 let mut actual = 0;
-                while actual < below && is_blank_line(&line_at(heading.last as i64 + 1 + actual)) {
+                while actual < below
+                    && blank(Some(
+                        heading.last + 1 + usize::try_from(actual).unwrap_or(0),
+                    ))
+                {
                     actual += 1;
                 }
                 if let Some(f) =
                     report.expected(heading.first, &below.to_string(), &actual.to_string())
                 {
                     f.detail = f.detail.take().map(|d| format!("{d}; Below"));
-                    let (at, _) = ctx.source.line_range(heading.last + 1);
-                    f.context(text)
-                        .replace(at, at, blank_lines(heading.last + 1, below - actual));
+                    f.context(text);
+                    separate(f, heading.last + 1, below - actual);
                 }
             }
         }
@@ -397,7 +396,8 @@ impl Rule for Md023 {
                     report
                         .context(heading.first, ctx.line(heading.first), true, false)
                         .range(column, utf16_len(indent))
-                        .replace(content, node.start, "");
+                        .replace(content, node.start, "")
+                        .keeping_meaning();
                 }
             }
         }
@@ -406,21 +406,17 @@ impl Rule for Md023 {
 
 #[must_use]
 pub fn item_content_offset(ctx: &Context<'_>, item_start: usize) -> usize {
-    let rest =
-        &ctx.source.text[item_start..ctx.source.line_range(ctx.source.line_of(item_start)).1];
-    let marker = if rest.starts_with(['-', '*', '+']) {
-        1
-    } else {
-        rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len() + 1
-    };
-    let after = &rest[marker.min(rest.len())..];
-    let spaces = after.len() - after.trim_start_matches(' ').len();
-    let spaces = if spaces == 0 || spaces > 4 || spaces == after.len() {
-        1.min(spaces)
-    } else {
-        spaces
-    };
-    item_start + marker.min(rest.len()) + spaces
+    let line = ctx.source.line_of(item_start);
+    let (line_start, line_end) = ctx.source.line_range(line);
+    let before = &ctx.source.text[line_start..item_start];
+    let rest = &ctx.source.text[item_start..line_end];
+    let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let marker = (digits + 1).min(rest.len());
+    let gap = rest[marker..].len() - rest[marker..].trim_start_matches([' ', '\t']).len();
+    let width = columns_of(&format!("{before}{}", &rest[..marker + gap]))
+        - columns_of(&format!("{before}{}", &rest[..marker]));
+    let is_text_after = marker + gap < rest.len() && width <= 4;
+    item_start + marker + if is_text_after { gap } else { gap.min(1) }
 }
 
 #[must_use]

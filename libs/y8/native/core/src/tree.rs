@@ -1,6 +1,8 @@
+use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::ops::Range;
 
-use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, LinkType, Options, Parser, Tag};
+use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinkKind {
@@ -95,7 +97,6 @@ pub struct Definition {
 pub struct Tree {
     pub nodes: Vec<Node>,
     pub definitions: Vec<Definition>,
-    pub math_blocks: Vec<(usize, usize)>,
     pub undefined_references: Vec<UndefinedReference>,
 }
 
@@ -227,6 +228,10 @@ fn leaf_kind(event: Event<'_>) -> Kind {
     }
 }
 
+fn breaks_the_line(line_end: &str) -> bool {
+    line_end.starts_with('\\') || line_end.trim_end_matches(['\r', '\n']).ends_with("  ")
+}
+
 fn undefined_reference(
     link: &pulldown_cmark::BrokenLink<'_>,
     body: &str,
@@ -273,9 +278,23 @@ fn extend_collapsed(nodes: &mut [Node], text: &str) {
 impl Tree {
     #[must_use]
     pub fn parse(text: &str, base: usize) -> Self {
-        let original = &text[base..];
-        let (masked, math_blocks) = mask_math_flows(original);
-        let body = masked.as_str();
+        let mut ends = BTreeMap::new();
+        loop {
+            let (masked, math) = mask_math(&text[base..], &ends);
+            let (tree, misread) = Self::read(text, base, &masked, &math);
+            match misread {
+                Some(block) if ends.insert(block.start, block.end) != Some(block.end) => {}
+                _ => return tree,
+            }
+        }
+    }
+
+    fn read(
+        text: &str,
+        base: usize,
+        body: &str,
+        math: &[Range<usize>],
+    ) -> (Self, Option<Range<usize>>) {
         let broken = std::cell::RefCell::new(Vec::new());
         let mut callback = |link: pulldown_cmark::BrokenLink<'_>| {
             if let Some(reference) = undefined_reference(&link, body, base) {
@@ -315,24 +334,21 @@ impl Tree {
             nodes[parent as usize].children.push(id);
             id
         };
-        let mut skipped = 0usize;
+        let mut math_ends = BTreeMap::new();
+        let mut in_math = false;
         for (event, range) in parser.into_offset_iter() {
-            let in_math = math_blocks
-                .iter()
-                .any(|&(s, e)| range.start >= s && range.start < e);
-            match (&event, skipped > 0 || in_math) {
-                (Event::Start(_), true) => {
-                    skipped += 1;
-                    continue;
-                }
-                (Event::End(_), _) if skipped > 0 => {
-                    skipped -= 1;
-                    continue;
-                }
-                (_, true) => continue,
-                _ => {}
+            if in_math {
+                in_math = event != Event::End(TagEnd::HtmlBlock);
+                continue;
             }
             match event {
+                Event::Start(Tag::HtmlBlock)
+                    if math.iter().any(|block| block.start == range.start) =>
+                {
+                    math_ends.insert(range.start, range.end);
+                    push(&mut nodes, &stack, Kind::MathBlock, range);
+                    in_math = true;
+                }
                 Event::Start(tag) => {
                     let kind = container(tag, body, &range);
                     let id = push(&mut nodes, &stack, kind, range);
@@ -341,22 +357,27 @@ impl Tree {
                 Event::End(_) => {
                     stack.pop();
                 }
+                Event::HardBreak if !breaks_the_line(&body[range.clone()]) => {
+                    push(&mut nodes, &stack, Kind::SoftBreak, range);
+                }
                 leaf => {
                     push(&mut nodes, &stack, leaf_kind(leaf), range);
                 }
             }
         }
         extend_collapsed(&mut nodes, text);
-        let undefined_references = broken.into_inner();
-        Self {
-            nodes,
-            definitions,
-            math_blocks: math_blocks
-                .into_iter()
-                .map(|(s, e)| (s + base, e + base))
-                .collect(),
-            undefined_references,
-        }
+        let misread = math.iter().find_map(|block| {
+            let end = math_ends.get(&block.start).copied().unwrap_or(block.start);
+            (end < block.end).then_some(block.start..end)
+        });
+        (
+            Self {
+                nodes,
+                definitions,
+                undefined_references: broken.into_inner(),
+            },
+            misread,
+        )
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (u32, &Node)> {
@@ -388,74 +409,104 @@ impl Tree {
     }
 }
 
-fn strip_container(line: &str) -> &str {
-    line.trim_start_matches([' ', '>'])
+fn after_quotes(line: &str) -> &str {
+    line.trim_start_matches([' ', '\t', '>'])
 }
 
-fn fence_of(line: &str) -> Option<(char, usize)> {
-    let trimmed = strip_container(line);
-    let first = trimmed.chars().next()?;
-    if first != '`' && first != '~' {
-        return None;
+fn after_containers(line: &str) -> &str {
+    let text = after_quotes(line);
+    let unnumbered = text.trim_start_matches(|c: char| c.is_ascii_digit());
+    let after_marker = if unnumbered.len() < text.len() {
+        unnumbered.strip_prefix(['.', ')'])
+    } else {
+        text.strip_prefix(['-', '+', '*'])
+    };
+    match after_marker {
+        Some(rest) if rest.starts_with([' ', '\t']) => after_containers(rest),
+        _ => text,
     }
-    let count = trimmed.len() - trimmed.trim_start_matches(first).len();
-    (count >= 3).then_some((first, count))
 }
 
-fn mask_math_flows(body: &str) -> (String, Vec<(usize, usize)>) {
+enum Inside {
+    Nothing,
+    Fence(char, usize),
+    Math(usize),
+}
+
+const MATH_OPENING: &[u8] = b"<?";
+const MATH_CLOSING: &[u8] = b"?>";
+
+fn mask_math<'body>(
+    body: &'body str,
+    known_ends: &BTreeMap<usize, usize>,
+) -> (Cow<'body, str>, Vec<Range<usize>>) {
     if !body.contains("$$") {
-        return (body.to_owned(), Vec::new());
+        return (Cow::Borrowed(body), Vec::new());
     }
     let mut masked = body.as_bytes().to_vec();
-    let mut blocks = Vec::new();
-    let mut fence: Option<(char, usize)> = None;
-    let mut math: Option<usize> = None;
-    let mut offset = 0;
+    let mut blocks: Vec<Range<usize>> = Vec::new();
+    let mut inside = Inside::Nothing;
+    let mut line_start = 0;
     for line in body.split_inclusive('\n') {
-        let content = line.trim_end_matches('\n');
-        let stripped = strip_container(content);
-        if let Some(start) = math {
-            if stripped.trim_end().starts_with("$$")
-                && stripped.trim_end().trim_start_matches('$').is_empty()
-            {
-                blocks.push((start, offset + content.len()));
-                math = None;
-            } else {
-                let prefix = content.len() - stripped.len();
-                for byte in &mut masked[offset + prefix..offset + content.len()] {
-                    if !byte.is_ascii_whitespace() {
-                        *byte = b'x';
-                    }
+        let content = line.trim_end();
+        let end = line_start + content.len();
+        if let (Inside::Math(_), Some(block)) = (&inside, blocks.last())
+            && known_ends
+                .get(&block.start)
+                .is_some_and(|&known| line_start >= known)
+        {
+            inside = Inside::Nothing;
+        }
+        match inside {
+            Inside::Math(length) => {
+                let text = after_quotes(content);
+                let closes = text.len() >= length && text.chars().all(|c| c == '$');
+                hide_closings(&mut masked[line_start..end]);
+                if closes {
+                    masked[end - text.len()..][..MATH_CLOSING.len()].copy_from_slice(MATH_CLOSING);
+                    inside = Inside::Nothing;
+                }
+                if let Some(block) = blocks.last_mut().filter(|_| !text.is_empty()) {
+                    block.end = end;
                 }
             }
-        } else if let Some((ch, len)) = fence {
-            if fence_of(content).is_some_and(|(c, l)| {
-                c == ch
-                    && l >= len
-                    && strip_container(content)
-                        .trim_start_matches(c)
-                        .trim()
-                        .is_empty()
-            }) {
-                fence = None;
+            Inside::Fence(mark, length) => {
+                let text = after_quotes(content);
+                if text.chars().count() >= length && text.chars().all(|c| c == mark) {
+                    inside = Inside::Nothing;
+                }
             }
-        } else if let Some(found) = fence_of(content) {
-            fence = Some(found);
-        } else if stripped.starts_with("$$")
-            && content.len() - stripped.len() <= 3 + content.matches('>').count() * 2
-        {
-            let rest = stripped.trim_start_matches('$');
-            if !rest.contains('$') {
-                math = Some(offset);
+            Inside::Nothing => {
+                let text = after_containers(content);
+                let start = end - text.len();
+                let mark = text.chars().next().unwrap_or(' ');
+                let rest = text.trim_start_matches(mark);
+                let length = text.len() - rest.len();
+                if matches!(mark, '`' | '~') && length >= 3 && !(mark == '`' && rest.contains(mark))
+                {
+                    inside = Inside::Fence(mark, length);
+                } else if mark == '$'
+                    && length >= 2
+                    && !rest.contains(mark)
+                    && known_ends.get(&start) != Some(&start)
+                {
+                    hide_closings(&mut masked[start..end]);
+                    masked[start..][..MATH_OPENING.len()].copy_from_slice(MATH_OPENING);
+                    blocks.push(start..end);
+                    inside = Inside::Math(length);
+                }
             }
         }
-        offset += line.len();
+        line_start += line.len();
     }
-    if let Some(start) = math {
-        blocks.push((start, body.len()));
-    }
-    let masked = String::from_utf8(masked).unwrap_or_else(|_| body.to_owned());
+    let masked = String::from_utf8(masked).map_or(Cow::Borrowed(body), Cow::Owned);
     (masked, blocks)
+}
+
+fn hide_closings(line: &mut [u8]) {
+    for byte in line.iter_mut().filter(|byte| **byte == b'?') {
+        *byte = b'x';
+    }
 }
 
 #[cfg(test)]
@@ -486,6 +537,102 @@ mod tests {
                 })
                 .collect();
             assert_eq!(setext, vec![is_setext], "{text:?}");
+        }
+    }
+
+    #[test]
+    fn two_spaces_or_a_backslash_break_a_line() {
+        for (text, breaks) in [
+            ("a  \nb", true),
+            ("a\\\nb", true),
+            ("a\t  \r\nb", true),
+            ("> a   \n> b", true),
+            ("a \t\nb", false),
+            ("a  \t\nb", false),
+            ("a\nb", false),
+        ] {
+            let tree = Tree::parse(text, 0);
+            assert_eq!(
+                tree.iter()
+                    .any(|(_, node)| matches!(node.kind, Kind::HardBreak)),
+                breaks,
+                "{text:?}"
+            );
+        }
+    }
+
+    fn outline(tree: &Tree, id: u32) -> String {
+        let node = tree.node(id);
+        let kind = format!("{:?}", node.kind);
+        let name = kind.split([' ', '{']).next().unwrap_or_default().to_owned();
+        if node.children.is_empty() {
+            return name;
+        }
+        let parts: Vec<String> = node.children.iter().map(|&at| outline(tree, at)).collect();
+        format!("{name}({})", parts.join(" "))
+    }
+
+    #[test]
+    fn reads_what_stands_around_a_math_block() {
+        const LINK: &str = "Paragraph(Link(Text))";
+        for (text, expected) in [
+            ("$$\nx\n$$\n[a](b)\n", format!("MathBlock {LINK}")),
+            ("[a](b)\n$$\nx\n$$\n", format!("{LINK} MathBlock")),
+            ("$$\n\n?>\n[a](b)\n$$\n[a](b)", format!("MathBlock {LINK}")),
+            ("$$\n[a](b)\n\n[a](b)\n", "MathBlock".to_owned()),
+            (
+                "$$\nx\n$$$\n[a](b)\n$$\n[a](b)\n",
+                format!("MathBlock {LINK} MathBlock"),
+            ),
+            (
+                "> $$\n> x\n\n[a](b)\n",
+                format!("BlockQuote(MathBlock) {LINK}"),
+            ),
+            (
+                "> $$\n> x\n> $$\n> [a](b)\n",
+                format!("BlockQuote(MathBlock {LINK})"),
+            ),
+            (
+                "- $$\n  x\n- [a](b)\n",
+                "List(ListItem(MathBlock) ListItem(Link(Text)))".to_owned(),
+            ),
+            (
+                "1.  a\n\n    $$\n    x\n    $$\n    [a](b)\n",
+                format!("List(ListItem(Paragraph(Text) MathBlock {LINK}))"),
+            ),
+            (
+                "- ```sh\n  $$\n  ```\n\n[a](b)\n",
+                format!("List(ListItem(CodeBlock(Text))) {LINK}"),
+            ),
+            ("    $$\n\n[a](b)\n", format!("CodeBlock(Text) {LINK}")),
+            (
+                "<div>\n$$\n</div>\n\n[a](b)\n",
+                format!("HtmlBlock(Html Html Html) {LINK}"),
+            ),
+        ] {
+            let tree = Tree::parse(text, 0);
+            assert_eq!(
+                outline(&tree, 0),
+                format!("Document({expected})"),
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_math_block_ends_with_its_closing_line() {
+        for (base, text, math) in [
+            (0, "a\n\n$$\nx\n$$\nb\n", "$$\nx\n$$"),
+            (0, "> a\n> $$\n> x\n> $$\n", "$$\n> x\n> $$"),
+            (13, "---\na: 1\n---\n$$\nx", "$$\nx"),
+        ] {
+            let written: Vec<&str> = Tree::parse(text, base)
+                .nodes
+                .iter()
+                .filter(|node| matches!(node.kind, Kind::MathBlock))
+                .map(|node| text[node.start..node.end].trim_end())
+                .collect();
+            assert_eq!(written, vec![math], "{text:?}");
         }
     }
 }
