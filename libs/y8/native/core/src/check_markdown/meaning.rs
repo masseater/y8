@@ -21,9 +21,15 @@ impl Meaning {
             tree,
             parts: Vec::new(),
             words: String::new(),
+            steps: vec![Step::Read(tree.node(0))],
         };
-        reader.read_children(tree.node(0));
-        reader.end_words();
+        while let Some(step) = reader.steps.pop() {
+            match step {
+                Step::Read(node) => reader.read(node),
+                Step::EndWords => reader.end_words(),
+                Step::Close(kind) => reader.close(kind),
+            }
+        }
         Self(reader.parts)
     }
 
@@ -34,11 +40,18 @@ impl Meaning {
     }
 }
 
+enum Step<'a> {
+    Read(&'a Node),
+    EndWords,
+    Close(Kind),
+}
+
 struct Reader<'a> {
     source: &'a Source,
     tree: &'a Tree,
     parts: Vec<Part>,
     words: String,
+    steps: Vec<Step<'a>>,
 }
 
 fn joined(text: &str) -> String {
@@ -77,7 +90,7 @@ fn without_spelling(kind: &Kind) -> Kind {
     }
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
     fn end_words(&mut self) {
         let words = joined(&self.words);
         self.words.clear();
@@ -103,9 +116,10 @@ impl Reader<'_> {
     }
 
     fn read_children(&mut self, node: &Node) {
-        for &child in &node.children {
-            self.read(self.tree.node(child));
-        }
+        let tree = self.tree;
+        let children = node.children.iter().rev();
+        self.steps
+            .extend(children.map(|&child| Step::Read(tree.node(child))));
     }
 
     fn read_lines(&mut self, node: &Node) {
@@ -131,15 +145,15 @@ impl Reader<'_> {
         })
     }
 
-    fn read(&mut self, node: &Node) {
+    fn read(&mut self, node: &'a Node) {
         let written = &self.source.text[node.start..node.end];
         match &node.kind {
             Kind::Text | Kind::Html => self.words.push_str(written),
             Kind::SoftBreak => self.words.push(' '),
             Kind::Paragraph => {
                 self.end_words();
+                self.steps.push(Step::EndWords);
                 self.read_children(node);
-                self.end_words();
             }
             Kind::CodeBlock { .. } => self.read_lines(node),
             Kind::HtmlBlock if self.is_verbatim(node) => self.read_lines(node),
@@ -160,15 +174,15 @@ impl Reader<'_> {
             {
                 self.open(Kind::Emphasis);
                 self.open(Kind::Strong);
+                self.steps.push(Step::Close(Kind::Emphasis));
+                self.steps.push(Step::Close(Kind::Strong));
                 self.read_children(self.tree.node(only));
-                self.close(Kind::Strong);
-                self.close(Kind::Emphasis);
             }
             kind => {
                 let kind = without_spelling(kind);
                 self.open(kind.clone());
+                self.steps.push(Step::Close(kind));
                 self.read_children(node);
-                self.close(kind);
             }
         }
     }
@@ -198,6 +212,15 @@ mod tests {
         ] {
             assert_eq!(Meaning::of_text(one), Meaning::of_text(other), "{one:?}");
         }
+    }
+
+    #[test]
+    fn a_document_nested_deeper_than_the_call_stack_is_read() {
+        let quotes = ">".repeat(50_000);
+        assert_eq!(
+            Meaning::of_text(&format!("{quotes}a\n")),
+            Meaning::of_text(&format!("{quotes}  a\n"))
+        );
     }
 
     #[test]

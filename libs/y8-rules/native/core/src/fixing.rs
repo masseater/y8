@@ -230,6 +230,15 @@ fn the_fixes_of_two_rules_keep_the_document_together() {
 }
 
 #[test]
+fn a_document_nested_deeper_than_the_call_stack_is_corrected() {
+    let quotes = ">".repeat(20_000);
+    assert_eq!(
+        fixed(&linter(&[], Value::Null), &format!("{quotes}a \n\n\nb\n")),
+        Some(format!("{quotes}a\n\nb\n"))
+    );
+}
+
+#[test]
 fn a_line_break_of_spaces_stays() {
     for (br_spaces, written, expected) in [
         (2, "a    \nb   \n", "a  \nb\n"),
