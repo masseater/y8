@@ -182,10 +182,12 @@ const wordsOf = (text: string): readonly string[] =>
     Arr.map(({ segment }) => segment),
   );
 
-const mayHoldPlaceholder = includesAny([...PLACEHOLDER_WORDS, ...PLACEHOLDER_PHRASE]);
+const mayHoldWord = includesAny([...PLACEHOLDER_WORDS]);
+
+const mayHoldPhrase = includesAny(PLACEHOLDER_PHRASE);
 
 const hasPlaceholder = (text: string): boolean => {
-  if (!mayHoldPlaceholder(text)) {
+  if (!mayHoldWord(text) && !mayHoldPhrase(Str.toLowerCase(text))) {
     return false;
   }
   const words = wordsOf(text);
@@ -199,7 +201,7 @@ const hasPlaceholder = (text: string): boolean => {
       Arr.some((at) =>
         pipe(
           PLACEHOLDER_PHRASE,
-          Arr.every((word, offset) => itemAt(words, at + offset) === word),
+          Arr.every((word, offset) => Str.toLowerCase(itemAt(words, at + offset)) === word),
         ),
       ),
     )

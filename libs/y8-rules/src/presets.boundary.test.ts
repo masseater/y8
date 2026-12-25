@@ -170,6 +170,43 @@ test.each([
   }).pipe(services.runPromise),
 );
 
+const paragraphsWith = (
+  rule: string,
+  paragraphs: readonly string[],
+): Effect.Effect<readonly string[], ToolError, Needs> => {
+  const lines = ["# Guide", "", ...Arr.intersperse(paragraphs, ""), ""];
+  return lintRepository({ "guide.md": Arr.join(lines, "\n") }).pipe(
+    Effect.map((diagnostics) => {
+      const reported = new Set(
+        pipe(
+          diagnostics,
+          Arr.filter((diagnostic) => diagnostic.rule === rule),
+          Arr.map(({ line }) => line),
+        ),
+      );
+      return pipe(
+        lines,
+        Arr.prepend(""),
+        Arr.filter((_line, at) => reported.has(at)),
+      );
+    }),
+  );
+};
+
+test("coming soon is a placeholder in any letter case, outside code", () =>
+  Effect.gen(function* comingSoon() {
+    const placeholders = [
+      "Coming soon.",
+      "Coming Soon",
+      "coming soon",
+      "The guide is COMING SOON.",
+    ];
+    const others = ["It is coming, but not soon.", "Write `Coming soon` there.", "The Todo app."];
+    const reported = yield* paragraphsWith("docs/no-placeholder", [...placeholders, ...others]);
+
+    expect(reported).toStrictEqual(placeholders);
+  }).pipe(services.runPromise));
+
 test("a line that names thousands of people is read for email addresses", () =>
   Effect.gen(function* thanks() {
     const people = pipe(
