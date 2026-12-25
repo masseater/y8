@@ -1,6 +1,7 @@
+use crate::source::Source;
 use crate::tree::{Kind, LinkKind, Tree};
 
-pub const HEADER_WORDS: usize = 5;
+pub const HEADER_WORDS: usize = 7;
 pub const NODE_WORDS: usize = 8;
 const NONE: u32 = 0;
 
@@ -150,7 +151,10 @@ const fn padded(length: usize) -> usize {
 }
 
 #[must_use]
-pub fn encode(tree: Option<&Tree>, text: &str, line_starts: &[usize]) -> Vec<u8> {
+pub fn encode(tree: Option<&Tree>, source: &Source) -> Vec<u8> {
+    let text = source.text.as_str();
+    let line_starts = source.line_starts.as_slice();
+    let (yaml_start, yaml_end) = source.yaml.unwrap_or((0, 0));
     let nodes = tree.map_or(&[][..], |tree| tree.nodes.as_slice());
     let mut next_sibling = vec![NONE; nodes.len()];
     for node in nodes {
@@ -179,6 +183,8 @@ pub fn encode(tree: Option<&Tree>, text: &str, line_starts: &[usize]) -> Vec<u8>
         word(line_starts.len()),
         word(text.len()),
         word(strings.blob.len()),
+        word(yaml_start),
+        word(yaml_end),
     ];
     let words = header.len() + records.len() + strings.spans.len() + line_starts.len();
     let mut out = Vec::with_capacity(words * 4 + padded(text.len()) + padded(strings.blob.len()));
@@ -200,7 +206,6 @@ pub fn encode(tree: Option<&Tree>, text: &str, line_starts: &[usize]) -> Vec<u8>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::source::Source;
 
     fn words(bytes: &[u8]) -> Vec<u32> {
         bytes
@@ -215,7 +220,7 @@ mod tests {
     fn writes_nodes_with_links_to_parent_child_and_sibling() {
         let source = Source::new("# Title\n\nSee [docs](a.md \"T\").\n");
         let tree = Tree::parse(&source.text, source.body_start);
-        let bytes = encode(Some(&tree), &source.text, &source.line_starts);
+        let bytes = encode(Some(&tree), &source);
         let all = words(&bytes);
         assert_eq!(all[0] as usize, tree.nodes.len());
         assert_eq!(all[2] as usize, source.line_starts.len());
@@ -235,10 +240,10 @@ mod tests {
 
     #[test]
     fn writes_text_only_without_a_tree() {
-        let source = Source::new("plain\n");
-        let bytes = encode(None, &source.text, &source.line_starts);
+        let source = Source::new("---\na: 1\n---\n");
+        let bytes = encode(None, &source);
         let all = words(&bytes);
-        assert_eq!(&all[..HEADER_WORDS], &[0, 0, 2, 6, 0]);
-        assert_eq!(&bytes[(HEADER_WORDS + 2) * 4..][..6], b"plain\n");
+        assert_eq!(&all[..HEADER_WORDS], &[0, 0, 4, 13, 0, 4, 8]);
+        assert_eq!(&bytes[(HEADER_WORDS + 4) * 4..][..13], b"---\na: 1\n---\n");
     }
 }

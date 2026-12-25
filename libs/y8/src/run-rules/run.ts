@@ -131,7 +131,9 @@ const otherFilesOf = (
   const declared: OtherFiles = {
     exists: project.exists,
     filesUnder: project.under,
-    manifest: project.manifestOf(path),
+    get manifest(): OtherFiles["manifest"] {
+      return project.manifestOf(path);
+    },
     manifestOf: project.manifestOf,
     readText: project.readText,
   };
@@ -159,7 +161,7 @@ const runOn = (input: ScriptInput, document: Document): readonly Finding[] => {
   const found: Finding[] = [];
   const text = input.source.text();
   const lines = once(() => Str.split(text, LINE_BREAK));
-  const frontmatter = once(() => frontmatterOf(text));
+  const frontmatter = once(() => frontmatterOf(input.source.yaml()));
   const visitors = pipe(
     input.rules,
     Arr.map((rule) => {

@@ -14,9 +14,6 @@ catalog:
   "@effect/platform-node-shared": 4.2.2
   "@r_masseater/vpa": 0.7.0
   "@r_masseater/vpa-lintframe": 0.7.0
-  mdast-util-from-markdown: 2.1.0
-  mdast-util-frontmatter: 2.0.1
-  micromark-extension-frontmatter: 2.0.0
   minimatch: 11.0.21
   parse5: 8.1.1
   yaml: 2.9.1

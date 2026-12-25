@@ -11,25 +11,23 @@ declare module "vite" {
 export { y8, checkRepository, defineRule, definePlugin, nativePlugin } from "./linter.ts";
 export { linksIn } from "#/run-rules/index.ts";
 export { tag } from "#/native/index.ts";
+export { directoryOf, joinPath, normalized } from "./paths.ts";
 export {
   afterTitle,
   characterAt,
   codeTextOf,
   descendants,
   destinationOf,
-  directoryOf,
   externalDestinationOf,
   headingOf,
   headingsOf,
   internalDestinationOf,
   isImageBlock,
   isPublished,
-  joinPath,
   leadingBlocks,
   linksOf,
   localTargetOf,
   matchesAny,
-  normalized,
   plainText,
   proseNodes,
   sectionLevel,

@@ -4,7 +4,7 @@ use regex::Regex;
 
 static FRONT_MATTER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?m)\A((---[^\S\r\n\u{2028}\u{2029}]*$[\s\S]+?^---\s*)|(\+\+\+[^\S\r\n\u{2028}\u{2029}]*$[\s\S]+?^(\+\+\+|\.\.\.)\s*)|(\{[^\S\r\n\u{2028}\u{2029}]*$[\s\S]+?^\}\s*))(\n|\z)",
+        r"(?m)\A((---[^\S\r\n\u{2028}\u{2029}]*$(?<yaml>[\s\S]+?)^---\s*)|(\+\+\+[^\S\r\n\u{2028}\u{2029}]*$[\s\S]+?^(\+\+\+|\.\.\.)\s*)|(\{[^\S\r\n\u{2028}\u{2029}]*$[\s\S]+?^\}\s*))(\n|\z)",
     )
     .expect("front matter pattern")
 });
@@ -12,6 +12,7 @@ static FRONT_MATTER: LazyLock<Regex> = LazyLock::new(|| {
 pub struct Source {
     pub text: String,
     pub line_starts: Vec<usize>,
+    pub yaml: Option<(usize, usize)>,
     pub body_start: usize,
     pub body_line: usize,
     pub sanitized: String,
@@ -22,7 +23,7 @@ impl Source {
     pub fn new(raw: &str) -> Self {
         let without_bom = raw.strip_prefix('\u{feff}').unwrap_or(raw);
         let mut text = normalize_newlines(without_bom);
-        let mut body_start = FRONT_MATTER.find(&text).map_or(0, |m| m.end());
+        let (yaml, mut body_start) = front_matter(&text);
         if body_start > 0 && body_start == text.len() && !text.ends_with('\n') {
             text.push('\n');
             body_start = text.len();
@@ -44,6 +45,7 @@ impl Source {
         Self {
             text,
             line_starts,
+            yaml,
             body_start,
             body_line,
             sanitized,
@@ -102,6 +104,17 @@ impl Source {
 #[must_use]
 pub fn utf16_len(text: &str) -> usize {
     text.chars().map(char::len_utf16).sum()
+}
+
+fn front_matter(text: &str) -> (Option<(usize, usize)>, usize) {
+    let Some(found) = FRONT_MATTER.captures(text) else {
+        return (None, 0);
+    };
+    let yaml = found.name("yaml").map(|lines| {
+        let start = lines.start() + 1;
+        (start, start.max(lines.end() - 1))
+    });
+    (yaml, found.get_match().end())
 }
 
 fn normalize_newlines(text: &str) -> String {
@@ -185,6 +198,30 @@ mod tests {
         let source = Source::new("---\ntitle: x\n---\n# Heading\n");
         assert_eq!(source.body_line, 3);
         assert_eq!(source.line(3), "# Heading");
+        assert_eq!(
+            source.yaml.map(|(s, e)| &source.text[s..e]),
+            Some("title: x")
+        );
+    }
+
+    #[test]
+    fn finds_yaml_only_between_dashes() {
+        for (raw, yaml) in [
+            ("---\n---\n", Some("")),
+            ("---\n\n---", Some("")),
+            ("---\r\na: 1\r\nb: 2\r\n---", Some("a: 1\nb: 2")),
+            ("+++\na = 1\n+++\n", None),
+            ("{\n\"a\": 1\n}\n", None),
+            ("---\na: 1\n", None),
+            ("# A\n", None),
+        ] {
+            let source = Source::new(raw);
+            assert_eq!(
+                source.yaml.map(|(s, e)| &source.text[s..e]),
+                yaml,
+                "{raw:?}"
+            );
+        }
     }
 
     #[test]

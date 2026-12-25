@@ -3,7 +3,7 @@ import type { installAll } from "@r_masseater/vpa";
 import { Array as Arr, Effect, ManagedRuntime, Option, String as Str, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
-import { definePlugin, defineRule } from "./index.ts";
+import { definePlugin, defineRule, localTargetOf } from "./index.ts";
 import type { y8 } from "./index.ts";
 import { lintFiles } from "./testing.ts";
 
@@ -48,8 +48,47 @@ const frontmatterTitle = defineRule({
   }),
 });
 
+/** @hime5 y8.test.lint.manifest-rule */
+const guideManifest = defineRule({
+  meta: { description: "Names the package of the guide", readsOtherFiles: true },
+  create: (context) => ({
+    document: (): void => {
+      const { directory } = context.manifestOf("libs/b/docs/guide.md") ?? { directory: "nothing" };
+      context.report({ line: 1, message: directory });
+    },
+  }),
+});
+
+/** @hime5 y8.test.lint.link-rule */
+const linkTarget = defineRule({
+  meta: { description: "Links point to files", readsOtherFiles: true },
+  create: (context) => ({
+    link: (node): void => {
+      for (const target of Option.toArray(localTargetOf(context)(node))) {
+        context.report({ node, message: `${target} ${String(context.exists(target))}` });
+      }
+    },
+  }),
+});
+
 /** @hime5 y8.test.lint.local */
-const local = definePlugin({ rules: { "no-todo": noTodo, "frontmatter-title": frontmatterTitle } });
+const local = definePlugin({
+  rules: {
+    "no-todo": noTodo,
+    "frontmatter-title": frontmatterTitle,
+    "guide-manifest": guideManifest,
+    "link-target": linkTarget,
+  },
+});
+
+const messagesOf = (
+  files: Readonly<Record<string, string | Uint8Array>>,
+  rule: string,
+  argumentsOf: readonly string[] = [],
+): Effect.Effect<readonly string[], ToolError, Needs> =>
+  lintFiles(files, { plugins: { local }, rules: { [rule]: "error" } }, argumentsOf).pipe(
+    Effect.map(Arr.map(({ file, message }) => `${file} ${message}`)),
+  );
 
 const checkLines = (
   files: Readonly<Record<string, string | Uint8Array>>,
@@ -95,6 +134,48 @@ test("rules read the parsed YAML frontmatter", () =>
     );
 
     expect(found).toStrictEqual(["a.md:1:undefined local/frontmatter-title"]);
+  }).pipe(services.runPromise));
+
+test.each([
+  { form: "a file that ends at the fence", text: "---\ntitle: Hello\n---", title: "Hello" },
+  { form: "CRLF after a BOM", text: "\uFEFF---\r\ntitle: Hello\r\n---\r\n", title: "Hello" },
+  { form: "a wide space after a fence", text: "---\u3000\ntitle: Hello\n---\n", title: "Hello" },
+  { form: "an indented fence", text: "---\ntitle: |-\n  ---\n---\n", title: "---" },
+  { form: "TOML", text: "+++\ntitle = 'Hello'\n+++\n", title: "undefined" },
+  { form: "JSON", text: '{\n"title": "Hello"\n}\n', title: "undefined" },
+  { form: "a later line", text: "# A\n\n---\ntitle: Hello\n---\n", title: "undefined" },
+])("the frontmatter in $form gives $title", ({ text, title }) =>
+  Effect.gen(function* frontmatterForm() {
+    const messages = yield* messagesOf({ "a.md": text }, "local/frontmatter-title");
+
+    expect(messages).toStrictEqual([`a.md title ${title}`]);
+  }).pipe(services.runPromise),
+);
+
+test("a rule finds the package.json of a file that the run does not lint", () =>
+  Effect.gen(function* narrowed() {
+    const messages = yield* messagesOf(
+      {
+        "package.json": `{ "name": "root" }`,
+        "libs/b/package.json": `{ "name": "b" }`,
+        "libs/b/docs/guide.md": "# Guide\n",
+        "a.md": "# A\n",
+      },
+      "local/guide-manifest",
+      ["a.md"],
+    );
+
+    expect(messages).toStrictEqual(["a.md libs/b"]);
+  }).pipe(services.runPromise));
+
+test("a link reaches a file whose name holds the characters that a URL reserves", () =>
+  Effect.gen(function* reserved() {
+    const messages = yield* messagesOf(
+      { "docs/a#b?.md": "# B\n", "docs/index.md": "[t](a%23b%3F.md#top)\n" },
+      "local/link-target",
+    );
+
+    expect(messages).toStrictEqual(["docs/index.md docs/a#b?.md true"]);
   }).pipe(services.runPromise));
 
 test("overrides change the rules only for the files they match", () =>
