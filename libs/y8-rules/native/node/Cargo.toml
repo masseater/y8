@@ -16,7 +16,7 @@ vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe
 mimalloc = { version = "=3.7.3", features = ["local_dynamic_tls"] }
 
 [build-dependencies]
-napi-build = "=2.7.0"
+napi-build = "=2.8.0"
 
 [lints]
 workspace = true
