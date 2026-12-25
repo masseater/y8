@@ -593,7 +593,8 @@ impl Rule for Md038 {
                 report
                     .context(ctx.source.line_of(data_start), &context, true, false)
                     .range(ctx.source.column_of(column_offset), length)
-                    .replace(column_offset, column_offset + length, "");
+                    .replace(column_offset, column_offset + length, "")
+                    .keeping_meaning();
             }
             if end_count > 0 {
                 let end_offset = if remove_padding {
@@ -611,7 +612,8 @@ impl Rule for Md038 {
                         true,
                     )
                     .range(ctx.source.column_of(end_offset) - length, length)
-                    .replace(end_offset - length, end_offset, "");
+                    .replace(end_offset - length, end_offset, "")
+                    .keeping_meaning();
             }
         }
     }
@@ -838,13 +840,15 @@ fn emphasis_style(ctx: &Context<'_>, report: &mut Report, strong: bool, configur
         if style == "underscore" && (intraword(before) || intraword(after)) {
             continue;
         }
-        let marker = if style == "asterisk" { "*" } else { "_" };
+        let marker = if style == "asterisk" { "*" } else { "_" }.repeat(width);
+        let inner = &ctx.source.text[node.start + width..node.end - width];
         for start in [node.start, node.end - width] {
             report
                 .add(ctx.source.line_of(start))
                 .detail(format!("Expected: {style}; Actual: {markup}"))
                 .range(ctx.source.column_of(start), width)
-                .replace(start, start + width, marker.repeat(width));
+                .replace(node.start, node.end, format!("{marker}{inner}{marker}"))
+                .keeping_meaning();
         }
     }
 }

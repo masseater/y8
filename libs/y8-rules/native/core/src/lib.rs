@@ -4,6 +4,8 @@ mod rules;
 
 #[cfg(test)]
 mod conformance;
+#[cfg(test)]
+mod fixing;
 
 use rayon::prelude::*;
 use serde::Deserialize;

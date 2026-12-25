@@ -1,6 +1,6 @@
 use unicode_width::UnicodeWidthStr;
 
-use super::common::{blank_line_after, is_blank_line};
+use super::common::{insert_blank_lines, is_blank_at};
 use super::headings::{content_start, rule};
 use y8_core::Kind;
 pub use y8_core::parsed::{Piece, Row, Table};
@@ -255,24 +255,17 @@ impl Rule for Md058 {
     }
     fn check(&self, ctx: &Context<'_>, report: &mut Report) {
         let body = ctx.source.body_line;
-        let blank = |index: Option<usize>| {
-            index.is_none_or(|i| {
-                i < body || i >= ctx.source.line_count() || is_blank_line(ctx.line(i))
-            })
-        };
+        let blank = |line: Option<usize>| line.is_none_or(|at| at < body || is_blank_at(ctx, at));
         for table in tables(ctx) {
-            let start = table.rows.first().map_or(0, |row| row.start);
             if !blank(table.first.checked_sub(1)) {
-                let (at, _) = ctx.source.line_range(table.first);
-                report
-                    .context(table.first, ctx.line(table.first).trim(), false, false)
-                    .replace(at, at, blank_line_after(ctx, table.first, start));
+                let context = ctx.line(table.first).trim();
+                let finding = report.context(table.first, context, false, false);
+                insert_blank_lines(ctx, finding, table.first, 1);
             }
             if !blank(Some(table.last + 1)) {
-                let (at, _) = ctx.source.line_range(table.last + 1);
-                report
-                    .context(table.last, ctx.line(table.last).trim(), false, false)
-                    .replace(at, at, blank_line_after(ctx, table.last, start));
+                let context = ctx.line(table.last).trim();
+                let finding = report.context(table.last, context, false, false);
+                insert_blank_lines(ctx, finding, table.last + 1, 1);
             }
         }
     }

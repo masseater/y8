@@ -99,6 +99,7 @@ pub struct Finding {
     pub context: Option<String>,
     pub range: Option<(usize, usize)>,
     pub fix: Option<Edit>,
+    pub keeps_meaning: bool,
 }
 
 #[derive(Default)]
@@ -155,12 +156,17 @@ impl Finding {
         self
     }
 
+    pub const fn keeping_meaning(&mut self) -> &mut Self {
+        self.keeps_meaning = true;
+        self
+    }
+
     pub fn delete_line(&mut self, source: &Source, line: usize) -> &mut Self {
         let (start, end) = source.line_range(line);
-        if end < source.text.len() {
-            self.replace(start, end + 1, "")
+        if start > 0 {
+            self.replace(start - 1, end, "")
         } else {
-            self.replace(start.saturating_sub(1), end, "")
+            self.replace(start, source.text.len().min(end + 1), "")
         }
     }
 }

@@ -1,8 +1,10 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use super::blocks::code_blocks;
+use super::blocks::{code_blocks, fence_text};
 use super::common::{add_range, lines_of};
 use super::headings::rule;
+use super::lists::{content_of, lists};
+use super::move_block::move_block;
 use y8_core::Kind;
 use y8_core::{Context, Report, Rule, RuleMeta};
 
@@ -27,21 +29,29 @@ fn verbatim_lines(ctx: &Context<'_>) -> HashSet<usize> {
         }
     }
     for (_, node) in ctx.tree.iter() {
-        if matches!(node.kind, Kind::HtmlBlock) {
+        if matches!(node.kind, Kind::HtmlBlock | Kind::MathBlock) {
             let (first, last) = lines_of(ctx.source, node);
             if first < last {
                 add_range(&mut set, first + 1, last);
             }
         }
     }
-    for &(start, end) in &ctx.tree.math_blocks {
-        let first = ctx.source.line_of(start);
-        let last = ctx.source.line_of(end.saturating_sub(1).max(start));
-        if first < last {
-            add_range(&mut set, first + 1, last);
-        }
-    }
     set
+}
+
+fn blocks_by_place(ctx: &Context<'_>) -> HashMap<usize, (u32, usize)> {
+    let items = lists(ctx)
+        .iter()
+        .flat_map(|list| &list.items)
+        .map(|item| (item.marker, (item.id, content_of(item))));
+    let fences = code_blocks(ctx)
+        .iter()
+        .filter(|block| block.fenced)
+        .map(|block| {
+            let fence = ctx.source.line_range(block.first).1 - fence_text(ctx, block).len();
+            (fence, (block.id, fence))
+        });
+    items.chain(fences).collect()
 }
 
 impl Rule for Md027 {
@@ -63,9 +73,9 @@ impl Rule for Md027 {
             }
             set
         };
+        let blocks = blocks_by_place(ctx);
         let bytes = ctx.source.text.as_bytes();
-        let mut items: std::collections::HashMap<u32, Vec<(usize, usize)>> =
-            std::collections::HashMap::new();
+        let mut items: HashMap<u32, Vec<(usize, usize)>> = HashMap::new();
         for (id, node) in ctx.tree.iter() {
             if !matches!(node.kind, Kind::ListItem) {
                 continue;
@@ -129,10 +139,14 @@ impl Rule for Md027 {
                 {
                     continue;
                 }
-                report
+                let finding = report
                     .context(line, ctx.source.line(line), false, false)
-                    .range(ctx.source.column_of(ws_start), at - ws_start)
-                    .replace(ws_start, at, "");
+                    .range(ctx.source.column_of(ws_start), at - ws_start);
+                if let Some(&block) = blocks.get(&at) {
+                    move_block(ctx, finding, block, (ws_start, at), "");
+                } else {
+                    finding.replace(ws_start, at, "").keeping_meaning();
+                }
             }
         }
     }

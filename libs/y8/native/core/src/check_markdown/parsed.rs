@@ -53,6 +53,7 @@ pub struct ReferenceData {
 }
 
 pub struct Item {
+    pub id: u32,
     pub line: usize,
     pub marker: usize,
     pub value: (usize, usize),

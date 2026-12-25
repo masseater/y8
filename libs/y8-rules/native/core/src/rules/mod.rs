@@ -5,6 +5,7 @@ pub mod headings;
 pub mod inline;
 pub mod links;
 pub mod lists;
+mod move_block;
 pub mod names;
 pub mod quotes;
 pub mod tables;

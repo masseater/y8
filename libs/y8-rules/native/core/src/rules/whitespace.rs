@@ -1,14 +1,15 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use regex::Regex;
 
 use super::common::{
-    add_range, block_lines, definition_lines, ignored_block_lines, inline_math_spans,
+    add_range, block_lines, columns_of, definition_lines, ignored_block_lines, inline_math_spans,
     is_blank_line, is_code_block, lines_of,
 };
 use super::headings::rule;
 use super::inline::bare_urls;
+use super::lists::lists;
 use y8_core::Kind;
 use y8_core::utf16_len;
 use y8_core::{Context, Report, Rule, RuleMeta};
@@ -159,6 +160,12 @@ impl Rule for Md009 {
             }
         }
         let expected = if br_spaces < 2 { 0 } else { br_spaces };
+        let breaks: HashSet<usize> = ctx
+            .tree
+            .iter()
+            .filter(|(_, node)| matches!(node.kind, Kind::HardBreak))
+            .map(|(_, node)| ctx.source.line_of(node.start))
+            .collect();
         for index in ctx.source.body_lines() {
             let line = ctx.line(index);
             let trailing = utf16_len(line) - utf16_len(line.trim_end());
@@ -176,15 +183,51 @@ impl Rule for Md009 {
                     format!("Expected: 0 or {expected}; Actual: {trailing}")
                 };
                 let (_, end) = ctx.source.line_range(index);
-                let kept = line.len() - line.trim_end().len();
+                let written = line.len() - line.trim_end().len();
+                let kept = if breaks.contains(&index) { expected } else { 0 };
                 report
                     .add(index)
                     .detail(detail)
                     .range(column, trailing)
-                    .replace(end - kept, end, "");
+                    .replace(end - written, end, " ".repeat(kept))
+                    .keeping_meaning();
             }
         }
     }
+}
+
+fn after_indentation(ctx: &Context<'_>, from: usize) -> usize {
+    let (_, end) = ctx.source.line_range(ctx.source.line_of(from));
+    let rest = &ctx.source.text[from..end];
+    end - rest.trim_start_matches([' ', '\t', '>']).len()
+}
+
+fn indentation_ends(ctx: &Context<'_>) -> HashMap<usize, usize> {
+    let mut ends = HashMap::new();
+    for item in lists(ctx).iter().flat_map(|list| &list.items) {
+        let end = after_indentation(ctx, item.value.1 + 1);
+        ends.entry(item.line)
+            .and_modify(|last: &mut usize| *last = end.max(*last))
+            .or_insert(end);
+    }
+    let verbatim = ctx
+        .tree
+        .iter()
+        .filter(|(_, node)| matches!(node.kind, Kind::CodeBlock { .. } | Kind::HtmlBlock))
+        .flat_map(|(_, node)| node.children.iter().rev());
+    for &part in verbatim {
+        let node = ctx.tree.node(part);
+        let (first, last) = lines_of(ctx.source, node);
+        for line in first..=last {
+            let start = ctx.source.line_range(line).0.max(node.start);
+            let end = after_indentation(ctx, start);
+            let is_like_fence = ["```", "~~~"]
+                .iter()
+                .any(|fence| ctx.source.text[end..].starts_with(fence));
+            ends.insert(line, if is_like_fence { end } else { start });
+        }
+    }
+    ends
 }
 
 impl Rule for Md010 {
@@ -236,6 +279,11 @@ impl Rule for Md010 {
                 _ => {}
             }
         }
+        if !ctx.source.text.contains('\t') {
+            return;
+        }
+        let indentation_ends = indentation_ends(ctx);
+        let code = block_lines(ctx, is_code_block);
         for index in ctx.source.body_lines() {
             let line = ctx.line(index);
             let line_start = ctx.source.line_range(index).0;
@@ -251,15 +299,26 @@ impl Rule for Md010 {
                     after_start && before_end
                 });
                 if !overlaps {
+                    let place = line_start + start;
+                    let indenting = indentation_ends
+                        .get(&index)
+                        .copied()
+                        .unwrap_or_else(|| after_indentation(ctx, line_start))
+                        .saturating_sub(place)
+                        .min(length);
+                    let filled =
+                        columns_of(&line[..start + indenting]) - columns_of(&line[..start]);
+                    let is_trailing = line[start..].trim().is_empty() && !code.contains(&index);
+                    let (from, spaces) = if is_trailing {
+                        (line.trim_end().len(), 0)
+                    } else {
+                        (start, filled + (length - indenting) * spaces_per_tab)
+                    };
                     report
                         .add(index)
                         .detail(format!("Column: {column}"))
                         .range(column, length)
-                        .replace(
-                            line_start + start,
-                            line_start + start + length,
-                            " ".repeat(length * spaces_per_tab),
-                        );
+                        .replace(line_start + from, place + length, " ".repeat(spaces));
                 }
                 at = start + length;
             }
@@ -335,7 +394,7 @@ impl Rule for Md012 {
             if maximum < count {
                 report
                     .expected(index, &maximum.to_string(), &count.to_string())
-                    .map(|finding| finding.delete_line(ctx.source, index));
+                    .map(|finding| finding.delete_line(ctx.source, index).keeping_meaning());
             }
         }
     }

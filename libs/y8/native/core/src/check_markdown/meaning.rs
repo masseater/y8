@@ -1,0 +1,226 @@
+use crate::source::Source;
+use crate::tree::{Kind, Node, Tree};
+
+const VERBATIM_TAGS: [&str; 4] = ["<pre", "<script", "<style", "<textarea"];
+
+#[derive(Debug, PartialEq, Eq)]
+enum Part {
+    Open(Kind),
+    Close(Kind),
+    Words(String),
+    Lines(Vec<String>),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Meaning(Vec<Part>);
+
+impl Meaning {
+    pub fn of(source: &Source, tree: &Tree) -> Self {
+        let mut reader = Reader {
+            source,
+            tree,
+            parts: Vec::new(),
+            words: String::new(),
+        };
+        reader.read_children(tree.node(0));
+        reader.end_words();
+        Self(reader.parts)
+    }
+
+    pub fn of_text(text: &str) -> Self {
+        let source = Source::new(text);
+        let tree = Tree::parse(&source.text, source.body_start);
+        Self::of(&source, &tree)
+    }
+}
+
+struct Reader<'a> {
+    source: &'a Source,
+    tree: &'a Tree,
+    parts: Vec<Part>,
+    words: String,
+}
+
+fn joined(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn without_spelling(kind: &Kind) -> Kind {
+    match kind {
+        Kind::List { ordered, .. } => Kind::List {
+            ordered: *ordered,
+            start: None,
+        },
+        Kind::Link {
+            link,
+            destination,
+            title,
+            ..
+        } => Kind::Link {
+            link: *link,
+            destination: destination.clone(),
+            title: joined(title),
+            label: String::new(),
+        },
+        Kind::Image {
+            link,
+            destination,
+            title,
+            ..
+        } => Kind::Image {
+            link: *link,
+            destination: destination.clone(),
+            title: joined(title),
+            label: String::new(),
+        },
+        other => other.clone(),
+    }
+}
+
+impl Reader<'_> {
+    fn end_words(&mut self) {
+        let words = joined(&self.words);
+        self.words.clear();
+        if !words.is_empty() {
+            self.parts.push(Part::Words(words));
+        }
+    }
+
+    fn open(&mut self, kind: Kind) {
+        self.end_words();
+        let goes_on = matches!(kind, Kind::List { .. })
+            && matches!(self.parts.last(), Some(Part::Close(last)) if *last == kind);
+        if goes_on {
+            self.parts.pop();
+        } else {
+            self.parts.push(Part::Open(kind));
+        }
+    }
+
+    fn close(&mut self, kind: Kind) {
+        self.end_words();
+        self.parts.push(Part::Close(kind));
+    }
+
+    fn read_children(&mut self, node: &Node) {
+        for &child in &node.children {
+            self.read(self.tree.node(child));
+        }
+    }
+
+    fn read_lines(&mut self, node: &Node) {
+        let written: String = node
+            .children
+            .iter()
+            .map(|&child| self.tree.node(child))
+            .map(|part| &self.source.text[part.start..part.end])
+            .collect();
+        let lines = written.trim_end().split('\n').map(str::trim_end);
+        self.open(node.kind.clone());
+        self.parts
+            .push(Part::Lines(lines.map(str::to_owned).collect()));
+        self.close(node.kind.clone());
+    }
+
+    fn is_verbatim(&self, node: &Node) -> bool {
+        let written = self.source.text[node.start..node.end].trim_start();
+        VERBATIM_TAGS.iter().any(|tag| {
+            written
+                .get(..tag.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(tag))
+        })
+    }
+
+    fn read(&mut self, node: &Node) {
+        let written = &self.source.text[node.start..node.end];
+        match &node.kind {
+            Kind::Text | Kind::Html => self.words.push_str(written),
+            Kind::SoftBreak => self.words.push(' '),
+            Kind::Paragraph => {
+                self.end_words();
+                self.read_children(node);
+                self.end_words();
+            }
+            Kind::CodeBlock { .. } => self.read_lines(node),
+            Kind::HtmlBlock if self.is_verbatim(node) => self.read_lines(node),
+            Kind::Code | Kind::Math { .. } | Kind::MathBlock | Kind::InlineHtml => {
+                self.open(node.kind.clone());
+                let mut lines = written.trim_matches('`').split('\n');
+                self.words.push_str(lines.next().unwrap_or_default());
+                for line in lines {
+                    self.words.push(' ');
+                    self.words
+                        .push_str(line.trim_start_matches([' ', '\t', '>']));
+                }
+                self.close(node.kind.clone());
+            }
+            Kind::Strong
+                if let [only] = node.children[..]
+                    && self.tree.node(only).kind == Kind::Emphasis =>
+            {
+                self.open(Kind::Emphasis);
+                self.open(Kind::Strong);
+                self.read_children(self.tree.node(only));
+                self.close(Kind::Strong);
+                self.close(Kind::Emphasis);
+            }
+            kind => {
+                let kind = without_spelling(kind);
+                self.open(kind.clone());
+                self.read_children(node);
+                self.close(kind);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Meaning;
+
+    #[test]
+    fn a_document_says_the_same_in_another_layout() {
+        for (one, other) in [
+            ("- a\n- b\n", "* a\n\n*   b\n"),
+            ("- a\n* b\n", "- a\n- b\n"),
+            ("1. a\n", "7. a\n"),
+            ("a\nb\n", "a \n  b\n"),
+            ("- a\n\n      code\n", "-  a\n\n       code\n"),
+            ("- a\n\n\t  code\n", "- a\n\n      code\n"),
+            ("```\na \n\n```\n", "~~~\na\n~~~\n"),
+            ("> a\n", ">  a\n"),
+            ("<p>\n  a\n</p>\n", "<p>\na\n</p>\n"),
+            ("[a\nb](c \"d\n  e\")\n", "[a  b](c \"d\ne\")\n"),
+            ("`` a ``\n", "`a`\n"),
+            ("> `a\n> b`\n", "> `a\n>   b`\n"),
+            ("**_a_**\n", "***a***\n"),
+            ("```\na  \nb \n```\n", "```\na\nb\n```\n"),
+        ] {
+            assert_eq!(Meaning::of_text(one), Meaning::of_text(other), "{one:?}");
+        }
+    }
+
+    #[test]
+    fn a_document_says_something_else() {
+        for (one, other) in [
+            ("- a\n  - b\n", "- a\n- b\n"),
+            ("a\nb\n", "a\n\nb\n"),
+            ("a  \nb\n", "a\nb\n"),
+            ("- a\n", "1. a\n"),
+            ("- a\n\n      code\n", "- a\n\n       code\n"),
+            ("- a\n\n  b\n", "- a\n\nb\n"),
+            ("- a\n\n  > b\n", "- a\n\n> b\n"),
+            ("<pre>\na\n\nb\n</pre>\n", "<pre>\na\nb\n</pre>\n"),
+            ("*a*_b_\n", "*a**b*\n"),
+            ("**_a_ b**\n", "_**a** b_\n"),
+            ("```\na\n b\n```\n", "```\na\nb\n```\n"),
+            ("# a\n", "#a\n"),
+            ("[a](b)\n", "[a](c)\n"),
+            ("- [ ] a\n", "- [x] a\n"),
+            ("> `a\n> b`\n", "> `a > b`\n"),
+            ("```a\n```\n", "```b\n```\n"),
+        ] {
+            assert_ne!(Meaning::of_text(one), Meaning::of_text(other), "{one:?}");
+        }
+    }
+}

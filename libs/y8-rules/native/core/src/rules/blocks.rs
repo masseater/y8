@@ -2,13 +2,13 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::common::{blank_line_after, is_blank_line, lines_of};
+use super::common::{insert_blank_lines, is_blank_at, lines_of};
 use super::headings::{content_start, rule};
 use super::whitespace::{code_indented_lines, fence_closed};
 use y8_core::Kind;
 pub use y8_core::parsed::CodeBlock;
 use y8_core::utf16_len;
-use y8_core::{Context, Finding, Report, Rule, RuleMeta};
+use y8_core::{Context, Report, Rule, RuleMeta};
 
 rule!(
     Md014,
@@ -155,15 +155,6 @@ impl Rule for Md014 {
     }
 }
 
-fn separate(ctx: &Context<'_>, finding: &mut Finding, fence: usize, before: usize) {
-    let Some(indent) = ctx.source.line(fence).find(['`', '~']) else {
-        return;
-    };
-    let (start, _) = ctx.source.line_range(fence);
-    let (at, _) = ctx.source.line_range(before);
-    finding.replace(at, at, blank_line_after(ctx, fence, start + indent));
-}
-
 impl Rule for Md031 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
@@ -171,11 +162,7 @@ impl Rule for Md031 {
     fn check(&self, ctx: &Context<'_>, report: &mut Report) {
         let include_lists = ctx.bool_option("list_items", true);
         let body = ctx.source.body_line;
-        let blank = |index: i64| -> bool {
-            index < body as i64
-                || index as usize >= ctx.source.line_count()
-                || is_blank_line(ctx.line(index as usize))
-        };
+        let blank = |line: Option<usize>| line.is_none_or(|at| at < body || is_blank_at(ctx, at));
         for block in code_blocks(ctx).iter().filter(|b| b.fenced) {
             if !include_lists
                 && ctx
@@ -184,14 +171,14 @@ impl Rule for Md031 {
             {
                 continue;
             }
-            if !blank(block.first as i64 - 1) {
+            if !blank(block.first.checked_sub(1)) {
                 let finding =
                     report.context(block.first, ctx.line(block.first).trim(), false, false);
-                separate(ctx, finding, block.first, block.first);
+                insert_blank_lines(ctx, finding, block.first, 1);
             }
-            if !blank(block.last as i64 + 1) && !blank(block.last as i64) {
+            if !blank(Some(block.last + 1)) && !blank(Some(block.last)) {
                 let finding = report.context(block.last, ctx.line(block.last).trim(), false, false);
-                separate(ctx, finding, block.last, block.last + 1);
+                insert_blank_lines(ctx, finding, block.last + 1, 1);
             }
         }
     }
