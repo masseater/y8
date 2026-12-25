@@ -1,5 +1,6 @@
 import type { mergeOutcomes, installAll, defineTool } from "@r_masseater/vpa";
 import { Effect, FileSystem, Match, Path, Record as Rec } from "effect";
+import type { Scope } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { checkRepository } from "./linter.ts";
@@ -24,32 +25,72 @@ const bytesOf = (content: string | Uint8Array): Uint8Array =>
     Match.orElse((bytes) => bytes),
   );
 
-/** @stability experimental */
-export const lintFiles = (
-  files: Readonly<Record<string, string | Uint8Array>>,
-  settings: Y8Settings,
-  argumentsOf: readonly string[] = [],
-): Effect.Effect<
-  readonly Finding[],
-  ToolError,
-  FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner | ToolServices
-> =>
-  Effect.gen(function* temporaryRepository() {
-    const fileSystem = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const root = yield* fileSystem.makeTempDirectoryScoped();
-    for (const [name, content] of Rec.toEntries(files)) {
-      yield* fileSystem.makeDirectory(path.dirname(path.join(root, name)), { recursive: true });
-      yield* fileSystem.writeFile(path.join(root, name), bytesOf(content));
-    }
-    yield* spawner.exitCode(ChildProcess.make("git", ["init", "-q"], { cwd: root }));
-    const outcome = yield* checkRepository({
+type RepositoryServices =
+  | FileSystem.FileSystem
+  | Path.Path
+  | ChildProcessSpawner.ChildProcessSpawner
+  | ToolServices;
+
+/** @hime5 y8.testing.files */
+type Files = Readonly<Record<string, string | Uint8Array>>;
+
+/**
+ * @hime5 y8.testing.repository
+ * @stability experimental
+ */
+export interface TestRepository {
+  readonly root: string;
+  readonly write: (files: Files) => Effect.Effect<void, ToolError, RepositoryServices>;
+  readonly lint: (
+    settings: Y8Settings,
+    argumentsOf?: readonly string[],
+  ) => Effect.Effect<readonly Finding[], ToolError, RepositoryServices>;
+}
+
+const writeIn =
+  (root: string): TestRepository["write"] =>
+  (files) =>
+    Effect.gen(function* writeFiles() {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      for (const [name, content] of Rec.toEntries(files)) {
+        yield* fileSystem.makeDirectory(path.dirname(path.join(root, name)), { recursive: true });
+        yield* fileSystem.writeFile(path.join(root, name), bytesOf(content));
+      }
+    });
+
+const lintIn =
+  (root: string): TestRepository["lint"] =>
+  (settings, argumentsOf = []) =>
+    checkRepository({
       key: "y8",
       root,
       configFiles: [],
       settings,
       arguments: argumentsOf,
-    });
-    return outcome.findings;
-  }).pipe(Effect.scoped);
+    }).pipe(Effect.map(({ findings }) => findings));
+
+/** @stability experimental */
+export const testRepository = (
+  files: Files,
+): Effect.Effect<TestRepository, ToolError, RepositoryServices | Scope.Scope> =>
+  Effect.gen(function* temporaryRepository() {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const root = yield* fileSystem.makeTempDirectoryScoped();
+    const write = writeIn(root);
+    yield* write(files);
+    yield* spawner.exitCode(ChildProcess.make("git", ["init", "-q"], { cwd: root }));
+    return { root, write, lint: lintIn(root) };
+  });
+
+/** @stability experimental */
+export const lintFiles = (
+  files: Files,
+  settings: Y8Settings,
+  argumentsOf: readonly string[] = [],
+): Effect.Effect<readonly Finding[], ToolError, RepositoryServices> =>
+  testRepository(files).pipe(
+    Effect.flatMap(({ lint }) => lint(settings, argumentsOf)),
+    Effect.scoped,
+  );

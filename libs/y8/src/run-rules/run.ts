@@ -1,12 +1,13 @@
+import { once } from "@r_masseater/quinvaro";
 import type { mergeOutcomes } from "@r_masseater/vpa";
 import type { defineLinter } from "@r_masseater/vpa-lintframe";
-import { Array as Arr, Option, String as Str, pipe } from "effect";
+import { Array as Arr, Option, String as Str, Struct, pipe } from "effect";
 import type { Effect } from "effect";
 
 import type { MarkdownNode, Project, Report, Rule, Visitors } from "#/config/index.ts";
 import type { SourceView } from "#/native/index.ts";
 
-import { documentOf, once } from "./document.ts";
+import { documentOf } from "./document.ts";
 import type { Document } from "./document.ts";
 import { writtenEdit } from "./fix.ts";
 import { frontmatterOf } from "./frontmatter.ts";
@@ -19,14 +20,11 @@ type ActiveRule<Given> = Omit<
 > &
   Readonly<{ rule: Given }>;
 
-/** @hime5 y8.run.exit-suffix */
-const EXIT = ":exit";
-
 /** @hime5 y8.run.first-line */
 const FIRST_LINE = 1;
 
 /** @hime5 y8.run.line-break */
-const LINE_BREAK = /\r\n|\r|\n/u;
+const LINE_BREAK = "\n";
 
 /**
  * @hime5 y8.run.script-input
@@ -49,23 +47,15 @@ type OtherFiles = Pick<
 /** @hime5 y8.run.handler */
 type Handler = (node: MarkdownNode) => void;
 
-const handlerOf = (visitor: Visitors, key: keyof Visitors): Option.Option<Handler> =>
-  Option.fromNullishOr(visitor[key]);
-
-const visit = (visitors: readonly Visitors[], key: keyof Visitors, node: MarkdownNode): void => {
+const handlersIn = (visitors: readonly Visitors[]): ReadonlyMap<string, readonly Handler[]> => {
+  const handlers = new Map<string, Handler[]>();
   for (const visitor of visitors) {
-    for (const handler of Option.toArray(handlerOf(visitor, key))) {
-      handler(node);
+    for (const key of Struct.keys(visitor)) {
+      const given = Option.fromNullishOr(visitor[key]);
+      handlers.getOrInsertComputed(key, () => []).push(...Option.toArray(given));
     }
   }
-};
-
-const walk = (visitors: readonly Visitors[], node: MarkdownNode): void => {
-  visit(visitors, node.type, node);
-  for (const child of node.children) {
-    walk(visitors, child);
-  }
-  visit(visitors, `${node.type}${EXIT}`, node);
+  return handlers;
 };
 
 const columnOf = (
@@ -92,8 +82,15 @@ const messageOf = (report: Report): string =>
     }),
   );
 
+/** @hime5 y8.run.reporting */
+interface Reporting {
+  readonly path: string;
+  readonly document: Document;
+  readonly written: () => ReturnType<typeof writtenEdit>;
+}
+
 const findingOf =
-  ({ path, written }: ScriptInput, document: Document, rule: ActiveRule<Rule>) =>
+  ({ path, document, written }: Reporting, rule: ActiveRule<Rule>) =>
   (report: Report): Finding => {
     const position = pipe(
       Option.fromNullishOr(report.node),
@@ -118,7 +115,7 @@ const findingOf =
       length: report.length,
       fix: pipe(
         Option.fromNullishOr(report.fix),
-        Option.map(writtenEdit(written, document.positionOf)),
+        Option.map((edit) => written()(edit)),
         Option.getOrUndefined,
       ),
     };
@@ -160,12 +157,17 @@ const otherFilesOf = (
 const runOn = (input: ScriptInput, document: Document): readonly Finding[] => {
   const found: Finding[] = [];
   const text = input.source.text();
+  const reporting: Reporting = {
+    path: input.path,
+    document,
+    written: once(() => writtenEdit(input.written, document.positionOf)),
+  };
   const lines = once(() => Str.split(text, LINE_BREAK));
   const frontmatter = once(() => frontmatterOf(input.source.yaml()));
   const visitors = pipe(
     input.rules,
     Arr.map((rule) => {
-      const toDiagnostic = findingOf(input, document, rule);
+      const toDiagnostic = findingOf(reporting, rule);
       const others = otherFilesOf(input, rule);
       return rule.rule.create({
         filename: input.path,
@@ -193,7 +195,8 @@ const runOn = (input: ScriptInput, document: Document): readonly Finding[] => {
       });
     }),
   );
-  walk(visitors, document.root);
+  const handlers = handlersIn(visitors);
+  document.walk((key) => handlers.get(key) ?? []);
   return found;
 };
 

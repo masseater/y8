@@ -31,7 +31,4 @@ pub struct Directive {
     pub action: String,
     pub parameter: String,
     pub line: usize,
-    pub y8: bool,
-    pub start: usize,
-    pub end: usize,
 }

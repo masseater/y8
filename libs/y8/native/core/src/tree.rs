@@ -1,10 +1,8 @@
 use std::ops::Range;
 
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, LinkType, Options, Parser, Tag};
-use serde::Serialize;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinkKind {
     Inline,
     Reference,
@@ -15,8 +13,7 @@ pub enum LinkKind {
     Wiki,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
     Document,
     Paragraph,
@@ -77,8 +74,7 @@ pub enum Kind {
     Other,
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone)]
 pub struct Node {
     pub kind: Kind,
     pub start: usize,
@@ -87,8 +83,7 @@ pub struct Node {
     pub children: Vec<u32>,
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone)]
 pub struct Definition {
     pub label: String,
     pub destination: String,
@@ -96,8 +91,7 @@ pub struct Definition {
     pub end: usize,
 }
 
-#[derive(Debug, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Default)]
 pub struct Tree {
     pub nodes: Vec<Node>,
     pub definitions: Vec<Definition>,
@@ -105,8 +99,7 @@ pub struct Tree {
     pub undefined_references: Vec<UndefinedReference>,
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone)]
 pub struct UndefinedReference {
     pub label: String,
     pub link: LinkKind,
@@ -147,12 +140,22 @@ const fn level(level: HeadingLevel) -> u8 {
     }
 }
 
+fn opens_atx_heading(text: &str) -> bool {
+    let line = text.trim_start();
+    let rest = line.trim_start_matches('#');
+    (1..=6).contains(&(line.len() - rest.len()))
+        && rest
+            .chars()
+            .next()
+            .is_none_or(|next| matches!(next, ' ' | '\t' | '\n'))
+}
+
 fn container(tag: Tag<'_>, text: &str, range: &Range<usize>) -> Kind {
     match tag {
         Tag::Paragraph => Kind::Paragraph,
         Tag::Heading { level: l, .. } => Kind::Heading {
             level: level(l),
-            setext: !text[range.start..].trim_start().starts_with('#'),
+            setext: !opens_atx_heading(&text[range.start..]),
         },
         Tag::BlockQuote(_) => Kind::BlockQuote,
         Tag::CodeBlock(CodeBlockKind::Fenced(info)) => Kind::CodeBlock {
@@ -453,4 +456,36 @@ fn mask_math_flows(body: &str) -> (String, Vec<(usize, usize)>) {
     }
     let masked = String::from_utf8(masked).unwrap_or_else(|_| body.to_owned());
     (masked, blocks)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Kind, Tree};
+
+    #[test]
+    fn tells_the_two_forms_of_a_heading_apart() {
+        for (text, is_setext) in [
+            ("# a", false),
+            ("#\ta", false),
+            ("#", false),
+            ("  ## a", false),
+            ("> # a", false),
+            ("a\n===", true),
+            ("#a\n===", true),
+            ("  #a\n  ---", true),
+            ("####### a\n===", true),
+            ("> #a\n> ===", true),
+            ("#\u{a0}a\n===", true),
+        ] {
+            let setext: Vec<bool> = Tree::parse(text, 0)
+                .nodes
+                .iter()
+                .filter_map(|node| match node.kind {
+                    Kind::Heading { setext, .. } => Some(setext),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(setext, vec![is_setext], "{text:?}");
+        }
+    }
 }

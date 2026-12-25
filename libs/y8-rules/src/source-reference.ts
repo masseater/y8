@@ -53,11 +53,11 @@ const COMMIT = /^[0-9a-f]{40}$/u;
 
 /** @hime5 y8-rules.source-reference.github-reference */
 const GITHUB_REFERENCE =
-  /^github:(?<owner>[A-Za-z\d](?:[A-Za-z\d-]*[A-Za-z\d])?)\/(?<repo>[\w.-]+)(?:\/(?<path>[^#]+))?(?:#(?<symbol>.+))?$/u;
+  /^github:(?<owner>[A-Za-z\d](?:[A-Za-z\d-]*[A-Za-z\d])?)\/(?<repo>[\w.-]+)(?:\/(?<path>[^#]*))?(?:#(?<symbol>.+))?$/u;
 
 /** @hime5 y8-rules.source-reference.npm-reference */
 const NPM_REFERENCE =
-  /^npm:(?<name>(?:@[a-z\d~-][a-z\d._~-]*\/)?[a-z\d~-][a-z\d._~-]*)(?:@(?<version>\S+))?$/u;
+  /^npm:(?<name>(?:@[a-z\d~-][a-z\d._~-]*\/)?[a-z\d~-][a-z\d._~-]*)(?:@(?<version>.*))?$/u;
 
 /** @hime5 y8-rules.source-reference.exact-version */
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[\da-z.-]+)?(?:\+[\da-z.-]+)?$/iu;
@@ -84,15 +84,13 @@ const NO_PATH = "";
 export const GRAMMAR =
   "`github:<owner>/<repo>[/<path>][#<symbol>]` or `npm:<package>[@<version>]`, where the path names a file or directory of the default branch and the symbol is a declared name such as `Config` or `Config.validate`, and the version is an exact version such as `1.2.3` or a dist-tag such as `latest`";
 
+const isUsable = (segment: string): boolean => !UNUSABLE_SEGMENTS.has(segment);
+
 const pathProblem = (path: string): Option.Option<string> => {
-  const segments = Str.split(path, SEPARATOR);
+  const written = Option.getOrElse(Option.liftPredicate(path, Str.isNonEmpty), () => SEPARATOR);
   return Option.liftPredicate(
-    `The path ${path} has an empty, \`.\` or \`..\` segment or a trailing slash. Write the path from the repository root without a trailing slash.`,
-    () =>
-      pipe(
-        segments,
-        Arr.some((segment) => UNUSABLE_SEGMENTS.has(segment)),
-      ),
+    `The path ${written} has an empty, \`.\` or \`..\` segment or a trailing slash. Write the path from the repository root without a trailing slash.`,
+    () => !pipe(Str.split(path, SEPARATOR), Arr.every(isUsable)),
   );
 };
 
@@ -127,20 +125,27 @@ const githubReference = (destination: string): Result.Result<Reference, string> 
     Option.orElse(() => pipe(symbol, Option.flatMap(symbolProblem))),
     Option.orElse(() => pathlessSymbol(path, symbol)),
   );
-  if (Option.isSome(problem)) {
-    return Result.fail(problem.value);
-  }
+  const repository = Option.all({
+    owner: groupOf("owner")(found),
+    repo: pipe(found, groupOf("repo"), Option.filter(isUsable)),
+  });
   return pipe(
-    Option.all({ owner: groupOf("owner")(found), repo: groupOf("repo")(found) }),
-    Option.map(({ owner, repo }): Reference => ({
-      kind: "github",
-      owner,
-      repo,
-      path: Option.getOrElse(path, () => NO_PATH),
-      symbol,
-      ref: Option.none(),
-    })),
+    repository,
     Result.fromOption(() => `${destination} is not a repository path. Write ${GRAMMAR}.`),
+    Result.flatMap(({ owner, repo }) =>
+      Option.match(problem, {
+        onNone: (): Result.Result<Reference, string> =>
+          Result.succeed({
+            kind: "github",
+            owner,
+            repo,
+            path: Option.getOrElse(path, () => NO_PATH),
+            symbol,
+            ref: Option.none(),
+          }),
+        onSome: Result.fail,
+      }),
+    ),
   );
 };
 

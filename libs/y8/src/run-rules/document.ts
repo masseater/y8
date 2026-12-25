@@ -1,6 +1,7 @@
+import { once } from "@r_masseater/quinvaro";
 import { Array as Arr, Match, Option, pipe } from "effect";
 
-import type { MarkdownNode, Position } from "#/config/index.ts";
+import type { MarkdownNode, Position, Visitors } from "#/config/index.ts";
 import { FIELD, NODE_WORDS, TAG, TAGS } from "#/native/index.ts";
 import type { NodeType, SourceView } from "#/native/index.ts";
 
@@ -22,6 +23,9 @@ const TITLE = 1;
 /** @hime5 y8.document.label */
 const LABEL = 2;
 
+/** @hime5 y8.document.half */
+const HALF = 0.5;
+
 /** @hime5 y8.document.links */
 const LINKS = [
   "inline",
@@ -33,11 +37,14 @@ const LINKS = [
   "wiki",
 ] as const;
 
+type Handler = NonNullable<Visitors[NodeType]>;
+
 /** @hime5 y8.document.document */
 export interface Document {
   readonly root: MarkdownNode;
   readonly textOf: (node: MarkdownNode) => string;
   readonly positionOf: (offset: number) => Position;
+  readonly walk: (handlersOf: (key: keyof Visitors) => readonly Handler[]) => void;
 }
 
 /** @hime5 y8.document.data */
@@ -91,33 +98,12 @@ const dataOf = (fields: Fields): Data =>
     Match.orElse((): Data => ({})),
   );
 
-export const once = <Value>(make: () => Value): (() => Value) => {
-  const made: Value[] = [];
-  return () =>
-    pipe(
-      Arr.head(made),
-      Option.getOrElse(() => {
-        const value = make();
-        made.push(value);
-        return value;
-      }),
-    );
-};
-
 /** @hime5 y8.document.tree */
 interface Tree {
   readonly at: (id: number) => MarkdownNode;
+  readonly typeAt: (id: number) => NodeType;
   readonly field: (id: number, field: number) => number;
 }
-
-const linked =
-  (tree: Tree) =>
-  (plusOne: number): Option.Option<MarkdownNode> =>
-    pipe(
-      Option.some(plusOne),
-      Option.filter((value) => value !== NONE),
-      Option.map((value) => tree.at(value - NEXT)),
-    );
 
 const childrenOf = (tree: Tree, id: number): readonly MarkdownNode[] => {
   const found: MarkdownNode[] = [];
@@ -131,12 +117,16 @@ const childrenOf = (tree: Tree, id: number): readonly MarkdownNode[] => {
   return found;
 };
 
-const nodeOf = (tree: Tree, view: SourceView, id: number): MarkdownNode => {
-  const type = pipe(
-    TAGS,
-    Arr.get(tree.field(id, FIELD.tag)),
-    Option.getOrElse((): NodeType => TAG.other),
+const parentOf = (tree: Tree, id: number): MarkdownNode | undefined =>
+  pipe(
+    Option.some(tree.field(id, FIELD.parent)),
+    Option.filter((parent) => parent !== NONE),
+    Option.map((parent) => tree.at(parent - NEXT)),
+    Option.getOrUndefined,
   );
+
+const nodeOf = (tree: Tree, view: SourceView, id: number): MarkdownNode => {
+  const type = tree.typeAt(id);
   const children = once(() => childrenOf(tree, id));
   const data = once(() =>
     dataOf({
@@ -152,7 +142,7 @@ const nodeOf = (tree: Tree, view: SourceView, id: number): MarkdownNode => {
     start: tree.field(id, FIELD.start),
     end: tree.field(id, FIELD.end),
     get parent(): MarkdownNode | undefined {
-      return pipe(linked(tree)(tree.field(id, FIELD.parent)), Option.getOrUndefined);
+      return parentOf(tree, id);
     },
     get children(): readonly MarkdownNode[] {
       return children();
@@ -167,29 +157,85 @@ const treeOf = (view: SourceView): Tree => {
   const made = new Map<number, MarkdownNode>();
   const tree: Tree = {
     field: (id, field) => view.nodes[id * NODE_WORDS + field] ?? NONE,
+    typeAt: (id) => TAGS[tree.field(id, FIELD.tag)] ?? TAG.other,
     at: (id) => made.getOrInsertComputed(id, () => nodeOf(tree, view, id)),
   };
   return tree;
 };
 
+const callingIn = (
+  tree: Tree,
+  handlersOf: (type: NodeType) => readonly Handler[],
+): ((place: number) => void) => {
+  const handlers = new Map(
+    pipe(
+      TAGS,
+      Arr.map((type) => [type, handlersOf(type)]),
+    ),
+  );
+  return (place) => {
+    for (const handler of handlers.get(tree.typeAt(place - NEXT)) ?? []) {
+      handler(tree.at(place - NEXT));
+    }
+  };
+};
+
+const walkIn =
+  (tree: Tree): Document["walk"] =>
+  (handlersOf) => {
+    const enter = callingIn(tree, handlersOf);
+    const leave = callingIn(tree, (type) => handlersOf(`${type}:exit`));
+    const pending = [ROOT + NEXT];
+    const visit = (place: number): void => {
+      if (place > NONE) {
+        enter(place);
+        pending.push(-place, tree.field(place - NEXT, FIELD.firstChild));
+      }
+      if (place < NONE) {
+        leave(-place);
+        pending.push(tree.field(-place - NEXT, FIELD.nextSibling));
+      }
+    };
+    while (Arr.isArrayNonEmpty(pending)) {
+      visit(pending.pop() ?? NONE);
+    }
+  };
+
+const lineOf = (lineStarts: Uint32Array, offset: number): number => {
+  let line = NEXT;
+  let below = lineStarts.length;
+  while (line < below) {
+    const middle = Math.floor((line + below) * HALF);
+    if ((lineStarts[middle] ?? NONE) <= offset) {
+      line = middle + NEXT;
+    } else {
+      below = middle;
+    }
+  }
+  return line;
+};
+
 const positionIn =
   (view: SourceView) =>
   (offset: number): Position => {
-    const line = Math.max(
-      view.lineStarts.findLastIndex((start) => start <= offset),
-      ROOT,
-    );
-    const start = view.lineStarts[line] ?? NONE;
-    return { line: line + NEXT, column: view.slice(start, offset).length + NEXT };
+    const line = lineOf(view.lineStarts, offset);
+    const start = view.lineStarts[line - NEXT] ?? NONE;
+    return { line, column: view.slice(start, offset).length + NEXT };
   };
+
+const documentIn = (view: SourceView): Document => {
+  const tree = treeOf(view);
+  return {
+    root: tree.at(ROOT),
+    textOf: (node) => view.slice(node.start, node.end),
+    positionOf: positionIn(view),
+    walk: walkIn(tree),
+  };
+};
 
 export const documentOf = (view: SourceView): Option.Option<Document> =>
   pipe(
     Option.some(view),
     Option.filter(({ nodeCount }) => nodeCount !== NONE),
-    Option.map((source): Document => ({
-      root: treeOf(source).at(ROOT),
-      textOf: (node) => source.slice(node.start, node.end),
-      positionOf: positionIn(source),
-    })),
+    Option.map(documentIn),
   );

@@ -1273,8 +1273,6 @@ dependencies = [
  "napi-sys",
  "nohash-hasher",
  "rustc-hash",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -2874,8 +2872,8 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vpa-lintframe"
-version = "0.7.0"
-source = "git+https://github.com/masseater/vpa?tag=vpa-lintframe-v0.7.0#b74d1612c9f1c638ec1cabafb2ce394f012612a2"
+version = "0.8.0"
+source = "git+https://github.com/masseater/vpa?tag=vpa-lintframe-v0.8.0#910089573e07737b4df0045a10b7ad3a9f764e69"
 dependencies = [
  "init-tracing-opentelemetry",
  "napi",
@@ -3165,9 +3163,7 @@ name = "y8-core"
 version = "0.27.0"
 dependencies = [
  "pulldown-cmark",
- "rayon",
  "regex",
- "serde",
  "serde_json",
  "tracing",
 ]
@@ -3181,7 +3177,6 @@ dependencies = [
  "napi-build",
  "napi-derive",
  "rayon",
- "serde_json",
  "tracing",
  "vpa-lintframe",
  "y8-core",
@@ -3193,6 +3188,7 @@ version = "0.1.0"
 dependencies = [
  "agnix-core",
  "agnix-rules",
+ "rayon",
  "regex",
  "serde",
  "serde_json",
@@ -3207,10 +3203,7 @@ name = "y8-rules-node"
 version = "0.1.0"
 dependencies = [
  "mimalloc",
- "napi",
  "napi-build",
- "napi-derive",
- "serde_json",
  "vpa-lintframe",
  "y8-rules-core",
 ]

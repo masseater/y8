@@ -1,3 +1,4 @@
+use std::cell::OnceCell;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -15,7 +16,7 @@ pub struct Source {
     pub yaml: Option<(usize, usize)>,
     pub body_start: usize,
     pub body_line: usize,
-    pub sanitized: String,
+    sanitized: OnceCell<String>,
 }
 
 impl Source {
@@ -37,18 +38,13 @@ impl Source {
         );
         let body_line = line_starts.partition_point(|&start| start < body_start);
         let body_line = if body_start == 0 { 0 } else { body_line };
-        let sanitized = format!(
-            "{}{}",
-            &text[..body_start],
-            clear_html_comment_text(&text[body_start..])
-        );
         Self {
             text,
             line_starts,
             yaml,
             body_start,
             body_line,
-            sanitized,
+            sanitized: OnceCell::new(),
         }
     }
 
@@ -74,9 +70,17 @@ impl Source {
     }
 
     #[must_use]
+    pub fn sanitized(&self) -> &str {
+        self.sanitized.get_or_init(|| {
+            let (front_matter, body) = self.text.split_at(self.body_start);
+            format!("{front_matter}{}", clear_html_comment_text(body))
+        })
+    }
+
+    #[must_use]
     pub fn sanitized_line(&self, index: usize) -> &str {
         let (start, end) = self.line_range(index);
-        &self.sanitized[start..end]
+        &self.sanitized()[start..end]
     }
 
     #[must_use]
@@ -93,11 +97,6 @@ impl Source {
     #[must_use]
     pub const fn body_lines(&self) -> std::ops::Range<usize> {
         self.body_line..self.line_count()
-    }
-
-    #[must_use]
-    pub fn front_matter_lines(&self) -> Vec<&str> {
-        (0..self.body_line).map(|index| self.line(index)).collect()
     }
 }
 

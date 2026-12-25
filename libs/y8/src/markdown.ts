@@ -1,5 +1,6 @@
 import { Array as Arr, Option, Predicate, String as Str, pipe } from "effect";
 import { parseFragment } from "parse5";
+import type { DefaultTreeAdapterTypes } from "parse5";
 
 import type { MarkdownNode, RuleContext } from "#/config/index.ts";
 import { TAG } from "#/native/index.ts";
@@ -53,16 +54,35 @@ export interface Section {
   readonly blocks: readonly MarkdownNode[];
 }
 
-export const descendants = (node: MarkdownNode): readonly MarkdownNode[] => {
-  const found: MarkdownNode[] = [];
-  const pending: MarkdownNode[] = Arr.reverse(node.children);
-  while (Arr.isArrayNonEmpty(pending)) {
-    const next = pending.pop() ?? node;
-    found.push(next);
-    pending.push(...Arr.reverse(next.children));
-  }
-  return found;
+const nodesBelow =
+  (opens: (node: MarkdownNode) => boolean) =>
+  (top: MarkdownNode): readonly MarkdownNode[] => {
+    const found: MarkdownNode[] = [];
+    const pending: MarkdownNode[] = Arr.reverse(top.children);
+    while (Arr.isArrayNonEmpty(pending)) {
+      const next = pending.pop() ?? top;
+      found.push(next);
+      const below = pipe(
+        next.children,
+        Arr.filter(() => opens(next)),
+      );
+      for (const child of Arr.reverse(below)) {
+        pending.push(child);
+      }
+    }
+    return found;
+  };
+
+const rememberedBy = <Value>(
+  read: (node: MarkdownNode) => Value,
+): ((node: MarkdownNode) => Value) => {
+  const known = new WeakMap<MarkdownNode, Value>();
+  return (node) => known.getOrInsertComputed(node, () => read(node));
 };
+
+export const descendants: (node: MarkdownNode) => readonly MarkdownNode[] = rememberedBy(
+  nodesBelow(() => true),
+);
 
 const isTextual = (node: MarkdownNode): boolean => node.type === TAG.text || node.type === TAG.code;
 
@@ -154,30 +174,40 @@ const isBadge = (node: MarkdownNode): boolean =>
     ),
   );
 
-const isHtmlImages = (html: string): boolean => {
-  const { childNodes } = parseFragment(html);
-  let hasImage = false;
-  for (const child of childNodes) {
-    if (child.nodeName === "img") {
-      hasImage = true;
-    } else if (!(
-      child.nodeName === "#text" &&
-      "value" in child &&
-      Str.isEmpty(Str.trim(child.value))
-    )) {
-      return false;
-    }
-  }
-  return hasImage;
+const isBlankText = (node: DefaultTreeAdapterTypes.ChildNode): boolean =>
+  node.nodeName === "#text" && "value" in node && Str.isEmpty(Str.trim(node.value));
+
+const holdsOnly =
+  (name: string) =>
+  (html: string): boolean => {
+    const written = pipe(parseFragment(html).childNodes, Arr.filter(Predicate.not(isBlankText)));
+    return (
+      Arr.isArrayNonEmpty(written) &&
+      pipe(
+        written,
+        Arr.every(({ nodeName }) => nodeName === name),
+      )
+    );
+  };
+
+const isHtmlOf = (name: string): ((context: RuleContext) => (node: MarkdownNode) => boolean) => {
+  const isOnly = holdsOnly(name);
+  return (context) => (node) => node.type === TAG.htmlBlock && isOnly(context.textOf(node));
 };
+
+const isHtmlImages = isHtmlOf("img");
+
+const isHtmlComments = isHtmlOf("#comment");
 
 export const isImageBlock =
   (context: RuleContext) =>
   (node: MarkdownNode): boolean =>
-    isBadge(node) || (node.type === TAG.htmlBlock && isHtmlImages(context.textOf(node)));
+    isBadge(node) || isHtmlImages(context)(node);
 
-export const leadingBlocks = (context: RuleContext): readonly MarkdownNode[] =>
-  pipe(context.root.children, Arr.dropWhile(isBadge));
+export const leadingBlocks = (context: RuleContext): readonly MarkdownNode[] => {
+  const isShown = Predicate.not(isHtmlComments(context));
+  return pipe(context.root.children, Arr.filter(isShown), Arr.dropWhile(isBadge));
+};
 
 export const titleOf = (context: RuleContext): Option.Option<Heading> =>
   pipe(
@@ -236,13 +266,13 @@ export const localTargetOf =
   (node: MarkdownNode): Option.Option<string> =>
     pipe(internalDestinationOf(node), Option.flatMap(linkTarget(context.filename)));
 
-const isInCode = (node: MarkdownNode): boolean =>
-  pipe(
-    Option.fromNullishOr(node.parent),
-    Option.exists((parent) => parent.type === TAG.codeBlock || isInCode(parent)),
-  );
+const nodesOutsideCode = rememberedBy(nodesBelow((node) => node.type !== TAG.codeBlock));
 
-export const proseNodes = nodesWhere((node) => node.type === TAG.text && !isInCode(node));
+export const proseNodes = ({ root }: RuleContext): readonly MarkdownNode[] =>
+  pipe(
+    nodesOutsideCode(root),
+    Arr.filter((node) => node.type === TAG.text),
+  );
 
 /** @hime5 y8.markdown.skill-file */
 const SKILL_DIRECTORY = "skills";

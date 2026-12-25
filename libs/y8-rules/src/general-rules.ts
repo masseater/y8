@@ -1,3 +1,4 @@
+import { includesAny } from "@r_masseater/quinvaro";
 import {
   characterAt,
   defineRule,
@@ -22,6 +23,9 @@ const BACKSLASH = "\\";
 
 /** @hime5 y8-rules.general-rules.next-line */
 const NEXT_LINE = 1;
+
+/** @hime5 y8-rules.general-rules.next-character */
+const NEXT_CHARACTER = 1;
 
 /** @hime5 y8-rules.general-rules.home-prefixes */
 const HOME_PREFIXES: readonly string[] = ["/home/", "/Users/"];
@@ -113,70 +117,62 @@ const homeAt = (line: string, at: number): boolean =>
 const windowsHomeAt = (line: string, at: number): boolean =>
   isAsciiLetter(characterAt(line, at)) && Str.startsWith(WINDOWS_HOME, at + NEXT_LINE)(line);
 
+const hasHome = includesAny([...HOME_PREFIXES, WINDOWS_HOME]);
+
 const hasLocalPath = (line: string): boolean =>
+  hasHome(line) &&
   Arr.some(
     Arr.makeBy(line.length, (at) => at),
     (at) => opensPath(line, at) && (homeAt(line, at) || windowsHomeAt(line, at)),
   );
 
-const runWhile = (characters: readonly string[], keep: (character: string) => boolean): number =>
-  pipe(
-    Arr.findFirstIndex(characters, (character) => !keep(character)),
-    Option.getOrElse(() => characters.length),
-  );
+const endOfRun = (text: string, from: number, keep: (character: string) => boolean): number => {
+  let end = from;
+  while (end < text.length && keep(characterAt(text, end))) {
+    end += NEXT_CHARACTER;
+  }
+  return end;
+};
 
 const topLevelOf = (label: string): string =>
-  Str.slice(FIRST, runWhile(Str.split(label, ""), isAsciiLetter))(label);
+  Str.slice(FIRST, endOfRun(label, FIRST, isAsciiLetter))(label);
 
-const domainIn = (run: string): Option.Option<string> => {
-  const labels = Str.split(run, DOT);
+const domainAtStart = (text: string): Option.Option<string> => {
+  const labels = Str.split(Str.slice(FIRST, endOfRun(text, FIRST, isDomainCharacter))(text), DOT);
   return pipe(
-    Arr.makeBy(labels.length, (at) => at),
-    Arr.reverse,
-    Arr.findFirst(
-      (at) =>
-        at > FIRST &&
-        Arr.every(Arr.take(labels, at), Str.isNonEmpty) &&
-        topLevelOf(itemAt(labels, at)).length >= TOP_LEVEL_MINIMUM,
-    ),
+    labels,
+    Arr.takeWhile(Str.isNonEmpty),
+    Arr.findLastIndex((label, at) => at > FIRST && topLevelOf(label).length >= TOP_LEVEL_MINIMUM),
     Option.map((at) => Arr.join([...Arr.take(labels, at), topLevelOf(itemAt(labels, at))], DOT)),
   );
 };
 
-/** @hime5 y8-rules.general-rules.found-email */
-interface FoundEmail {
-  readonly email: string;
-  readonly end: number;
-}
-
-const emailAt = (text: string, from: number, at: number): Option.Option<FoundEmail> => {
-  const before = Arr.reverse(Str.split(Str.slice(from, at)(text), ""));
-  const kept = Arr.take(before, runWhile(before, isLocalCharacter));
-  const local = Arr.join(Arr.reverse(kept), "");
-  const after = Str.split(Str.slice(at + AT_SIGN.length)(text), "");
-  const run = Arr.join(Arr.take(after, runWhile(after, isDomainCharacter)), "");
-  return pipe(
-    domainIn(run),
-    Option.filter(() => Str.isNonEmpty(local)),
-    Option.map((domain) => ({
-      email: `${local}${AT_SIGN}${domain}`,
-      end: at + AT_SIGN.length + domain.length,
-    })),
-  );
+const localPartAtEnd = (text: string): string => {
+  let start = text.length;
+  while (start > FIRST && isLocalCharacter(characterAt(text, start - NEXT_CHARACTER))) {
+    start -= NEXT_CHARACTER;
+  }
+  return Str.slice(start)(text);
 };
 
-const emailsFrom = (text: string, from: number): readonly string[] => {
-  const sign = pipe(Str.slice(from)(text), Str.indexOf(AT_SIGN));
-  return Option.match(sign, {
-    onNone: () => [],
-    onSome: (offset) => {
-      const at = from + offset;
-      return Option.match(emailAt(text, from, at), {
-        onNone: () => emailsFrom(text, at + AT_SIGN.length),
-        onSome: ({ email, end }) => Arr.prepend(emailsFrom(text, end), email),
-      });
-    },
-  });
+const emailsIn = (text: string): readonly string[] => {
+  const parts = Str.split(text, AT_SIGN);
+  const [, found] = pipe(
+    Arr.zip(parts, Arr.drop(parts, NEXT_CHARACTER)),
+    Arr.mapAccum("", (used, [before, after]) => {
+      const local = localPartAtEnd(Str.slice(used.length)(before));
+      const domain = pipe(
+        domainAtStart(after),
+        Option.filter(() => Str.isNonEmpty(local)),
+      );
+      const email = pipe(
+        domain,
+        Option.map((name) => `${local}${AT_SIGN}${name}`),
+      );
+      return [Option.getOrElse(domain, () => ""), email];
+    }),
+  );
+  return Arr.getSomes(found);
 };
 
 const wordsOf = (text: string): readonly string[] =>
@@ -186,7 +182,12 @@ const wordsOf = (text: string): readonly string[] =>
     Arr.map(({ segment }) => segment),
   );
 
+const mayHoldPlaceholder = includesAny([...PLACEHOLDER_WORDS, ...PLACEHOLDER_PHRASE]);
+
 const hasPlaceholder = (text: string): boolean => {
+  if (!mayHoldPlaceholder(text)) {
+    return false;
+  }
   const words = wordsOf(text);
   return (
     pipe(
@@ -288,8 +289,6 @@ export const noLocalPath: Rule = defineRule({
     },
   }),
 });
-
-const emailsIn = (text: string): readonly string[] => emailsFrom(text, FIRST);
 
 /** @hime5 y8-rules.general-rules.no-email */
 export const noEmail: Rule = defineRule({

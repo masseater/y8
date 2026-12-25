@@ -10,13 +10,14 @@ publish = false
 [dependencies]
 agnix-core = "=0.66.2"
 agnix-rules = "=0.66.2"
+rayon = "=1.12.0"
 tracing = "=0.1.45"
 regex = "=1.13.2"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.157", features = ["preserve_order"] }
 unicode-width = "=0.2.3"
 y8-core = { path = "../../../y8/native/core" }
-vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.7.0" }
+vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.8.0" }
 
 [lints]
 workspace = true

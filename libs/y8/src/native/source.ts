@@ -1,3 +1,4 @@
+import { once } from "@r_masseater/quinvaro";
 import {
   stringWords,
   wordBytes,
@@ -6,6 +7,7 @@ import {
   spanText,
   wordsOf,
 } from "@r_masseater/vpa-lintframe/addon";
+import { String as Str } from "effect";
 
 /** @hime5 y8.source.empty */
 const EMPTY = 0;
@@ -125,12 +127,24 @@ export interface SourceView {
 }
 
 /** @hime5 y8.source.decoder */
-const decoder = new TextDecoder();
+const decoder = new TextDecoder(UTF8, { ignoreBOM: true });
 
 const padded = (length: number): number => Math.ceil(length / wordBytes()) * wordBytes();
 
-const decode = (from: Uint8Array, start: number, end: number): string =>
-  decoder.decode(from.subarray(start, end));
+type Written = Pick<SourceView, "text" | "slice">;
+
+const writtenIn = (bytes: Uint8Array): Written => {
+  const text = once(() => decoder.decode(bytes));
+  return {
+    text,
+    slice: (start, end): string => {
+      if (text().length === bytes.length) {
+        return Str.slice(start, end)(text());
+      }
+      return decoder.decode(bytes.subarray(start, end));
+    },
+  };
+};
 
 export const sourceView = (raw: Uint8Array): SourceView => {
   const buffer = aligned(raw);
@@ -141,16 +155,15 @@ export const sourceView = (raw: Uint8Array): SourceView => {
   const stringsAt = HEADER_WORDS + nodeCount * NODE_WORDS;
   const linesAt = stringsAt + stringCount * stringWords();
   const textAt = (linesAt + lineCount) * wordBytes();
-  const bytes = buffer.subarray(textAt, textAt + textLength);
+  const written = writtenIn(buffer.subarray(textAt, textAt + textLength));
   const blob = buffer.subarray(textAt + padded(textLength));
   const stringAt = spanText(words(stringsAt, stringCount * stringWords()))(blob, UTF8)(EMPTY, BYTE);
   return {
     nodeCount,
     nodes: words(HEADER_WORDS, nodeCount * NODE_WORDS),
     lineStarts: words(linesAt, lineCount),
-    text: () => decoder.decode(bytes),
-    yaml: () => decode(bytes, yamlStart, yamlEnd),
-    slice: (start, end) => decode(bytes, start, end),
+    ...written,
+    yaml: () => written.slice(yamlStart, yamlEnd),
     stringAt,
   };
 };

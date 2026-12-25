@@ -120,10 +120,18 @@ The TODO list format is described below.
 <!-- y8-enable docs/no-placeholder -->
 ```
 
-The `y8-` comments stop any rule by its id, between the two comments and from the column of the finding.
-The markdownlint spelling `markdownlint-disable MD033` works for the rules of markdownlint by their number, name or tag.
-A `y8-` comment with no name stops every rule.
-Set `reportUnusedDirectives: true` to report a `y8-` comment that stops nothing as `y8/unused-directive`.
+A `y8-` comment stops the rules whose ids it names, or every rule when it names none.
+
+| Comment                | Where it stops them                                                                             |
+| ---------------------- | ----------------------------------------------------------------------------------------------- |
+| `y8-disable`           | from the end of the comment to the next `y8-enable` that names the rule or names none           |
+| `y8-disable-line`      | on its own line                                                                                 |
+| `y8-disable-next-line` | on the next line that holds text; blank lines and lines with only such comments are passed over |
+
+A finding without a column belongs to its whole line, so a comment on that line stops it.
+A comment inside a code block or a code span is code and stops nothing.
+The markdownlint spelling `markdownlint-disable MD033` works for the rules of markdownlint by their number, name or tag, and `markdownlint-disable-file` and the other comments of markdownlint work only in that spelling.
+Set `reportUnusedDirectives: true` to report each id in a `y8-` comment that stops nothing as `y8/unused-directive`.
 Set `inlineConfig: false` to ignore all such comments.
 
 ### Run the command

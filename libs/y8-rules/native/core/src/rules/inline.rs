@@ -498,7 +498,7 @@ impl Rule for Md037 {
                 for &[start, end] in matching.as_chunks::<2>().0 {
                     let start_line = ctx.source.line_of(start);
                     let (_, start_line_end) = ctx.source.line_range(start_line);
-                    let after = &ctx.source.sanitized[start + marker.len()..start_line_end];
+                    let after = &ctx.source.sanitized()[start + marker.len()..start_line_end];
                     let space = after.len() - after.trim_start().len();
                     if space > 0 && after.len() > space {
                         let first = &after
@@ -514,7 +514,7 @@ impl Rule for Md037 {
                     }
                     let end_line = ctx.source.line_of(end);
                     let (end_line_start, _) = ctx.source.line_range(end_line);
-                    let before = &ctx.source.sanitized[end_line_start..end];
+                    let before = &ctx.source.sanitized()[end_line_start..end];
                     let trimmed = before.trim_end();
                     let space = before.len() - trimmed.len();
                     if space > 0 && !trimmed.is_empty() {

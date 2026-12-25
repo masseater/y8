@@ -184,14 +184,14 @@ oracleProperty({
   owns: ["src/source-reference.ts#parseReference", "src/source-reference.ts#describeReference"],
   law: {
     statement:
-      "A github: destination is read into its owner, repository, path and symbol, and written the same again, exactly when no segment of its path is empty, . or .., its symbol is a declared name and a symbol has a path before it. Otherwise the message names the first of these that fails.",
+      "A github: destination is read into its owner, repository, path and symbol, and written the same again, exactly when its repository is not . or .., no segment of its path is empty, . or .., its symbol is a declared name and a symbol has a path before it. Otherwise the message names the first of these that fails.",
     authority: AUTHORITY,
-    limits: "Owners and repositories come from a list of names that GitHub accepts.",
+    limits: "Owners come from a list of names that GitHub accepts.",
   },
   histories: {
     arbitrary: record({
       owner: constantFrom("o", "owner", "r-masseater", "0x"),
-      repo: constantFrom("r", "repo", "masseater.dev", "a_b-c"),
+      repo: constantFrom("r", "repo", "masseater.dev", "a_b-c", ".github", ".", ".."),
       segments: array(anySegment, PATH_LENGTH),
       symbols: array(symbol, AT_MOST_ONE),
     }),
@@ -201,7 +201,7 @@ oracleProperty({
   model: ({ owner, repo, segments, symbols }) => {
     const path = after("/", segments);
     const refusal = firstRefusal([
-      [path === "/", REASON.repository],
+      [isUnusable(repo), REASON.repository],
       [pipe(segments, Arr.some(isUnusable)), REASON.path],
       [pipe(symbols, Arr.some(isLineNumber)), REASON.line],
       [!pipe(symbols, Arr.every(isDeclaredName)), REASON.name],
@@ -234,6 +234,7 @@ const versionCharacter = constantFrom("1", "0", ".", "-", "+", "a", "B", "^", "_
 /** @hime5 y8-rules.test.source-reference.version */
 const version = oneof(
   constantFrom("4.0.0-beta.9", "0.64.1", "latest", "next", "1.2.3+build.5", "^4", ">=4.0.0", "4"),
+  constantFrom("", " ", "1.2.3 beta", "latest "),
   string({ ...TEXT_LENGTH, unit: versionCharacter }),
 );
 
@@ -271,7 +272,7 @@ oracleProperty({
     statement:
       "An npm: destination is read into its package name and version, and written the same again, exactly when the name is a package name and the version, if there is one, is an exact version or a dist-tag.",
     authority: AUTHORITY,
-    limits: "Versions are not empty and hold no white space.",
+    limits: "Names and versions are short.",
   },
   histories: {
     arbitrary: record({

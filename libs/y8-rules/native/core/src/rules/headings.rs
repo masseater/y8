@@ -200,7 +200,7 @@ struct AtxParts<'a> {
 fn atx_parts<'a>(ctx: &'a Context<'_>, heading: &Heading) -> AtxParts<'a> {
     let node = ctx.tree.node(heading.id);
     let (line_start, line_end) = ctx.source.line_range(heading.first);
-    let text = &ctx.source.sanitized[node.start..line_end];
+    let text = &ctx.source.sanitized()[node.start..line_end];
     let column = utf16_len(&ctx.source.text[line_start..node.start]) + 1;
     let open = text.len() - text.trim_start_matches('#').len();
     let after = &text[open..];
