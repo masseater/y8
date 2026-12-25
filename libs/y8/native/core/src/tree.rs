@@ -96,6 +96,7 @@ pub struct Definition {
 #[derive(Debug, Default)]
 pub struct Tree {
     pub nodes: Vec<Node>,
+    pub said_over_lines: BTreeMap<u32, String>,
     pub definitions: Vec<Definition>,
     pub undefined_references: Vec<UndefinedReference>,
 }
@@ -228,6 +229,25 @@ fn leaf_kind(event: Event<'_>) -> Kind {
     }
 }
 
+fn marker_at(text: &str, start: usize) -> usize {
+    let written = &text[start..];
+    start + written.len() - written.trim_start_matches([' ', '\t', '\n', '>']).len()
+}
+
+fn said_over_lines(leaf: &Event<'_>, written: &str) -> Option<String> {
+    match leaf {
+        Event::Code(said)
+        | Event::InlineHtml(said)
+        | Event::InlineMath(said)
+        | Event::DisplayMath(said)
+            if written.contains('\n') =>
+        {
+            Some(said.to_string())
+        }
+        _ => None,
+    }
+}
+
 fn breaks_the_line(line_end: &str) -> bool {
     line_end.starts_with('\\') || line_end.trim_end_matches(['\r', '\n']).ends_with("  ")
 }
@@ -334,6 +354,7 @@ impl Tree {
             nodes[parent as usize].children.push(id);
             id
         };
+        let mut over_lines = BTreeMap::new();
         let mut math_ends = BTreeMap::new();
         let mut in_math = false;
         for (event, range) in parser.into_offset_iter() {
@@ -350,6 +371,10 @@ impl Tree {
                     in_math = true;
                 }
                 Event::Start(tag) => {
+                    let range = match tag {
+                        Tag::List(_) | Tag::Item => marker_at(body, range.start)..range.end,
+                        _ => range,
+                    };
                     let kind = container(tag, body, &range);
                     let id = push(&mut nodes, &stack, kind, range);
                     stack.push(id);
@@ -361,7 +386,9 @@ impl Tree {
                     push(&mut nodes, &stack, Kind::SoftBreak, range);
                 }
                 leaf => {
-                    push(&mut nodes, &stack, leaf_kind(leaf), range);
+                    let said = said_over_lines(&leaf, &body[range.clone()]);
+                    let id = push(&mut nodes, &stack, leaf_kind(leaf), range);
+                    over_lines.extend(said.map(|said| (id, said)));
                 }
             }
         }
@@ -373,6 +400,7 @@ impl Tree {
         (
             Self {
                 nodes,
+                said_over_lines: over_lines,
                 definitions,
                 undefined_references: broken.into_inner(),
             },
@@ -558,6 +586,35 @@ mod tests {
                 breaks,
                 "{text:?}"
             );
+        }
+    }
+
+    #[test]
+    fn a_list_and_its_items_start_at_a_marker() {
+        for text in [
+            "- a\n\t- b\n\t- c\n",
+            "1.\ta\n\n\t- b\n\n\t\tc\n\t- d\n",
+            "> - a\n>\t- b\n",
+            "- a\n\n  \t+ b\n",
+            "- a\n  - b\n",
+            "  * a\n* b\n",
+        ] {
+            let tree = Tree::parse(text, 0);
+            let markers = text.matches(['-', '+', '*', '1']).count();
+            let items = tree
+                .iter()
+                .filter(|(_, node)| matches!(node.kind, Kind::ListItem))
+                .count();
+            assert_eq!(items, markers, "{text:?}");
+            for (id, node) in tree.iter() {
+                if matches!(node.kind, Kind::List { .. } | Kind::ListItem) {
+                    assert!(
+                        text[node.start..].starts_with(['-', '+', '*', '1']),
+                        "{text:?} {id} {}",
+                        node.start
+                    );
+                }
+            }
         }
     }
 

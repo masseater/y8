@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::sync::LazyLock;
 
@@ -201,7 +202,7 @@ fn collect_definitions(ctx: &Context<'_>, data: &mut ReferenceData) {
             ));
         }
     }
-    let known: std::collections::HashSet<usize> = definitions.iter().map(|d| d.0).collect();
+    let known: HashSet<usize> = definitions.iter().map(|d| d.0).collect();
     let mut lines: Vec<usize> = definition_lines(ctx)
         .iter()
         .copied()
@@ -235,26 +236,30 @@ impl Rule for Md052 {
             .strings_option("ignored_labels")
             .unwrap_or_else(|| vec!["x".to_owned()]);
         let data = reference_data(ctx);
-        let mut entries: Vec<(&String, &Vec<Usage>)> = data.references.iter().collect();
-        entries.extend(data.shortcuts.iter().filter(|(label, _)| {
+        let shortcuts = data.shortcuts.iter().filter(|(label, _)| {
             shortcut_syntax || data.undefined_footnotes.contains(label.as_str())
-        }));
-        for (label, usages) in entries {
-            if data.definitions.contains_key(label) || ignored.contains(label) {
-                continue;
-            }
-            for usage in usages {
-                let line = ctx.source.line_of(usage.start);
-                let line_end = ctx.source.line_range(line).1;
-                let context = &ctx.source.text[usage.start..usage.end.min(line_end)];
-                report
-                    .add(line)
-                    .detail(format!(
-                        "Missing link or image reference definition: \"{label}\""
-                    ))
-                    .context(context)
-                    .range(ctx.source.column_of(usage.start), utf16_len(context));
-            }
+        });
+        let mut missing: Vec<(&Usage, &str)> = data
+            .references
+            .iter()
+            .chain(shortcuts)
+            .filter(|(label, _)| {
+                !data.definitions.contains_key(label.as_str()) && !ignored.contains(label)
+            })
+            .flat_map(|(label, usages)| usages.iter().map(|usage| (usage, label.as_str())))
+            .collect();
+        missing.sort_unstable_by_key(|&(usage, label)| (usage.start, usage.end, label));
+        for (usage, label) in missing {
+            let line = ctx.source.line_of(usage.start);
+            let line_end = ctx.source.line_range(line).1;
+            let context = &ctx.source.text[usage.start..usage.end.min(line_end)];
+            report
+                .add(line)
+                .detail(format!(
+                    "Missing link or image reference definition: \"{label}\""
+                ))
+                .context(context)
+                .range(ctx.source.column_of(usage.start), utf16_len(context));
         }
     }
 }
@@ -268,20 +273,18 @@ impl Rule for Md053 {
             .strings_option("ignored_definitions")
             .unwrap_or_else(|| vec!["//".to_owned()]);
         let data = reference_data(ctx);
-        let several_lines = |line: usize| {
-            ctx.tree.definitions.iter().any(|definition| {
-                let (start, end) = (definition.start, definition.end);
-                let written = ctx.source.text[start..end].trim_end().len();
-                ctx.source.line_of(start) == line
-                    && ctx.source.line_of(start + written.saturating_sub(1)) > line
-            })
-        };
-        let is_footnote = |line: usize| {
-            ctx.tree.iter().any(|(_, node)| {
-                matches!(node.kind, Kind::FootnoteDefinition { .. })
-                    && ctx.source.line_of(node.start) == line
-            })
-        };
+        let several_lines = ctx.tree.definitions.iter().filter_map(|definition| {
+            let (start, end) = (definition.start, definition.end);
+            let written = ctx.source.text[start..end].trim_end().len();
+            let line = ctx.source.line_of(start);
+            (ctx.source.line_of(start + written.saturating_sub(1)) > line).then_some(line)
+        });
+        let footnotes = ctx
+            .tree
+            .iter()
+            .filter(|(_, node)| matches!(node.kind, Kind::FootnoteDefinition { .. }))
+            .map(|(_, node)| ctx.source.line_of(node.start));
+        let kept: HashSet<usize> = several_lines.chain(footnotes).collect();
         let mut emit = |line: usize, detail: String| {
             let text = ctx.source.line(line);
             let finding = report
@@ -289,10 +292,7 @@ impl Rule for Md053 {
                 .detail(detail)
                 .context(ellipsify(text, false, false))
                 .range(1, utf16_len(text));
-            if !DEFINITION.replace(text, "").trim().is_empty()
-                && !several_lines(line)
-                && !is_footnote(line)
-            {
+            if !DEFINITION.replace(text, "").trim().is_empty() && !kept.contains(&line) {
                 finding.delete_line(ctx.source, line);
             }
         };
@@ -870,12 +870,46 @@ static ENTITY: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"&(?:#\d+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);").expect("entity")
 });
 
+fn compute_label_parts(ctx: &Context<'_>) -> Vec<u32> {
+    let mut parts: Vec<u32> = ctx
+        .tree
+        .iter()
+        .filter(|(_, node)| {
+            matches!(
+                node.kind,
+                Kind::SoftBreak
+                    | Kind::HardBreak
+                    | Kind::Code
+                    | Kind::InlineHtml
+                    | Kind::Math { .. }
+                    | Kind::Text
+                    | Kind::Link {
+                        link: LinkKind::Autolink | LinkKind::Email,
+                        ..
+                    }
+            )
+        })
+        .map(|(id, _)| id)
+        .collect();
+    parts.sort_by_key(|&id| ctx.tree.node(id).start);
+    parts
+}
+
 fn valid_label_text(ctx: &Context<'_>, start: usize, end: usize) -> Option<String> {
     let source = ctx.source.text.as_str();
     let mut pieces: Vec<(usize, usize, String)> = Vec::new();
     let mut verbatim_until = 0;
-    for (_, node) in ctx.tree.iter() {
-        if node.start < start || node.end > end || node.start < verbatim_until {
+    let parts = ctx
+        .cache
+        .label_parts
+        .get_or_init(|| compute_label_parts(ctx));
+    let first = parts.partition_point(|&id| ctx.tree.node(id).start < start);
+    let inside = parts[first..]
+        .iter()
+        .map(|&id| ctx.tree.node(id))
+        .take_while(|node| node.start <= end);
+    for node in inside {
+        if node.end > end || node.start < verbatim_until {
             continue;
         }
         let piece = match &node.kind {
@@ -903,7 +937,6 @@ fn valid_label_text(ctx: &Context<'_>, start: usize, end: usize) -> Option<Strin
         };
         pieces.push((node.start, node.end, piece));
     }
-    pieces.sort_by_key(|piece| piece.0);
     let mut text = String::new();
     let mut at = start;
     for (piece_start, piece_end, piece) in pieces {

@@ -2,10 +2,10 @@ import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import type { mergeOutcomes, installAll } from "@r_masseater/vpa";
 import type { y8 } from "@r_masseater/y8";
 import { lintFiles } from "@r_masseater/y8/testing";
-import { Array as Arr, Effect, ManagedRuntime, Order, String as Str, pipe } from "effect";
+import { Array as Arr, Effect, ManagedRuntime, Option, Order, String as Str, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
-import { recommended } from "./index.ts";
+import { documents, recommended } from "./index.ts";
 
 type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
 
@@ -348,3 +348,32 @@ test("Rust and TypeScript rules give the fix in the text of the file", () =>
       { rule: "markdownlint/MD010", fix: { range: [tab, tab + "\t".length], text: "" } },
     ]);
   }).pipe(services.runPromise));
+
+test.each([
+  {
+    name: "code in the text of the link",
+    written: "[see `](a\\b.md)` x](a\\b.md)",
+    fixed: "[see `](a\\b.md)` x](a/b.md)",
+  },
+  {
+    name: "a title with the same letters",
+    written: String.raw`![é](a\b.md "](a\b.md")`,
+    fixed: String.raw`![é](a/b.md "](a\b.md")`,
+  },
+  { name: "no text", written: String.raw`![](a\b.md)`, fixed: "![](a/b.md)" },
+])("the forward slash fix changes only the destination: $name", ({ written, fixed }) =>
+  Effect.gen(function* onlyDestination() {
+    const findings = yield* lintFiles(
+      { "a.md": `# A\n\n${written}\n` },
+      { extends: [documents()], rules: { "docs/link-target-exists": "off" } },
+    );
+
+    expect(
+      pipe(
+        findings,
+        Arr.flatMap(({ fix }) => Option.toArray(Option.fromNullishOr(fix))),
+        Arr.map(({ text }) => text),
+      ),
+    ).toStrictEqual([fixed]);
+  }).pipe(services.runPromise),
+);

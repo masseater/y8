@@ -18,8 +18,13 @@ type MarkdownNode = Parameters<typeof descendants>[0];
 
 type Rule = Parameters<typeof defineRule>[0];
 
+type RuleContext = Parameters<Rule["create"]>[0];
+
 /** @hime5 y8-rules.general-rules.backslash */
 const BACKSLASH = "\\";
+
+/** @hime5 y8-rules.general-rules.label-end */
+const LABEL_END = "]";
 
 /** @hime5 y8-rules.general-rules.next-line */
 const NEXT_LINE = 1;
@@ -273,15 +278,35 @@ export const sourceReference: Rule = defineRule({
 const hasBackslash = (node: MarkdownNode): boolean =>
   pipe(internalDestinationOf(node), Option.exists(Str.includes(BACKSLASH)));
 
-const forwardSlashed = (node: MarkdownNode, written: string): Option.Option<string> =>
+const labelEndIn = ({ textOf }: RuleContext, node: MarkdownNode): number =>
   pipe(
-    internalDestinationOf(node),
-    Option.map((destination) => `](${destination}`),
-    Option.filter((target) => Str.includes(target)(written)),
-    Option.map((target) =>
-      Arr.join(Str.split(target)(written), Str.replaceAll(BACKSLASH, SLASH)(target)),
-    ),
+    Arr.last(node.children),
+    Option.map(({ end }) => textOf({ ...node, end }).length),
+    Option.orElse(() => Str.indexOf(LABEL_END)(textOf(node))),
+    Option.getOrElse(() => FIRST),
   );
+
+const forwardSlashed =
+  (context: RuleContext) =>
+  (node: MarkdownNode): Option.Option<string> => {
+    const written = context.textOf(node);
+    const labelEnd = labelEndIn(context, node);
+    return pipe(
+      internalDestinationOf(node),
+      Option.map((destination) => `${LABEL_END}(${destination}`),
+      Option.filter((target) => Str.startsWith(target, labelEnd)(written)),
+      Option.map((target) =>
+        Arr.join(
+          [
+            Str.slice(FIRST, labelEnd)(written),
+            Str.replaceAll(BACKSLASH, SLASH)(target),
+            Str.slice(labelEnd + target.length)(written),
+          ],
+          "",
+        ),
+      ),
+    );
+  };
 
 /** @hime5 y8-rules.general-rules.link-forward-slash */
 export const linkForwardSlash: Rule = defineRule({
@@ -291,9 +316,8 @@ export const linkForwardSlash: Rule = defineRule({
       for (const node of pipe(linksOf(context), Arr.filter(hasBackslash))) {
         const message = String.raw`Use / instead of \ in link paths`;
         const { start, end } = node;
-        const written = context.textOf(node);
         const fix = pipe(
-          forwardSlashed(node, written),
+          forwardSlashed(context)(node),
           Option.map((text) => ({ fix: { start, end, text } })),
           Option.getOrElse(() => ({})),
         );

@@ -44,10 +44,7 @@ rule!(
 
 fn item(ctx: &Context<'_>, id: u32) -> Item {
     let bytes = ctx.source.text.as_bytes();
-    let mut marker = ctx.tree.node(id).start;
-    while matches!(bytes.get(marker), Some(b' ' | b'\t' | b'\n' | b'>')) {
-        marker += 1;
-    }
+    let marker = ctx.tree.node(id).start;
     let mut value_end = marker;
     while bytes.get(value_end).is_some_and(u8::is_ascii_digit) {
         value_end += 1;

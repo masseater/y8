@@ -198,6 +198,9 @@ fn a_fix_that_would_change_the_document_is_not_given() {
         ("MD030", "1.  a\n\n     ```sh\n    \tb\n     ```\n"),
         ("MD030", "1)  1. a\n    #\n   b\n"),
         ("MD049", "*a*_b_\n"),
+        ("MD027", ">>a```\n>     >#```\n"),
+        ("MD027", ">>$a\n>     >b$\n"),
+        ("MD027", ">>a <b\n>     >c>\n"),
     ] {
         assert_eq!(
             fixed(&linter(&[name], Value::Null), written).as_deref(),
@@ -284,4 +287,53 @@ fn a_second_run_of_the_fixes_finds_nothing_to_change() {
             "{written:?}"
         );
     }
+}
+
+#[test]
+fn the_labels_without_a_definition_are_reported_from_left_to_right() {
+    let written = "[a][] ![b][] [c][c] [^d] [e][f] [g][]\n";
+    let found = linter(&["MD052"], Value::Null).lint("a.md", written);
+    let columns: Vec<usize> = found
+        .iter()
+        .filter_map(|(finding, _)| finding.range.map(|(column, _)| column))
+        .collect();
+    assert_eq!(columns, [1, 7, 14, 21, 26, 33]);
+}
+
+const MANY: usize = 4_000;
+
+#[test]
+fn a_document_with_many_findings_is_corrected() {
+    for (name, piece, expected) in [
+        ("MD022", "# a\nb\n\n", "# a\n\nb\n\n"),
+        (
+            "MD031",
+            "a\n```\nb\n```\nc\n\n",
+            "a\n\n```\nb\n```\n\nc\n\n",
+        ),
+        ("MD032", "a\n- b\n# c\n\n", "a\n\n- b\n\n# c\n\n"),
+        (
+            "MD058",
+            "a\n\n|b|\n|-|\n# c\n\n",
+            "a\n\n|b|\n|-|\n\n# c\n\n",
+        ),
+        ("MD052", "[a *b*][c]\n\n", "[a *b*][c]\n\n"),
+    ] {
+        assert_eq!(
+            fixed(&linter(&[name], Value::Null), &piece.repeat(MANY)),
+            Some(expected.repeat(MANY)),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_document_with_many_unused_definitions_is_corrected() {
+    let numbered = |write: fn(usize) -> String| (0..MANY).map(write).collect::<Vec<_>>().concat();
+    let written = numbered(|at| format!("[a{at}]: b\n[^c{at}]: d\n\n"));
+    let expected = numbered(|at| format!("[^c{at}]: d\n\n"));
+    assert_eq!(
+        fixed(&linter(&["MD053"], Value::Null), &written),
+        Some(expected)
+    );
 }

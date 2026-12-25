@@ -36,6 +36,8 @@ pub struct Cache<'a> {
     pub tables: OnceCell<Vec<Table>>,
     pub lists: OnceCell<Vec<List>>,
     pub ignored_blocks: OnceCell<HashSet<usize>>,
+    pub quotes_over_line_ends: OnceCell<Vec<usize>>,
+    pub label_parts: OnceCell<Vec<u32>>,
     pub definition_lines: OnceCell<HashSet<usize>>,
 }
 

@@ -1,10 +1,10 @@
 import { once } from "@r_masseater/quinvaro";
-import type { mergeOutcomes } from "@r_masseater/vpa";
+import { toolFailed } from "@r_masseater/vpa";
+import type { installAll, mergeOutcomes } from "@r_masseater/vpa";
 import type { defineLinter } from "@r_masseater/vpa-lintframe";
-import { Array as Arr, Option, String as Str, Struct, pipe } from "effect";
-import type { Effect } from "effect";
+import { Array as Arr, Effect, Option, String as Str, Struct, pipe } from "effect";
 
-import type { MarkdownNode, Project, Report, Rule, Visitors } from "#/config/index.ts";
+import type { MarkdownNode, Project, Report, Rule, RuleContext, Visitors } from "#/config/index.ts";
 import type { SourceView } from "#/native/index.ts";
 
 import { documentOf } from "./document.ts";
@@ -13,6 +13,8 @@ import { writtenEdit } from "./fix.ts";
 import { frontmatterOf } from "./frontmatter.ts";
 
 type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
+
+type ToolError = Effect.Error<typeof installAll>;
 
 type ActiveRule<Given> = Omit<
   Effect.Success<ReturnType<ReturnType<typeof defineLinter>["resolve"]>>[number],
@@ -40,18 +42,33 @@ export interface ScriptInput {
 }
 
 type OtherFiles = Pick<
-  Parameters<Rule["create"]>[0],
+  RuleContext,
   "exists" | "filesUnder" | "manifest" | "manifestOf" | "readText"
 >;
 
 /** @hime5 y8.run.handler */
 type Handler = (node: MarkdownNode) => void;
 
-const handlersIn = (visitors: readonly Visitors[]): ReadonlyMap<string, readonly Handler[]> => {
+/** @hime5 y8.run.visiting */
+interface Visiting {
+  readonly rule: string;
+  readonly visitors: Visitors;
+}
+
+const handlersIn = (
+  visiting: readonly Visiting[],
+  starts: (rule: string) => void,
+): ReadonlyMap<string, readonly Handler[]> => {
   const handlers = new Map<string, Handler[]>();
-  for (const visitor of visitors) {
-    for (const key of Struct.keys(visitor)) {
-      const given = Option.fromNullishOr(visitor[key]);
+  for (const { rule, visitors } of visiting) {
+    for (const key of Struct.keys(visitors)) {
+      const given = pipe(
+        Option.fromNullishOr(visitors[key]),
+        Option.map((handler): Handler => (node) => {
+          starts(rule);
+          handler(node);
+        }),
+      );
       handlers.getOrInsertComputed(key, () => []).push(...Option.toArray(given));
     }
   }
@@ -154,8 +171,11 @@ const otherFilesOf = (
   };
 };
 
-const runOn = (input: ScriptInput, document: Document): readonly Finding[] => {
-  const found: Finding[] = [];
+const contextsIn = (
+  input: ScriptInput,
+  document: Document,
+  add: (finding: Finding) => void,
+): ((rule: ActiveRule<Rule>) => RuleContext) => {
   const text = input.source.text();
   const reporting: Reporting = {
     path: input.path,
@@ -164,47 +184,79 @@ const runOn = (input: ScriptInput, document: Document): readonly Finding[] => {
   };
   const lines = once(() => Str.split(text, LINE_BREAK));
   const frontmatter = once(() => frontmatterOf(input.source.yaml()));
-  const visitors = pipe(
+  return (rule) => {
+    const toFinding = findingOf(reporting, rule);
+    const others = otherFilesOf(input, rule);
+    return {
+      filename: input.path,
+      get frontmatter(): RuleContext["frontmatter"] {
+        return frontmatter();
+      },
+      exists: others.exists,
+      filesUnder: others.filesUnder,
+      get manifest(): RuleContext["manifest"] {
+        return others.manifest;
+      },
+      manifestOf: others.manifestOf,
+      readText: others.readText,
+      text,
+      get lines(): RuleContext["lines"] {
+        return lines();
+      },
+      options: rule.options,
+      root: document.root,
+      textOf: document.textOf,
+      positionOf: document.positionOf,
+      report: (report): void => {
+        add(toFinding(report));
+      },
+    };
+  };
+};
+
+const runOn = (
+  input: ScriptInput,
+  document: Document,
+  starts: (rule: string) => void,
+): readonly Finding[] => {
+  const found: Finding[] = [];
+  const contextOf = contextsIn(input, document, (finding) => {
+    found.push(finding);
+  });
+  const visiting = pipe(
     input.rules,
-    Arr.map((rule) => {
-      const toDiagnostic = findingOf(reporting, rule);
-      const others = otherFilesOf(input, rule);
-      return rule.rule.create({
-        filename: input.path,
-        get frontmatter() {
-          return frontmatter();
-        },
-        exists: others.exists,
-        filesUnder: others.filesUnder,
-        get manifest() {
-          return others.manifest;
-        },
-        manifestOf: others.manifestOf,
-        readText: others.readText,
-        text,
-        get lines() {
-          return lines();
-        },
-        options: rule.options,
-        root: document.root,
-        textOf: document.textOf,
-        positionOf: document.positionOf,
-        report: (report) => {
-          found.push(toDiagnostic(report));
-        },
-      });
+    Arr.map((rule): Visiting => {
+      starts(rule.id);
+      return { rule: rule.id, visitors: rule.rule.create(contextOf(rule)) };
     }),
   );
-  const handlers = handlersIn(visitors);
+  const handlers = handlersIn(visiting, starts);
   document.walk((key) => handlers.get(key) ?? []);
   return found;
 };
 
+const runNaming = (
+  input: ScriptInput,
+  document: Document,
+): Effect.Effect<readonly Finding[], ToolError> =>
+  Effect.suspend(() => {
+    let running = "";
+    return Effect.try({
+      try: () =>
+        runOn(input, document, (rule) => {
+          running = rule;
+        }),
+      catch: (cause) => toolFailed(`The rule ${running} on ${input.path}`)(cause),
+    });
+  });
+
 /** @stability experimental */
-export const runScriptRules = (input: ScriptInput): readonly Finding[] =>
+export const runScriptRules = (input: ScriptInput): Effect.Effect<readonly Finding[], ToolError> =>
   pipe(
     documentOf(input.source),
     Option.filter(() => Arr.isReadonlyArrayNonEmpty(input.rules)),
-    Option.map((document) => runOn(input, document)),
-    Option.getOrElse((): readonly Finding[] => []),
+    Option.match({
+      onNone: () => Effect.succeed([]),
+      onSome: (document) => runNaming(input, document),
+    }),
   );

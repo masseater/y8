@@ -126,17 +126,35 @@ fn quote_marks(line: &str, quotes: usize) -> String {
     marks.trim_end().to_owned()
 }
 
+fn compute_quotes_over_line_ends(ctx: &Context<'_>) -> Vec<usize> {
+    let lines = ctx.source.line_count();
+    let mut opening = vec![0; lines + 1];
+    let mut closing = vec![0; lines + 1];
+    for (_, node) in ctx.tree.iter() {
+        if matches!(node.kind, Kind::BlockQuote) {
+            let (first, last) = lines_of(ctx.source, node);
+            opening[first] += 1;
+            closing[last] += 1;
+        }
+    }
+    let mut open = 0;
+    opening
+        .into_iter()
+        .zip(closing)
+        .map(|(opened, closed)| {
+            open += opened;
+            open -= closed;
+            open
+        })
+        .collect()
+}
+
 pub fn insert_blank_lines(ctx: &Context<'_>, finding: &mut Finding, before: usize, count: usize) {
     let around = [before - 1, before];
     let quotes = ctx
-        .tree
-        .iter()
-        .filter(|(_, node)| {
-            let (first, last) = lines_of(ctx.source, node);
-            matches!(node.kind, Kind::BlockQuote)
-                && around.iter().all(|line| (first..=last).contains(line))
-        })
-        .count();
+        .cache
+        .quotes_over_line_ends
+        .get_or_init(|| compute_quotes_over_line_ends(ctx))[before - 1];
     let marks = around
         .map(|line| quote_marks(ctx.source.line(line), quotes))
         .into_iter()

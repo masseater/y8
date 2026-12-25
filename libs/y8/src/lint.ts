@@ -93,31 +93,32 @@ const scriptFindings = (
   outputs: readonly ReadOutput[],
   rules: readonly ActiveRule<Rule>[],
 ): Effect.Effect<readonly Finding[], ToolError> =>
-  Effect.suspend(() => {
+  Effect.gen(function* scriptFindingsIn() {
     const undeclared = new Set<string>();
-    const findings = pipe(
+    const findings = yield* Effect.forEach(
       outputs,
-      Arr.flatMap((output) =>
+      (output) =>
         pipe(
           Option.fromNullishOr(output.source),
-          Option.map((source) =>
-            runScriptRules({
-              path: output.path,
-              written: output.text ?? "",
-              source: sourceView(source),
-              rules,
-              project,
-              noteUndeclared: (rule) => {
-                undeclared.add(rule);
-              },
-            }),
-          ),
-          Option.getOrElse((): readonly Finding[] => []),
+          Option.match({
+            onNone: () => Effect.succeed<readonly Finding[]>([]),
+            onSome: (source) =>
+              runScriptRules({
+                path: output.path,
+                written: output.text ?? "",
+                source: sourceView(source),
+                rules,
+                project,
+                noteUndeclared: (rule) => {
+                  undeclared.add(rule);
+                },
+              }),
+          }),
         ),
-      ),
+      { concurrency: 1 },
     );
-    return Arr.match(Arr.fromIterable(undeclared), {
-      onEmpty: () => Effect.succeed(findings),
+    return yield* Arr.match(Arr.fromIterable(undeclared), {
+      onEmpty: () => Effect.succeed(Arr.flatten(findings)),
       onNonEmpty: (ids) =>
         Effect.fail(toolFailed("y8")(`${UNDECLARED_READ}: ${Arr.join(ids, ", ")}`)),
     });

@@ -21,11 +21,11 @@ impl Meaning {
             tree,
             parts: Vec::new(),
             words: String::new(),
-            steps: vec![Step::Read(tree.node(0))],
+            steps: vec![Step::Read(0)],
         };
         while let Some(step) = reader.steps.pop() {
             match step {
-                Step::Read(node) => reader.read(node),
+                Step::Read(id) => reader.read(id),
                 Step::EndWords => reader.end_words(),
                 Step::Close(kind) => reader.close(kind),
             }
@@ -40,8 +40,8 @@ impl Meaning {
     }
 }
 
-enum Step<'a> {
-    Read(&'a Node),
+enum Step {
+    Read(u32),
     EndWords,
     Close(Kind),
 }
@@ -51,7 +51,7 @@ struct Reader<'a> {
     tree: &'a Tree,
     parts: Vec<Part>,
     words: String,
-    steps: Vec<Step<'a>>,
+    steps: Vec<Step>,
 }
 
 fn joined(text: &str) -> String {
@@ -90,7 +90,7 @@ fn without_spelling(kind: &Kind) -> Kind {
     }
 }
 
-impl<'a> Reader<'a> {
+impl Reader<'_> {
     fn end_words(&mut self) {
         let words = joined(&self.words);
         self.words.clear();
@@ -116,10 +116,8 @@ impl<'a> Reader<'a> {
     }
 
     fn read_children(&mut self, node: &Node) {
-        let tree = self.tree;
         let children = node.children.iter().rev();
-        self.steps
-            .extend(children.map(|&child| Step::Read(tree.node(child))));
+        self.steps.extend(children.map(|&child| Step::Read(child)));
     }
 
     fn read_lines(&mut self, node: &Node) {
@@ -145,7 +143,8 @@ impl<'a> Reader<'a> {
         })
     }
 
-    fn read(&mut self, node: &'a Node) {
+    fn read(&mut self, id: u32) {
+        let node = self.tree.node(id);
         let written = &self.source.text[node.start..node.end];
         match &node.kind {
             Kind::Text | Kind::Html => self.words.push_str(written),
@@ -157,9 +156,16 @@ impl<'a> Reader<'a> {
             }
             Kind::CodeBlock { .. } => self.read_lines(node),
             Kind::HtmlBlock if self.is_verbatim(node) => self.read_lines(node),
-            Kind::Code | Kind::Math { .. } | Kind::MathBlock | Kind::InlineHtml => {
+            Kind::Code | Kind::Math { .. } | Kind::InlineHtml => {
                 self.open(node.kind.clone());
-                let mut lines = written.trim_matches('`').split('\n');
+                let said = self.tree.said_over_lines.get(&id).map(String::as_str);
+                self.words
+                    .push_str(said.unwrap_or_else(|| written.trim_matches('`')));
+                self.close(node.kind.clone());
+            }
+            Kind::MathBlock => {
+                self.open(node.kind.clone());
+                let mut lines = written.split('\n');
                 self.words.push_str(lines.next().unwrap_or_default());
                 for line in lines {
                     self.words.push(' ');

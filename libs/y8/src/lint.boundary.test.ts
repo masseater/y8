@@ -265,6 +265,44 @@ test("a rule that reads other files without saying so fails the run by its name"
     expect(declared).toStrictEqual(["a.md:1:undefined guide/exists"]);
   }).pipe(services.runPromise));
 
+const breakingAt = (
+  step: "create" | "heading",
+): Readonly<Record<string, ReturnType<typeof defineRule>>> => ({
+  passes: noTodo,
+  breaks: defineRule({
+    meta: { description: "Breaks" },
+    create: () => {
+      if (step === "create") {
+        throw new Error("broken on purpose");
+      }
+      return {
+        heading: (): void => {
+          throw new Error("broken on purpose");
+        },
+      };
+    },
+  }),
+});
+
+test.each([{ step: "create" }, { step: "heading" }] as const)(
+  "a rule that throws in $step fails the run by its name and the file",
+  ({ step }) =>
+    Effect.gen(function* thrown() {
+      const failure = yield* lintFiles(
+        { "a.md": "TODO\n", "docs/b.md": "# B\n" },
+        {
+          plugins: { own: definePlugin({ rules: breakingAt(step) }) },
+          rules: { "own/passes": "error" },
+          overrides: [{ files: ["docs/**"], rules: { "own/breaks": "error" } }],
+        },
+      ).pipe(Effect.flip);
+
+      expect(failure.message).toBe(
+        "The rule own/breaks on docs/b.md failed: Error: broken on purpose",
+      );
+    }).pipe(services.runPromise),
+);
+
 /** @hime5 y8.test.lint.finishing-rule */
 const finishTodo = defineRule({
   meta: { description: "Turns a TODO into a DONE" },
