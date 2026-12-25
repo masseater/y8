@@ -1,14 +1,11 @@
 use std::sync::LazyLock;
 
 use regex::Regex;
-use serde::Serialize;
 use serde_json::{Map, Value};
 
-use crate::check_markdown::ranges::Ranges;
 use crate::source::Source;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Severity {
     Error,
     Warning,
@@ -90,94 +87,26 @@ fn setting_of(value: &Value) -> Setting {
 }
 
 static INLINE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(<!--\s*(markdownlint|y8)-(disable-next-line|disable-line|disable-file|enable-file|configure-file|disable|enable|capture|restore))(?:\s|-->)")
+    Regex::new(r"(?i)(<!--\s*markdownlint-(disable-next-line|disable-line|disable-file|enable-file|configure-file|disable|enable|capture|restore))(?:\s|-->)")
         .expect("inline pattern")
 });
 
-static FENCE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new("^ {0,3}(`{3,}|~{3,})").expect("fence pattern"));
-
-fn code_spans(line: &str) -> Vec<(usize, usize)> {
-    let mut runs: Vec<(usize, usize)> = Vec::new();
-    let mut open: Option<usize> = None;
-    for (index, character) in line.char_indices() {
-        match (character == '`', open) {
-            (true, None) => open = Some(index),
-            (false, Some(from)) => {
-                runs.push((from, index));
-                open = None;
-            }
-            _ => {}
-        }
-    }
-    if let Some(from) = open {
-        runs.push((from, line.len()));
-    }
-    let mut spans = Vec::new();
-    let mut cursor = 0;
-    while cursor < runs.len() {
-        let width = runs[cursor].1 - runs[cursor].0;
-        match runs[cursor + 1..]
-            .iter()
-            .position(|run| run.1 - run.0 == width)
-        {
-            Some(offset) => {
-                let close = cursor + 1 + offset;
-                spans.push((runs[cursor].0, runs[close].1));
-                cursor = close + 1;
-            }
-            None => cursor += 1,
-        }
-    }
-    spans
-}
-
-pub fn directives(text: &str, line_offset: usize) -> Vec<Directive> {
+pub fn directives(text: &str) -> Vec<Directive> {
     let mut found = Vec::new();
-    let mut line_start = 0;
-    let mut fence: Option<(char, usize)> = None;
     for (index, line) in text.split('\n').enumerate() {
-        let marker = FENCE.captures(line).map(|caps| {
-            let run = &caps[1];
-            (run.chars().next().unwrap_or('`'), run.len())
-        });
-        let fenced = fence.is_some();
-        match (fence, marker) {
-            (None, Some(opening)) => fence = Some(opening),
-            (Some((kind, width)), Some((other, run))) if other == kind && run >= width => {
-                fence = None;
-            }
-            _ => {}
-        }
-        let literal = fenced || marker.is_some();
-        let spans = code_spans(line);
         let mut at = 0;
         while let Some(caps) = INLINE.captures_at(line, at) {
-            let whole = caps.get(1).expect("group");
-            let y8 = caps[2].eq_ignore_ascii_case("y8");
-            let quoted = literal
-                || spans
-                    .iter()
-                    .any(|&(from, to)| from <= whole.start() && whole.start() < to);
-            if y8 && quoted {
-                at = whole.end();
-                continue;
-            }
-            let start = whole.end();
+            let start = caps.get(1).expect("group").end();
             let Some(end) = line[start..].find("-->") else {
                 break;
             };
             found.push(Directive {
-                action: caps[3].to_uppercase(),
+                action: caps[2].to_uppercase(),
                 parameter: line[start..start + end].to_owned(),
-                line: index + line_offset,
-                y8,
-                start: line_start + whole.start(),
-                end: line_start + start + end + "-->".len(),
+                line: index,
             });
             at = caps.get(0).expect("match").end();
         }
-        line_start += line.len() + 1;
     }
     found
 }
@@ -219,23 +148,7 @@ fn apply(state: &[bool], action: &str, parameter: &str, names: &Names) -> Vec<bo
 }
 
 fn has_directives(source: &Source, inline: bool) -> bool {
-    inline
-        && source.text.contains("<!--")
-        && (contains_ignore_case(&source.text, "lint-")
-            || contains_ignore_case(&source.text, "y8-"))
-}
-
-fn directives_of(source: &Source, inline: bool) -> Vec<Directive> {
-    if has_directives(source, inline) {
-        directives(&source.text, 0)
-    } else {
-        Vec::new()
-    }
-}
-
-#[must_use]
-pub fn ranges_of(source: &Source, inline: bool) -> Ranges {
-    Ranges::build(source, &directives_of(source, inline))
+    inline && source.text.contains("<!--") && contains_ignore_case(&source.text, "markdownlint-")
 }
 
 #[must_use]
@@ -247,10 +160,14 @@ pub fn plan(
     inline: bool,
 ) -> Plan {
     let has_directives = has_directives(source, inline);
-    let all = directives_of(source, inline);
+    let all = if has_directives {
+        directives(&source.text)
+    } else {
+        Vec::new()
+    };
     let mut config = base.clone();
     if has_directives && contains_ignore_case(&source.text, "configure-file") {
-        let joined = directives(&source.text.replace('\n', " "), 0);
+        let joined = directives(&source.text.replace('\n', " "));
         for directive in joined.iter().filter(|d| d.action == "CONFIGURE-FILE") {
             if let Ok(Value::Object(parsed)) = serde_json::from_str::<Value>(&directive.parameter) {
                 config.extend(parsed);
@@ -280,7 +197,7 @@ pub fn plan(
                     enabled.clone_from(&captured);
                     changed = true;
                 }
-                "ENABLE" | "DISABLE" if !directive.y8 => {
+                "ENABLE" | "DISABLE" => {
                     enabled = apply(&enabled, &directive.action, &directive.parameter, names);
                     changed = true;
                 }
@@ -294,7 +211,7 @@ pub fn plan(
         }
         *slot = current;
     }
-    for directive in all.iter().filter(|d| !d.y8) {
+    for directive in &all {
         let target = match directive.action.as_str() {
             "DISABLE-LINE" => directive.line,
             "DISABLE-NEXT-LINE" => directive.line + 1,

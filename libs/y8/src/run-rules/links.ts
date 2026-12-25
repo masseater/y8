@@ -3,7 +3,7 @@ import type { installAll } from "@r_masseater/vpa";
 import { callAddon } from "@r_masseater/vpa-lintframe/addon";
 import { Array as Arr, Effect, Option, pipe } from "effect";
 
-import type { MarkdownNode } from "#/config/index.ts";
+import { descendants, destinationOf } from "#/markdown.ts";
 import { native, sourceView, TAG } from "#/native/index.ts";
 import type { ReadOutput, SourceFile } from "#/native/index.ts";
 
@@ -18,20 +18,6 @@ export interface LinkAt {
   readonly destination: string;
 }
 
-const destinationOf = (node: MarkdownNode): Option.Option<string> =>
-  pipe(
-    Option.fromNullishOr(node.data["destination"]),
-    Option.filter((value): value is string => typeof value === "string"),
-  );
-
-const linkNodes = (node: MarkdownNode): readonly MarkdownNode[] => {
-  const below = pipe(node.children, Arr.flatMap(linkNodes));
-  if (node.type === TAG.link) {
-    return [node, ...below];
-  }
-  return below;
-};
-
 const linksOfResult = (result: ReadOutput): readonly LinkAt[] =>
   pipe(
     Option.fromNullishOr(result.source),
@@ -39,7 +25,8 @@ const linksOfResult = (result: ReadOutput): readonly LinkAt[] =>
     Option.flatMap(documentOf),
     Option.map(({ root, positionOf }) =>
       pipe(
-        linkNodes(root),
+        descendants(root),
+        Arr.filter(({ type }) => type === TAG.link),
         Arr.flatMap((node) =>
           pipe(
             destinationOf(node),
@@ -65,7 +52,7 @@ export const linksIn = (
       addon: native,
       name: "y8",
       files: files.length,
-      call: (addon) => addon.parseTexts(files, { keepTree: true }),
+      call: (addon) => addon.parseTexts(files, { tree: true, comments: false }),
       failWith: toolFailed,
     }),
     Effect.map(Arr.flatMap(linksOfResult)),

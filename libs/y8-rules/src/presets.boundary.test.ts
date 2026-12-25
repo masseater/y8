@@ -45,6 +45,12 @@ const README =
 const ROOT_AGENTS =
   "# demo\n\nDemo repository.\n\n## Tech stack\n\nTypeScript.\n\n## Commands\n\n```sh\nvp check\n```\n\n## Rules\n\n- Keep it short.\n";
 
+/** @hime5 y8-rules.test.presets.first-person */
+const FIRST_PERSON = 1;
+
+/** @hime5 y8-rules.test.presets.last-person */
+const LAST_PERSON = 20_000;
+
 /** @hime5 y8-rules.test.presets.skill */
 const SKILL =
   "---\nname: demo\ndescription: Demonstrates the preset.\n---\n\n# demo\n\n## Purpose\n\nShow the shape.\n";
@@ -131,6 +137,43 @@ test.each([
     expect(errors).toStrictEqual(expected);
   }).pipe(services.runPromise),
 );
+
+test.each([
+  "<!-- y8-disable-next-line docs/no-placeholder -->",
+  "<!-- Written by hand -->\n\n<!-- y8-disable docs/no-placeholder -->",
+])("a comment above the title leaves the title and the summary in place: %s", (comment) =>
+  Effect.gen(function* commentAboveTitle() {
+    const diagnostics = yield* lintRepository({
+      "package.json": PACKAGE,
+      "README.md": `${comment}\n\n${README}`,
+      "dist/index.js": "",
+    });
+
+    expect(errorsOf(diagnostics)).toStrictEqual([]);
+  }).pipe(services.runPromise),
+);
+
+test("a line that names thousands of people is read for email addresses", () =>
+  Effect.gen(function* thanks() {
+    const people = pipe(
+      Arr.range(FIRST_PERSON, LAST_PERSON),
+      Arr.map((person) => `@person${String(person)}`),
+      Arr.join(" "),
+    );
+    const diagnostics = yield* lintRepository({
+      "package.json": PACKAGE,
+      "thanks.md": `# Thanks\n\nThanks to ${people} and one@example.org.\n`,
+    });
+
+    expect(
+      pipe(
+        diagnostics,
+        Arr.map(({ rule, message }) => `${rule} ${message}`),
+      ),
+    ).toStrictEqual([
+      "docs/no-email Email address one@example.org; refer to the person another way",
+    ]);
+  }).pipe(services.runPromise));
 
 test("inline HTML other than images is still reported", () =>
   Effect.gen(function* otherHtml() {

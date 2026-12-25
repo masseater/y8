@@ -34,7 +34,7 @@ Check: `vp run y8` exits 0, or prints one line per finding with its rule id. `vp
 - `markdownStyle()` adjusts them for prose that keeps one sentence per line: it turns off `MD013`, `MD034` and `MD060` and sets options for `MD024`, `MD026` and `MD033`.
 - `documents(options)` turns on the `docs/*` rules for every file; `options.emails` replaces the addresses `docs/no-email` allows.
 - `readme()` registers the `readme/*` rules, off at the top level and on for `**/README.md`.
-- `agnix()` turns on the agnix rules that check agent files such as `SKILL.md` and `AGENTS.md`, each as `agnix/<id>`; only agnix's errors are reported.
+- `agnix()` turns on the agnix rules that check agent files such as `SKILL.md` and `AGENTS.md`, each as `agnix/<id>`; only agnix's errors are reported. agnix looks at the other files to tell what a file is, so its rules run on every file at each check.
 
 [The rules of recommended()](references/preset-rules.md) lists every `docs/*` and `readme/*` rule with its options.
 

@@ -9,11 +9,11 @@ type Edit = NonNullable<Report["fix"]>;
 /** @hime5 y8.fix.bom */
 const BYTE_ORDER_MARK = "\uFEFF";
 
-/** @hime5 y8.fix.windows-line-break */
-const WINDOWS_LINE_BREAK = "\r\n";
-
 /** @hime5 y8.fix.line-break */
 const LINE_BREAK = "\n";
+
+/** @hime5 y8.fix.other-line-breaks */
+const OTHER_LINE_BREAKS = ["\r\n", "\r"] as const;
 
 /** @hime5 y8.fix.line-breaks */
 const LINE_BREAKS = /\r\n|\r|\n/gu;
@@ -30,26 +30,30 @@ interface WrittenEdit {
   readonly text: string;
 }
 
-const lineBreakOf = (written: string): string => {
-  if (Str.includes(WINDOWS_LINE_BREAK)(written)) {
-    return WINDOWS_LINE_BREAK;
+const withoutMark = (raw: string): string => {
+  if (Str.startsWith(BYTE_ORDER_MARK)(raw)) {
+    return Str.slice(BYTE_ORDER_MARK.length)(raw);
   }
-  return LINE_BREAK;
+  return raw;
 };
+
+const lineBreakOf = (written: string): string =>
+  pipe(
+    OTHER_LINE_BREAKS,
+    Arr.findFirst((lineBreak) => Str.includes(lineBreak)(written)),
+    Option.getOrElse(() => LINE_BREAK),
+  );
 
 export const writtenEdit = (
   raw: string,
   positionOf: Document["positionOf"],
 ): ((edit: Edit) => WrittenEdit) => {
-  const written = Str.replace(BYTE_ORDER_MARK, "")(raw);
+  const written = withoutMark(raw);
   const lineStarts = [
     TEXT_START,
     ...pipe(
       Arr.fromIterable(Str.matchAll(LINE_BREAKS)(written)),
-      Arr.map((found) => {
-        const start = Option.getOrElse(Option.fromUndefinedOr(found.index), () => TEXT_START);
-        return start + found[TEXT_START].length;
-      }),
+      Arr.map(({ index = TEXT_START, [TEXT_START]: lineBreak }) => index + lineBreak.length),
     ),
   ];
   const offsetOf = (offset: number): number => {

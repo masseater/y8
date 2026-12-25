@@ -3,7 +3,7 @@ import type { installAll } from "@r_masseater/vpa";
 import { Array as Arr, Effect, ManagedRuntime, Option, String as Str, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
-import { definePlugin, defineRule, localTargetOf } from "./index.ts";
+import { definePlugin, defineRule, linksOf, localTargetOf, proseNodes } from "./index.ts";
 import type { y8 } from "./index.ts";
 import { lintFiles } from "./testing.ts";
 
@@ -71,6 +71,18 @@ const linkTarget = defineRule({
   }),
 });
 
+/** @hime5 y8.test.lint.nodes-rule */
+const countNodes = defineRule({
+  meta: { description: "Counts the links and the texts" },
+  create: (context) => ({
+    document: (): void => {
+      const links = String(linksOf(context).length);
+      const texts = String(proseNodes(context).length);
+      context.report({ line: 1, message: `${links} links and ${texts} texts` });
+    },
+  }),
+});
+
 /** @hime5 y8.test.lint.local */
 const local = definePlugin({
   rules: {
@@ -78,6 +90,7 @@ const local = definePlugin({
     "frontmatter-title": frontmatterTitle,
     "guide-manifest": guideManifest,
     "link-target": linkTarget,
+    nodes: countNodes,
   },
 });
 
@@ -307,11 +320,24 @@ const finishTodo = defineRule({
   }),
 });
 
-test("a fix counts UTF-16 units of the file as it is written", () =>
+test.each([
+  {
+    name: "after an emoji, in a file that starts with a byte order mark",
+    mark: "\uFEFF",
+    before: "# 😀\r\n\r\n",
+    lineBreak: "\r\n",
+  },
+  {
+    name: "after a byte order mark inside the text",
+    mark: "",
+    before: "# A\uFEFFB\n\n",
+    lineBreak: "\n",
+  },
+  { name: "in a file whose lines end with CR", mark: "", before: "# A\r\r", lineBreak: "\r" },
+])("a fix fits the file as it is written: $name", ({ mark, before, lineBreak }) =>
   Effect.gen(function* fixes() {
-    const before = "# 😀\r\n\r\n";
     const findings = yield* lintFiles(
-      { "a.md": `\uFEFF${before}TODO now\r\n` },
+      { "a.md": `${mark}${before}TODO now${lineBreak}` },
       {
         plugins: { local: definePlugin({ rules: { "finish-todo": finishTodo } }) },
         rules: { "local/finish-todo": "error" },
@@ -323,5 +349,27 @@ test("a fix counts UTF-16 units of the file as it is written", () =>
         findings,
         Arr.map(({ fix }) => fix),
       ),
-    ).toStrictEqual([{ range: [before.length, before.length + "TODO".length], text: "DONE\r\n" }]);
+    ).toStrictEqual([
+      { range: [before.length, before.length + "TODO".length], text: `DONE${lineBreak}` },
+    ]);
+  }).pipe(services.runPromise),
+);
+
+/** @hime5 y8.test.lint.deep */
+const DEEP = 20_000;
+
+test("a document nested deeper than the call stack is linted", () =>
+  Effect.gen(function* deep() {
+    const findings = yield* lintFiles(
+      { "a.md": `${Str.repeat(DEEP)(">")} TODO [a](b.md)\n` },
+      { plugins: { local }, rules: { "local/nodes": "error", "local/no-todo": "error" } },
+    );
+
+    expect(
+      pipe(
+        findings,
+        Arr.map(({ message }) => message),
+        Arr.sortBy(Str.Order),
+      ),
+    ).toStrictEqual(["1 links and 2 texts", "TODO is left"]);
   }).pipe(services.runPromise));

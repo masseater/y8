@@ -1,11 +1,12 @@
 import { ancestors } from "@r_masseater/quinvaro";
-import type { installAll } from "@r_masseater/vpa";
+import type { defineTool, installAll } from "@r_masseater/vpa";
 import { Array as Arr, Effect, Option, Predicate, Schema, pipe } from "effect";
 
 import type { PackageManifest, Project } from "#/config/index.ts";
 import { native } from "#/native/index.ts";
 import { joinPath } from "#/paths.ts";
 
+import { listNames } from "./list-names.ts";
 import { listedFiles } from "./listed-files.ts";
 
 /** @hime5 y8.project.manifest */
@@ -26,16 +27,20 @@ const manifestFrom =
 export interface ProjectInput {
   readonly root: string;
   readonly files: readonly string[];
-  readonly projectFiles: readonly string[];
 }
 
 type ToolError = Effect.Error<typeof installAll>;
 
+type ToolServices = Effect.Services<
+  ReturnType<NonNullable<Parameters<typeof defineTool>[0]["check"]>>
+>;
+
 /** @stability experimental */
-export const readProject: (input: ProjectInput) => Effect.Effect<Project, ToolError> = Effect.fn(
-  function* readProject({ root, files, projectFiles }) {
+export const readProject: (input: ProjectInput) => Effect.Effect<Project, ToolError, ToolServices> =
+  Effect.fn(function* readProject({ root, files }) {
     const addon = yield* native;
-    const listed = listedFiles([...projectFiles, ...files]);
+    const names = yield* listNames(root);
+    const listed = listedFiles([...names, ...files]);
     const manifests = new Map<string, Option.Option<PackageManifest>>();
     const textOf = (path: string): Option.Option<string> =>
       pipe(Arr.head(addon.readTexts(root, [path])), Option.flatMap(Option.fromNullishOr));
@@ -53,5 +58,4 @@ export const readProject: (input: ProjectInput) => Effect.Effect<Project, ToolEr
       under: listed.under,
       manifestOf: (file) => pipe(ancestors(file), Arr.findFirst(manifestIn), Option.getOrUndefined),
     } satisfies Project;
-  },
-);
+  });

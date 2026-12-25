@@ -1,14 +1,13 @@
-import { listGitFiles, toolFailed } from "@r_masseater/vpa";
+import { toolFailed } from "@r_masseater/vpa";
 import type { mergeOutcomes, installAll, defineTool } from "@r_masseater/vpa";
 import type { defineLinter } from "@r_masseater/vpa-lintframe";
 import {
   callAddon,
   checkNative,
-  encodeInput,
   isNativeRule,
   traceparent,
 } from "@r_masseater/vpa-lintframe/addon";
-import { Array as Arr, Effect, Option, pipe } from "effect";
+import { Array as Arr, Effect, Option, Predicate, pipe } from "effect";
 
 import { applyDirectives } from "#/apply-directives/index.ts";
 import type { Project, Rule } from "#/config/index.ts";
@@ -36,7 +35,7 @@ type Active = LintGroup["rules"][number];
 
 type ActiveRule<Given> = Omit<Active, "rule"> & Readonly<{ rule: Given }>;
 
-type NativeRule = Parameters<ReturnType<typeof checkNative>>[0]["rule"];
+type NativeRule = Parameters<ReturnType<typeof checkNative>>[0][number]["rule"];
 
 /** @hime5 y8.lint.not-utf8-rule */
 const NOT_UTF8_RULE = "y8/utf8";
@@ -59,40 +58,37 @@ const isNative = (active: Active): active is ActiveRule<NativeRule> => isNativeR
 
 const isScript = (active: Active): active is ActiveRule<Rule> => !isNativeRule(active.rule);
 
-const notUtf8Of = (output: ReadOutput): Finding => ({
-  rule: NOT_UTF8_RULE,
-  file: output.path,
-  line: 1,
-  message: NOT_UTF8_MESSAGE,
-});
+const notUtf8In = (outputs: readonly ReadOutput[]): readonly Finding[] =>
+  pipe(
+    outputs,
+    Arr.filter(({ text }) => Predicate.isUndefined(text)),
+    Arr.map(({ path }) => ({
+      rule: NOT_UTF8_RULE,
+      file: path,
+      line: 1,
+      message: NOT_UTF8_MESSAGE,
+    })),
+  );
 
 const nativeFindings = (
   { root, own }: GroupInput,
   outputs: readonly ReadOutput[],
   rules: readonly ActiveRule<NativeRule>[],
 ): Effect.Effect<readonly Finding[], ToolError> =>
-  Arr.match(rules, {
-    onEmpty: () => Effect.succeed<readonly Finding[]>([]),
-    onNonEmpty: (all) =>
-      encodeInput({
-        root,
-        files: pipe(
-          outputs,
-          Arr.flatMap(({ path, text }) =>
-            pipe(
-              Option.fromNullishOr(text),
-              Option.map((value) => ({ path, text: value })),
-              Option.toArray,
-            ),
-          ),
-        ),
-        read: { inlineConfig: own.inlineConfig ?? true },
-      }).pipe(
-        Effect.flatMap((input) =>
-          Effect.forEach(all, checkNative(input), { concurrency: 1 }).pipe(Effect.map(Arr.flatten)),
+  checkNative({
+    root,
+    files: pipe(
+      outputs,
+      Arr.flatMap(({ path, text }) =>
+        pipe(
+          Option.fromNullishOr(text),
+          Option.map((value) => ({ path, text: value })),
+          Option.toArray,
         ),
       ),
-  });
+    ),
+    read: { inlineConfig: own.inlineConfig ?? true },
+  })(rules);
 
 const scriptFindings = (
   { project }: GroupInput,
@@ -145,7 +141,8 @@ const lintGroup =
         files: group.files.length,
         call: (addon) =>
           addon.readSources(input.root, group.files, {
-            keepTree: Arr.isReadonlyArrayNonEmpty(scripts),
+            tree: Arr.isReadonlyArrayNonEmpty(scripts),
+            comments: input.own.inlineConfig ?? true,
             ...pipe(
               parent,
               Option.match({ onNone: () => ({}), onSome: (value) => ({ traceparent: value }) }),
@@ -159,22 +156,11 @@ const lintGroup =
         pipe(group.rules, Arr.filter(isNative)),
       );
       const scripted = yield* scriptFindings(input, outputs, scripts);
-      const settled = yield* applyDirectives({
+      return applyDirectives({
         outputs,
-        found: [...natives, ...scripted],
-        options: {
-          inlineConfig: input.own.inlineConfig ?? true,
-          reportUnusedDirectives: input.own.reportUnusedDirectives ?? false,
-        },
+        found: [...natives, ...scripted, ...notUtf8In(outputs)],
+        reportsUnused: input.own.reportUnusedDirectives ?? false,
       });
-      return [
-        ...settled,
-        ...pipe(
-          outputs,
-          Arr.filter(({ notUtf8 }) => notUtf8),
-          Arr.map(notUtf8Of),
-        ),
-      ];
     });
 
 /** @stability experimental */
@@ -184,14 +170,12 @@ export const lint = ({
   settings,
 }: LintCall): Effect.Effect<readonly Finding[], ToolError, ToolServices> =>
   Effect.gen(function* lintAll() {
-    const projectFiles = yield* listGitFiles(root, []);
     const project = yield* readProject({
       root,
       files: pipe(
         groups,
         Arr.flatMap(({ files }) => files),
       ),
-      projectFiles,
     });
     const found = yield* Effect.forEach(groups, lintGroup({ root, own: settings, project }), {
       concurrency: 1,

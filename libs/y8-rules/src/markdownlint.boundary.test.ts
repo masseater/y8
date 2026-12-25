@@ -1,7 +1,7 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import type { mergeOutcomes } from "@r_masseater/vpa";
 import { loadNativePlugin } from "@r_masseater/vpa-lintframe/addon";
-import { lintFiles } from "@r_masseater/y8/testing";
+import { lintFiles, testRepository } from "@r_masseater/y8/testing";
 import {
   Array as Arr,
   Effect,
@@ -76,6 +76,45 @@ test("a y8 comment stops a markdownlint rule by its id", () =>
 
     expect(found).toStrictEqual([]);
   }).pipe(services.runPromise));
+
+test.each([
+  { comment: "markdownlint-disable-file MD041", found: [] },
+  { comment: "y8-disable-file MD041", found: ["a.md:1 markdownlint/MD041"] },
+])("only a markdownlint comment is read the way markdownlint reads it: $comment", (given) =>
+  Effect.gen(function* fileComment() {
+    const text = `Plain text with no title.\n\n<!-- ${given.comment} -->\n`;
+    const found = yield* lintFiles({ "a.md": text }, markdownlint());
+
+    expect(idsOf(found)).toStrictEqual(given.found);
+  }).pipe(services.runPromise),
+);
+
+test.each([
+  {
+    name: "a link target that appears",
+    files: { "AGENTS.md": "# A\n\n[guide](guide.md)\n" },
+    changed: { "guide.md": "# Guide\n" },
+    before: ["AGENTS.md:3 agnix/REF-002"],
+    after: [],
+  },
+  {
+    name: "a manifest that makes a document a skill",
+    files: { "custom/one.md": "---\nname: one\n---\n\n# One\n" },
+    changed: { "package.json": `{ "keywords": ["pi-package"], "pi": { "skills": ["custom"] } }` },
+    before: [],
+    after: ["custom/one.md:2 agnix/AS-003"],
+  },
+])("agnix follows the other files from one check to the next: $name", (given) =>
+  Effect.gen(function* following() {
+    const { write, lint } = yield* testRepository(given.files);
+    const before = yield* lint(agnix());
+    yield* write(given.changed);
+    const after = yield* lint(agnix());
+
+    expect(idsOf(before)).toStrictEqual(given.before);
+    expect(idsOf(after)).toStrictEqual(given.after);
+  }).pipe(Effect.scoped, services.runPromise),
+);
 
 test("agnix reports agent files and its rules can be turned off by id", () =>
   Effect.gen(function* agents() {

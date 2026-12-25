@@ -151,11 +151,11 @@ const fn padded(length: usize) -> usize {
 }
 
 #[must_use]
-pub fn encode(tree: Option<&Tree>, source: &Source) -> Vec<u8> {
+pub fn encode(tree: &Tree, source: &Source) -> Vec<u8> {
     let text = source.text.as_str();
     let line_starts = source.line_starts.as_slice();
     let (yaml_start, yaml_end) = source.yaml.unwrap_or((0, 0));
-    let nodes = tree.map_or(&[][..], |tree| tree.nodes.as_slice());
+    let nodes = tree.nodes.as_slice();
     let mut next_sibling = vec![NONE; nodes.len()];
     for node in nodes {
         for pair in node.children.windows(2) {
@@ -220,7 +220,7 @@ mod tests {
     fn writes_nodes_with_links_to_parent_child_and_sibling() {
         let source = Source::new("# Title\n\nSee [docs](a.md \"T\").\n");
         let tree = Tree::parse(&source.text, source.body_start);
-        let bytes = encode(Some(&tree), &source);
+        let bytes = encode(&tree, &source);
         let all = words(&bytes);
         assert_eq!(all[0] as usize, tree.nodes.len());
         assert_eq!(all[2] as usize, source.line_starts.len());
@@ -239,11 +239,13 @@ mod tests {
     }
 
     #[test]
-    fn writes_text_only_without_a_tree() {
+    fn writes_the_lines_and_the_text_after_the_nodes() {
         let source = Source::new("---\na: 1\n---\n");
-        let bytes = encode(None, &source);
+        let bytes = encode(&Tree::parse(&source.text, source.body_start), &source);
         let all = words(&bytes);
-        assert_eq!(&all[..HEADER_WORDS], &[0, 0, 4, 13, 0, 4, 8]);
-        assert_eq!(&bytes[(HEADER_WORDS + 4) * 4..][..13], b"---\na: 1\n---\n");
+        assert_eq!(&all[..HEADER_WORDS], &[1, 0, 4, 13, 0, 4, 8]);
+        let lines = HEADER_WORDS + NODE_WORDS;
+        assert_eq!(&all[lines..][..4], &[0, 4, 9, 13]);
+        assert_eq!(&bytes[(lines + 4) * 4..][..13], b"---\na: 1\n---\n");
     }
 }

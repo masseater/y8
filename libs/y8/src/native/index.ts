@@ -12,16 +12,6 @@ export type { SourceView } from "./source.ts";
 
 export type NodeType = (typeof TAGS)[number];
 
-/** @hime5 y8.native.native-diagnostic */
-export interface NativeDiagnostic {
-  readonly line: number;
-  readonly ruleNames: readonly string[];
-  readonly description: string;
-  readonly detail: string | null;
-  readonly context: string | null;
-  readonly range: readonly [number, number] | null;
-}
-
 /** @hime5 y8.native.source-file */
 export interface SourceFile {
   readonly path: string;
@@ -30,41 +20,27 @@ export interface SourceFile {
 
 /** @hime5 y8.native.read-options */
 export interface ReadOptions {
-  readonly keepTree?: boolean;
+  readonly tree: boolean;
+  readonly comments: boolean;
   readonly traceparent?: string;
+}
+
+/** @hime5 y8.native.comment */
+export interface Comment {
+  readonly action: "disable" | "enable" | "disable-line" | "disable-next-line";
+  readonly names: readonly string[];
+  readonly line: number;
+  readonly column: number;
+  readonly length: number;
+  readonly nextLine?: number;
 }
 
 /** @hime5 y8.native.read-output */
 export interface ReadOutput {
   readonly path: string;
-  readonly text: string | null;
-  readonly notUtf8: boolean;
-  readonly source: Uint8Array | null;
-}
-
-/** @hime5 y8.native.external-finding */
-export interface ExternalFinding {
-  readonly rule: string;
-  readonly line: number;
-  readonly column?: number;
-}
-
-/** @hime5 y8.native.finish-input */
-export interface FinishInput {
-  readonly text: string;
-  readonly findings: readonly ExternalFinding[];
-}
-
-/** @hime5 y8.native.finish-options */
-export interface FinishOptions {
-  readonly inlineConfig: boolean;
-  readonly reportUnusedDirectives: boolean;
-}
-
-/** @hime5 y8.native.finish-output */
-export interface FinishOutput {
-  readonly suppressed: readonly boolean[];
-  readonly unused: string;
+  readonly text?: string;
+  readonly source?: Uint8Array;
+  readonly comments: readonly Comment[];
 }
 
 /** @hime5 y8.native.native */
@@ -78,22 +54,12 @@ export interface Native {
     files: readonly SourceFile[],
     options: ReadOptions,
   ) => readonly ReadOutput[];
-  readonly finishDirectives: (
-    files: readonly FinishInput[],
-    options: FinishOptions,
-  ) => readonly FinishOutput[];
   readonly flushTelemetry: () => Promise<void>;
   readonly readTexts: (root: string, paths: readonly string[]) => readonly (string | null)[];
 }
 
 /** @hime5 y8.native.native-functions */
-const NATIVE_FUNCTIONS = [
-  "readSources",
-  "parseTexts",
-  "finishDirectives",
-  "flushTelemetry",
-  "readTexts",
-] as const;
+const NATIVE_FUNCTIONS = ["readSources", "parseTexts", "flushTelemetry", "readTexts"] as const;
 
 const isNative = exposes<Native>(NATIVE_FUNCTIONS);
 

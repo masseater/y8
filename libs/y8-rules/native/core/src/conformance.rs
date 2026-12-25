@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use y8_core::{Input, Linter, Severity, Transfer};
+use rayon::prelude::*;
+use y8_core::{Linter, Severity};
 
 use crate::rules::builtin;
 
@@ -29,19 +30,11 @@ fn matches_markdownlint_on_its_fixtures() {
         &std::fs::read_to_string(dir.join("expected.json")).expect("expected.json"),
     )
     .expect("parse expected");
-    let inputs: Vec<Input> = expected
-        .keys()
-        .map(|name| Input {
-            path: name.clone(),
-            text: std::fs::read_to_string(dir.join(name)).expect("fixture"),
-        })
-        .collect();
-    let results =
-        Linter::new(builtin(), serde_json::Map::new(), true).lint_all(&inputs, Transfer::Nothing);
-    let mut mismatches = Vec::new();
-    for result in results {
-        let actual: Vec<Entry> = result
-            .diagnostics
+    let linter = Linter::new(builtin(), serde_json::Map::new(), true);
+    let compare = |(name, want): (&String, &Vec<Entry>)| {
+        let text = std::fs::read_to_string(dir.join(name)).expect("fixture");
+        let actual: Vec<Entry> = linter
+            .lint(name, &text)
             .iter()
             .map(|d| {
                 (
@@ -53,17 +46,15 @@ fn matches_markdownlint_on_its_fixtures() {
                 )
             })
             .collect();
-        let want = sorted(expected[&result.path].clone());
+        let want = sorted(want.clone());
         let got = sorted(actual);
-        if want != got {
+        (want != got).then(|| {
             let missing: Vec<&String> = want.iter().filter(|k| !got.contains(k)).collect();
             let extra: Vec<&String> = got.iter().filter(|k| !want.contains(k)).collect();
-            mismatches.push(format!(
-                "{}\n  missing {missing:?}\n  extra {extra:?}",
-                result.path
-            ));
-        }
-    }
+            format!("{name}\n  missing {missing:?}\n  extra {extra:?}")
+        })
+    };
+    let mismatches: Vec<String> = expected.par_iter().filter_map(compare).collect();
     assert!(
         mismatches.is_empty(),
         "{} files differ\n{}",
@@ -101,15 +92,9 @@ fn call_outcome(call: &LintCall) -> Vec<String> {
     if !call.unsupported.is_empty() {
         return vec![format!("not run: {}", call.unsupported.join(", "))];
     }
-    let input = Input {
-        path: call.name.clone(),
-        text: call.content.clone(),
-    };
-    let results = Linter::new(builtin(), call.config.clone(), call.inline)
-        .lint_all(std::slice::from_ref(&input), Transfer::Nothing);
-    let mut keys: Vec<String> = results
+    let mut keys: Vec<String> = Linter::new(builtin(), call.config.clone(), call.inline)
+        .lint(&call.name, &call.content)
         .iter()
-        .flat_map(|result| result.diagnostics.iter())
         .map(|d| {
             let severity = match d.severity {
                 Severity::Error => "error",
@@ -209,8 +194,7 @@ fn smallest_edit(before: &str, after: &str) -> (usize, usize, String) {
 fn fixes_of(linter: &Linter, content: &str) -> Vec<FixEntry> {
     let text = plain(content);
     linter
-        .lint("document", &text, Transfer::Nothing)
-        .diagnostics
+        .lint("document", &text)
         .iter()
         .filter_map(|diagnostic| {
             let edit = diagnostic.fix.as_ref()?;
