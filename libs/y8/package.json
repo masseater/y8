@@ -56,9 +56,6 @@
   },
   "dependencies": {
     "@r_masseater/glossary": "catalog:",
-    "mdast-util-from-markdown": "catalog:",
-    "mdast-util-frontmatter": "catalog:",
-    "micromark-extension-frontmatter": "catalog:",
     "parse5": "catalog:",
     "yaml": "catalog:"
   },

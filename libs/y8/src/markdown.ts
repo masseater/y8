@@ -5,31 +5,13 @@ import type { MarkdownNode, RuleContext } from "#/config/index.ts";
 import { TAG } from "#/native/index.ts";
 
 import { groupedUnder } from "./grouped-under.ts";
+import { linkTarget } from "./paths.ts";
 
 /** @hime5 y8.markdown.separator */
 const SEPARATOR = "/";
 
-/** @hime5 y8.markdown.parent */
-const PARENT = "..";
-
-/** @hime5 y8.markdown.current */
-const CURRENT = ".";
-
 /** @hime5 y8.markdown.protocol-relative */
 const PROTOCOL_RELATIVE = "//";
-
-const stripSuffix = (destination: string): string =>
-  pipe(
-    Str.split(destination, "#"),
-    Arr.head,
-    Option.getOrElse(() => ""),
-    (withoutHash) =>
-      pipe(
-        Str.split(withoutHash, "?"),
-        Arr.head,
-        Option.getOrElse(() => ""),
-      ),
-  );
 
 /** @hime5 y8.markdown.backticks */
 const BACKTICK = "`";
@@ -227,33 +209,6 @@ export const sentenceCount = (text: string): number =>
     ).length,
   );
 
-export const directoryOf = (file: string): string =>
-  pipe(Str.split(file, SEPARATOR), Arr.dropRight(ONE), Arr.join(SEPARATOR));
-
-export const joinPath = (...parts: readonly string[]): string =>
-  pipe(parts, Arr.filter(Str.isNonEmpty), Arr.join(SEPARATOR));
-
-export const normalized = (path: string): Option.Option<string> => {
-  const kept: string[] = [];
-  for (const part of Str.split(path, SEPARATOR)) {
-    if (part === PARENT) {
-      if (Arr.isArrayEmpty(kept)) {
-        return Option.none();
-      }
-      kept.pop();
-    } else if (Str.isNonEmpty(part) && part !== CURRENT) {
-      kept.push(part);
-    }
-  }
-  return Option.some(Arr.join(kept, SEPARATOR));
-};
-
-const decoded = (path: string): string =>
-  pipe(
-    Option.liftThrowable(decodeURI)(path),
-    Option.getOrElse(() => path),
-  );
-
 const isExternal = (destination: string): boolean =>
   URL.canParse(destination) || Str.startsWith(PROTOCOL_RELATIVE)(destination);
 
@@ -279,13 +234,7 @@ export const linksOf = nodesWhere((node) => node.type === TAG.link || node.type 
 export const localTargetOf =
   (context: RuleContext) =>
   (node: MarkdownNode): Option.Option<string> =>
-    pipe(
-      internalDestinationOf(node),
-      Option.filter((destination) => !Str.startsWith(SEPARATOR)(destination)),
-      Option.map((destination) => decoded(stripSuffix(destination))),
-      Option.filter(Str.isNonEmpty),
-      Option.flatMap((target) => normalized(joinPath(directoryOf(context.filename), target))),
-    );
+    pipe(internalDestinationOf(node), Option.flatMap(linkTarget(context.filename)));
 
 const isInCode = (node: MarkdownNode): boolean =>
   pipe(

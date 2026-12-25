@@ -17,10 +17,17 @@ const BYTE = 1;
 const UTF8 = "utf8";
 
 /** @hime5 y8.source.header-words */
-const HEADER_WORDS = 5;
+const HEADER_WORDS = 7;
 
 /** @hime5 y8.source.header */
-const HEADER = { nodeCount: 0, stringCount: 1, lineCount: 2, textLength: 3 } as const;
+const HEADER = {
+  nodeCount: 0,
+  stringCount: 1,
+  lineCount: 2,
+  textLength: 3,
+  yamlStart: 5,
+  yamlEnd: 6,
+} as const;
 
 /** @hime5 y8.source.node-words */
 export const NODE_WORDS = 8;
@@ -112,6 +119,7 @@ export interface SourceView {
   readonly nodes: Uint32Array;
   readonly lineStarts: Uint32Array;
   readonly text: () => string;
+  readonly yaml: () => string;
   readonly slice: (start: number, end: number) => string;
   readonly stringAt: (index: number) => string;
 }
@@ -127,9 +135,9 @@ const decode = (from: Uint8Array, start: number, end: number): string =>
 export const sourceView = (raw: Uint8Array): SourceView => {
   const buffer = aligned(raw);
   const words = wordsOf(buffer);
-  const { nodeCount, stringCount, lineCount, textLength } = fieldsOf(words(EMPTY, HEADER_WORDS))(
-    HEADER,
-  );
+  const { nodeCount, stringCount, lineCount, textLength, yamlStart, yamlEnd } = fieldsOf(
+    words(EMPTY, HEADER_WORDS),
+  )(HEADER);
   const stringsAt = HEADER_WORDS + nodeCount * NODE_WORDS;
   const linesAt = stringsAt + stringCount * stringWords();
   const textAt = (linesAt + lineCount) * wordBytes();
@@ -141,6 +149,7 @@ export const sourceView = (raw: Uint8Array): SourceView => {
     nodes: words(HEADER_WORDS, nodeCount * NODE_WORDS),
     lineStarts: words(linesAt, lineCount),
     text: () => decoder.decode(bytes),
+    yaml: () => decode(bytes, yamlStart, yamlEnd),
     slice: (start, end) => decode(bytes, start, end),
     stringAt,
   };

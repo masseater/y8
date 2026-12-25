@@ -205,12 +205,11 @@ impl Linter {
                 .collect(),
             transfer: match transfer {
                 Transfer::Nothing => None,
-                Transfer::Text => Some(transfer::encode(None, &source.text, &source.line_starts)),
-                Transfer::TextAndTree => {
-                    Some(info_span!("y8.encode_tree").in_scope(|| {
-                        transfer::encode(Some(&tree), &source.text, &source.line_starts)
-                    }))
-                }
+                Transfer::Text => Some(transfer::encode(None, &source)),
+                Transfer::TextAndTree => Some(
+                    info_span!("y8.encode_tree")
+                        .in_scope(|| transfer::encode(Some(&tree), &source)),
+                ),
             },
         }
     }
