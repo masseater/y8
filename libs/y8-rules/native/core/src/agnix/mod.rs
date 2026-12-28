@@ -12,7 +12,7 @@ use y8_core::utf16_len;
 
 use crate::Found;
 
-const RULES: [&str; 3] = ["CC-SK-008", "CC-SK-035", "REF-001"];
+const RULES: [&str; 4] = ["CC-MEM-022", "CC-SK-008", "CC-SK-035", "REF-001"];
 
 const COMMON_TYPES: [FileType; 3] = [
     FileType::ClaudeMd,

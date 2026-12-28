@@ -22,6 +22,12 @@ interface SkillParts {
 const skillOf = ({ frontmatter, body = "# Read files\n" }: SkillParts): string =>
   pipe(["---", ...frontmatter, "---", "", body], Arr.join("\n"));
 
+/** @hime5 y8-rules.test.agnix.within-limit */
+const WITHIN_LIMIT = 40_000;
+
+/** @hime5 y8-rules.test.agnix.over-limit */
+const OVER_LIMIT = 40_001;
+
 /** @hime5 y8-rules.test.agnix.named */
 const NAMED = ["name: read-files", "description: Reads files. Use when a file must be read."];
 
@@ -41,6 +47,21 @@ test.each([
       }),
     },
     found: [],
+  },
+  {
+    name: "an instruction file whose few lines hold as many characters as Claude Code loads",
+    files: { "CLAUDE.md": Str.repeat(WITHIN_LIMIT)("x") },
+    found: [],
+  },
+  {
+    name: "an instruction file whose few lines hold more characters than Claude Code loads",
+    files: { "CLAUDE.md": Str.repeat(OVER_LIMIT)("x") },
+    found: ["CLAUDE.md:1:1 agnix/CC-MEM-022"],
+  },
+  {
+    name: "an imported file that holds more characters than Claude Code loads",
+    files: { "CLAUDE.md": "# A\n\n@guide.md\n", "guide.md": Str.repeat(OVER_LIMIT)("x") },
+    found: ["CLAUDE.md:3:1 agnix/CC-MEM-022"],
   },
   {
     name: "a tool that does not exist in allowed-tools",
