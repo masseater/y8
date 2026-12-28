@@ -117,7 +117,7 @@ The findings of each file are remembered in `node_modules/.cache/y8` until the f
 
 ### Check agent files with agnix
 
-`agnix()` from `@r_masseater/y8-rules` turns on three rules of agnix for agent files such as `SKILL.md` and `AGENTS.md`; <skill:@r_masseater/y8-rules#choose-markdown-rules> says what each reports.
+`agnix()` from `@r_masseater/y8-rules` turns on rules of agnix for agent files such as `SKILL.md` and `AGENTS.md`; <skill:@r_masseater/y8-rules#choose-markdown-rules> says what each reports.
 
 ```ts
 import { defineConfig } from "@r_masseater/vpa";

@@ -1,17 +1,21 @@
+use std::borrow::Cow;
+use std::cell::LazyCell;
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::LazyLock;
 
+use indexmap::IndexMap;
+use memchr::{memchr, memmem};
 use regex::Regex;
 
-use super::common::headings;
-use super::common::{definition_lines, inline_math_spans};
-use super::headings::is_docfx_tab;
-use super::headings::rule;
-use super::inline::{html_tags, label_range};
+use super::common::{definition_lines, headings, inline_spans};
+use super::headings::{is_docfx_tab, rule};
+use super::inline::{attribute, html_tags, label_range};
 use y8_core::utf16_len;
-use y8_core::{Context, Report, Rule, RuleMeta, ellipsify};
-use y8_core::{Kind, LinkKind};
-pub use y8_core::{ReferenceData, Usage};
+use y8_core::{
+    Context, Kind, LineSet, LinkKind, ReferenceData, Report, Rule, RuleMeta, Tag, Usage,
+    after_quotes, ellipsify,
+};
 
 rule!(
     Md052,
@@ -28,14 +32,24 @@ rule!(
 
 #[must_use]
 pub fn normalize_label(text: &str) -> String {
-    text.to_lowercase()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+    let lower = text.to_lowercase();
+    let mut words = lower.split_whitespace();
+    let mut label = words.next().unwrap_or_default().to_owned();
+    for word in words {
+        label.push(' ');
+        label.push_str(word);
+    }
+    label
 }
 
-static DEFINITION: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^ {0,3}\[([^\]]*[^\\])\]:").expect("definition"));
+fn definition_label(text: &str) -> Option<(&str, &str)> {
+    let inner = text.strip_prefix('[')?;
+    let close = memchr(b']', inner.as_bytes())?;
+    let end = close + usize::from(inner[close..].starts_with("]]:"));
+    let (label, rest) = inner.split_at(end);
+    let rest = rest.strip_prefix("]:")?;
+    (!label.is_empty() && !label.ends_with('\\')).then_some((label, rest))
+}
 
 #[must_use]
 pub fn reference_data<'c>(ctx: &Context<'c>) -> &'c ReferenceData {
@@ -68,7 +82,13 @@ fn collect_usages(ctx: &Context<'_>, data: &mut ReferenceData) {
     let mut add = |shortcut: bool, label: &str, start: usize, end: usize| {
         add_usage(data, shortcut, label, start, end);
     };
-    for (_, node) in ctx.tree.iter() {
+    let usages = ctx.tree.of([
+        Tag::Link,
+        Tag::Image,
+        Tag::FootnoteReference,
+        Tag::TaskListMarker,
+    ]);
+    for (_, node) in usages {
         match &node.kind {
             Kind::Link { link, label, .. } | Kind::Image { link, label, .. } => match link {
                 LinkKind::Reference | LinkKind::Collapsed => {
@@ -97,27 +117,22 @@ struct Bracket {
 }
 
 fn brackets(ctx: &Context<'_>) -> Vec<Bracket> {
-    let nearest = |id: u32, wanted: fn(&Kind) -> bool| {
-        ctx.tree
-            .ancestors(id)
-            .find(|(_, node)| wanted(&node.kind))
-            .map(|(ancestor, _)| ancestor)
-    };
     let text = &ctx.source.text;
     let mut read_to = 0;
     let mut found = Vec::new();
-    for (id, node) in ctx.tree.iter() {
-        if !matches!(node.kind, Kind::Text) {
-            continue;
-        }
+    for (id, node) in ctx.tree.of(Tag::Text) {
         let is_escaped = node.start > read_to && text[..node.start].ends_with('\\');
         read_to = node.end;
         if matches!(&text[node.start..node.end], "[" | "![" | "]")
             && !is_escaped
-            && nearest(id, |kind| matches!(kind, Kind::CodeBlock { .. })).is_none()
+            && !ctx.tree.inside(id, Tag::CodeBlock)
         {
+            let cell = ctx
+                .tree
+                .ancestors(id)
+                .find(|(_, node)| matches!(node.kind, Kind::TableCell));
             found.push(Bracket {
-                cell: nearest(id, |kind| matches!(kind, Kind::TableCell)),
+                cell: cell.map(|(cell, _)| cell),
                 end: node.end,
             });
         }
@@ -125,7 +140,14 @@ fn brackets(ctx: &Context<'_>) -> Vec<Bracket> {
     found
 }
 
+fn holds(ctx: &Context<'_>, needle: &str) -> bool {
+    memmem::find(ctx.source.text.as_bytes(), needle.as_bytes()).is_some()
+}
+
 fn collect_undefined_footnotes(ctx: &Context<'_>, data: &mut ReferenceData) {
+    if !holds(ctx, "[^") {
+        return;
+    }
     for pair in brackets(ctx).windows(2) {
         let start = pair[0].end - 1;
         let end = pair[1].end;
@@ -157,14 +179,10 @@ fn collect_undefined(ctx: &Context<'_>, data: &mut ReferenceData) {
         let first_end = if split > open { split } else { end };
         let first = valid_label_text(ctx, open + 1, first_end.saturating_sub(1));
         match reference.link {
-            LinkKind::Shortcut => {
+            LinkKind::Shortcut | LinkKind::Collapsed => {
                 if let Some(text) = first {
-                    add(true, &text, start, end);
-                }
-            }
-            LinkKind::Collapsed => {
-                if let Some(text) = valid_label_text(ctx, open + 1, end.saturating_sub(3)) {
-                    add(false, &text, start, end);
+                    let is_shortcut = reference.link == LinkKind::Shortcut || split == open;
+                    add(is_shortcut, &text, start, end);
                 }
             }
             _ => {
@@ -180,47 +198,39 @@ fn collect_undefined(ctx: &Context<'_>, data: &mut ReferenceData) {
 }
 
 fn collect_definitions(ctx: &Context<'_>, data: &mut ReferenceData) {
-    let mut definitions: Vec<(usize, String, String)> = ctx
-        .tree
-        .definitions
-        .iter()
-        .map(|d| {
-            (
-                ctx.source.line_of(d.start),
-                normalize_label(&d.label),
-                d.destination.clone(),
-            )
-        })
-        .collect();
-    for (_, node) in ctx.tree.iter() {
+    if !holds(ctx, "]:") {
+        return;
+    }
+    let mut known = LineSet::new(ctx.source);
+    let mut definitions: Vec<(usize, String)> = Vec::new();
+    let mut add = |start: usize, label: &str| {
+        let line = ctx.source.line_of(start);
+        known.add(line, line);
+        definitions.push((line, normalize_label(label)));
+    };
+    for definition in &ctx.tree.definitions {
+        add(definition.start, &definition.label);
+    }
+    for (_, node) in ctx.tree.of(Tag::FootnoteDefinition) {
         if let Kind::FootnoteDefinition { label } = &node.kind {
-            definitions.push((
-                ctx.source.line_of(node.start),
-                normalize_label(&format!("^{label}")),
-                String::new(),
-            ));
+            add(node.start, &format!("^{label}"));
         }
     }
-    let known: std::collections::HashSet<usize> = definitions.iter().map(|d| d.0).collect();
-    let mut lines: Vec<usize> = definition_lines(ctx)
-        .iter()
-        .copied()
-        .filter(|l| !known.contains(l))
-        .collect();
-    lines.sort_unstable();
-    for line in lines {
-        let text = ctx.source.line(line).trim_start_matches(['>', ' ', '\t']);
-        if let Some(caps) = DEFINITION.captures(text) {
-            definitions.push((line, normalize_label(&caps[1]), String::new()));
-        }
-    }
-    definitions.sort_by_key(|d| d.0);
-    for (line, label, destination) in definitions {
+    let defined = definition_lines(ctx);
+    let unread = ctx
+        .source
+        .body_lines()
+        .filter(|&line| defined.has(line) && !known.has(line));
+    definitions.extend(unread.filter_map(|line| {
+        let (label, _) = definition_label(after_quotes(ctx.source.line(line)))?;
+        Some((line, normalize_label(label)))
+    }));
+    definitions.sort_by_key(|&(line, _)| line);
+    for (line, label) in definitions {
         if data.definitions.contains_key(&label) {
             data.duplicates.push((label, line));
         } else {
-            data.definition_order.push(label.clone());
-            data.definitions.insert(label, (line, destination));
+            data.definitions.insert(label, line);
         }
     }
 }
@@ -235,11 +245,10 @@ impl Rule for Md052 {
             .strings_option("ignored_labels")
             .unwrap_or_else(|| vec!["x".to_owned()]);
         let data = reference_data(ctx);
-        let mut entries: Vec<(&String, &Vec<Usage>)> = data.references.iter().collect();
-        entries.extend(data.shortcuts.iter().filter(|(label, _)| {
+        let shortcuts = data.shortcuts.iter().filter(|(label, _)| {
             shortcut_syntax || data.undefined_footnotes.contains(label.as_str())
-        }));
-        for (label, usages) in entries {
+        });
+        for (label, usages) in data.references.iter().chain(shortcuts) {
             if data.definitions.contains_key(label) || ignored.contains(label) {
                 continue;
             }
@@ -268,20 +277,21 @@ impl Rule for Md053 {
             .strings_option("ignored_definitions")
             .unwrap_or_else(|| vec!["//".to_owned()]);
         let data = reference_data(ctx);
-        let several_lines = |line: usize| {
-            ctx.tree.definitions.iter().any(|definition| {
-                let (start, end) = (definition.start, definition.end);
-                let written = ctx.source.text[start..end].trim_end().len();
-                ctx.source.line_of(start) == line
-                    && ctx.source.line_of(start + written.saturating_sub(1)) > line
-            })
-        };
-        let is_footnote = |line: usize| {
-            ctx.tree.iter().any(|(_, node)| {
-                matches!(node.kind, Kind::FootnoteDefinition { .. })
-                    && ctx.source.line_of(node.start) == line
-            })
-        };
+        let kept = LazyCell::new(|| {
+            let mut kept = LineSet::new(ctx.source);
+            for definition in &ctx.tree.definitions {
+                let first = ctx.source.line_of(definition.start);
+                let last = ctx.source.last_written(definition.start, definition.end);
+                if ctx.source.line_of(last) > first {
+                    kept.add(first, first);
+                }
+            }
+            for (_, node) in ctx.tree.of(Tag::FootnoteDefinition) {
+                let first = ctx.source.line_of(node.start);
+                kept.add(first, first);
+            }
+            kept
+        });
         let mut emit = |line: usize, detail: String| {
             let text = ctx.source.line(line);
             let finding = report
@@ -289,14 +299,14 @@ impl Rule for Md053 {
                 .detail(detail)
                 .context(ellipsify(text, false, false))
                 .range(1, utf16_len(text));
-            if !DEFINITION.replace(text, "").trim().is_empty()
-                && !several_lines(line)
-                && !is_footnote(line)
-            {
+            let indent = text.bytes().take(3).take_while(|&byte| byte == b' ');
+            let written = &text[indent.count()..];
+            let rest = definition_label(written).map_or(written, |(_, rest)| rest);
+            if !rest.trim().is_empty() && !kept.has(line) {
                 finding.delete_line(ctx.source, line);
             }
         };
-        for label in &data.definition_order {
+        for (label, &line) in &data.definitions {
             if ignored.contains(label)
                 || data.references.contains_key(label)
                 || data.shortcuts.contains_key(label)
@@ -304,7 +314,7 @@ impl Rule for Md053 {
                 continue;
             }
             emit(
-                data.definitions[label].0,
+                line,
                 format!("Unused link or image reference definition: \"{label}\""),
             );
         }
@@ -409,6 +419,7 @@ fn written_destination(
     end: usize,
     link: LinkKind,
     destination: &str,
+    defined: &HashMap<&str, &str>,
 ) -> String {
     let text = &ctx.source.text;
     match link {
@@ -420,14 +431,7 @@ fn written_destination(
                     .and_then(resource)
             })
             .map_or_else(|| destination.to_owned(), |(raw, _)| raw.to_owned()),
-        _ => ctx
-            .tree
-            .definitions
-            .iter()
-            .find(|definition| definition.destination == destination)
-            .and_then(|definition| defined_destination(&text[definition.start..definition.end]))
-            .unwrap_or(destination)
-            .to_owned(),
+        _ => (*defined.get(destination).unwrap_or(&destination)).to_owned(),
     }
 }
 
@@ -445,7 +449,17 @@ impl Rule for Md054 {
         if autolink && inline && full && collapsed && shortcut && url_inline {
             return;
         }
-        for (_, node) in ctx.tree.iter() {
+        let defined: HashMap<&str, &str> = ctx
+            .tree
+            .definitions
+            .iter()
+            .rev()
+            .filter_map(|definition| {
+                let written = &ctx.source.text[definition.start..definition.end];
+                Some((&*definition.destination, defined_destination(written)?))
+            })
+            .collect();
+        for (_, node) in ctx.tree.of([Tag::Link, Tag::Image]) {
             let (link, destination, title, image) = match &node.kind {
                 Kind::Link {
                     link,
@@ -494,7 +508,8 @@ impl Rule for Md054 {
             }
             let text = &ctx.source.text[node.start..node.end];
             let first_line = text.split(['\n', '\r']).next().unwrap_or("");
-            let written = written_destination(ctx, node.start, node.end, *link, destination);
+            let written =
+                written_destination(ctx, node.start, node.end, *link, destination, &defined);
             let can_autolink = autolink && !image && autolink_able(&written);
             let rewritten = if inline && (url_inline || !can_autolink) {
                 let label = match label_range(ctx, node.start, node.end) {
@@ -554,25 +569,20 @@ impl Rule for Md059 {
         if prohibited.is_empty() {
             return;
         }
-        let math: Vec<(usize, usize)> = inline_math_spans(ctx)
-            .iter()
-            .copied()
-            .filter(|&(s, _)| ctx.source.text.as_bytes()[s] == b'$')
-            .collect();
-        for (_, node) in ctx.tree.iter() {
+        for (id, node) in ctx.tree.of(Tag::Link) {
             let Kind::Link { link, .. } = &node.kind else {
                 continue;
             };
-            if math.iter().any(|&(s, e)| node.start >= s && node.start < e) {
+            if inline_spans(ctx).math.hold(node.start) {
                 continue;
             }
             if matches!(link, LinkKind::Autolink | LinkKind::Email | LinkKind::Wiki) {
                 continue;
             }
-            if node
-                .children
-                .iter()
-                .any(|&c| matches!(ctx.tree.node(c).kind, Kind::Code | Kind::InlineHtml))
+            if ctx
+                .tree
+                .children(id)
+                .any(|(_, child)| matches!(child.kind, Kind::Code | Kind::InlineHtml))
             {
                 continue;
             }
@@ -608,13 +618,6 @@ static ANCHOR: LazyLock<Regex> =
 static LINE_FRAGMENT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^#(?:L\d+(?:C\d+)?-L\d+(?:C\d+)?|L\d+)$").expect("line fragment")
 });
-static ID_ATTRIBUTE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?i)\sid\s*=\s*['"]?([^'"\s>]*)"#).expect("id"));
-static NAME_ATTRIBUTE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?i)\sname\s*=\s*['"]?([^'"\s>]*)"#).expect("name"));
-static ESCAPE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r##"\\([!"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~])"##).expect("escape")
-});
 
 fn encode_uri_component(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -629,8 +632,7 @@ fn encode_uri_component(text: &str) -> String {
 }
 
 fn heading_inline_text(ctx: &Context<'_>, id: u32, out: &mut String) {
-    for &child in &ctx.tree.node(id).children {
-        let node = ctx.tree.node(child);
+    for (child, node) in ctx.tree.children(id) {
         match node.kind {
             Kind::Text => out.push_str(&unescape(&ctx.source.text[node.start..node.end])),
             Kind::Code | Kind::Math { .. } => {
@@ -647,72 +649,66 @@ fn heading_inline_text(ctx: &Context<'_>, id: u32, out: &mut String) {
 }
 
 fn unescape(text: &str) -> String {
-    ESCAPE.replace_all(text, "$1").into_owned()
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = memchr(b'\\', rest.as_bytes()) {
+        out.push_str(&rest[..at]);
+        rest = &rest[at + 1..];
+        let escaped = rest.chars().next().filter(char::is_ascii_punctuation);
+        out.push(escaped.unwrap_or('\\'));
+        rest = &rest[escaped.map_or(0, char::len_utf8)..];
+    }
+    out.push_str(rest);
+    out
 }
 
 static NOT_FRAGMENT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[^\p{L}\p{M}\p{N}\p{Pc}\- ]").expect("fragment"));
 
 fn heading_fragment(text: &str) -> String {
-    let kept = NOT_FRAGMENT
-        .replace_all(&text.to_lowercase(), "")
-        .replace(' ', "-");
-    format!("#{}", encode_uri_component(&kept))
+    let lower = text.to_lowercase();
+    let kept = if lower.is_ascii() {
+        lower.replace(
+            |c: char| !c.is_ascii_alphanumeric() && !matches!(c, '_' | '-' | ' '),
+            "",
+        )
+    } else {
+        NOT_FRAGMENT.replace_all(&lower, "").into_owned()
+    };
+    format!("#{}", encode_uri_component(&kept.replace(' ', "-")))
 }
 
-fn known_fragments(ctx: &Context<'_>) -> (Vec<(String, usize)>, Vec<u32>) {
-    let mut fragments: Vec<(String, usize)> = vec![("#top".to_owned(), 0)];
-    let set = |fragments: &mut Vec<(String, usize)>, key: String, value: usize| {
-        if let Some(entry) = fragments.iter_mut().find(|(k, _)| *k == key) {
-            entry.1 = value;
-        } else {
-            fragments.push((key, value));
-        }
-    };
-    let mut docfx = Vec::new();
+fn known_fragments(ctx: &Context<'_>) -> IndexMap<String, usize> {
+    let mut fragments = IndexMap::from([("#top".to_owned(), 0)]);
     for heading in headings(ctx) {
-        if is_docfx_tab(ctx, heading) {
-            docfx.push(heading.id);
-        }
         let mut text = String::new();
         heading_inline_text(ctx, heading.id, &mut text);
         let fragment = heading_fragment(&text);
         if fragment == "#" {
             continue;
         }
-        let count = fragments
-            .iter()
-            .find(|(k, _)| *k == fragment)
-            .map_or(0, |e| e.1);
+        let count = fragments.get(&fragment).copied().unwrap_or(0);
         if count > 0 {
-            set(&mut fragments, format!("{fragment}-{count}"), 0);
+            fragments.insert(format!("{fragment}-{count}"), 0);
         }
-        set(&mut fragments, fragment, count + 1);
+        fragments.insert(fragment, count + 1);
         let node = ctx.tree.node(heading.id);
-        let (_, line_end) = ctx.source.line_range(heading.last);
-        for caps in ANCHOR
-            .captures_iter(&ctx.source.text[node.start..line_end.min(node.end.max(node.start))])
-        {
-            if !fragments.iter().any(|(k, _)| k == &caps[1]) {
-                fragments.push((caps[1].to_owned(), 1));
+        let line_end = ctx.source.line_range(heading.last).1;
+        let written = &ctx.source.text[node.start..line_end.min(node.end.max(node.start))];
+        if memmem::find(written.as_bytes(), b"{#").is_some() {
+            for anchor in ANCHOR.captures_iter(written) {
+                fragments.entry(anchor[1].to_owned()).or_insert(1);
             }
         }
     }
-    for tag in html_tags(ctx) {
-        if tag.close {
-            continue;
-        }
-        let found = ID_ATTRIBUTE.captures(tag.text).or_else(|| {
-            tag.name
-                .eq_ignore_ascii_case("a")
-                .then(|| NAME_ATTRIBUTE.captures(tag.text))
-                .flatten()
-        });
-        if let Some(caps) = found {
-            set(&mut fragments, format!("#{}", &caps[1]), 0);
+    for tag in html_tags(ctx).iter().filter(|tag| !tag.close) {
+        let id = attribute(tag.text, "id")
+            .or_else(|| attribute(tag.text, "name").filter(|_| tag.name.eq_ignore_ascii_case("a")));
+        if let Some(id) = id {
+            fragments.insert(format!("#{id}"), 0);
         }
     }
-    (fragments, docfx)
+    fragments
 }
 
 struct Target {
@@ -722,59 +718,53 @@ struct Target {
     text: String,
 }
 
-fn fragment_targets(ctx: &Context<'_>, docfx: &[u32]) -> Vec<Target> {
-    let at = |raw: &str| {
-        let start = raw.as_ptr() as usize - ctx.source.text.as_ptr() as usize;
-        (start, start + raw.len())
+fn fragment_targets(ctx: &Context<'_>) -> Vec<Target> {
+    let source = &ctx.source.text;
+    let holds_fragment = |start: usize, end: usize| {
+        let written = &source.as_bytes()[start..end];
+        memchr(b'#', written).is_some()
     };
-    let math: Vec<(usize, usize)> = inline_math_spans(ctx)
-        .iter()
-        .copied()
-        .filter(|&(s, _)| ctx.source.text.as_bytes()[s] == b'$')
-        .collect();
-    let mut targets: Vec<Target> = Vec::new();
-    for (_, node) in ctx.tree.iter() {
-        let Kind::Link {
-            link: LinkKind::Inline,
-            ..
-        } = node.kind
-        else {
-            continue;
-        };
-        if node.parent.is_some_and(|p| docfx.contains(&p))
-            || math.iter().any(|&(s, e)| node.start >= s && node.start < e)
+    let target = |start: usize, end: usize, raw: &str| {
+        let text = unescape(raw);
+        (text.len() > 1 && text.starts_with('#')).then(|| {
+            let at = raw.as_ptr() as usize - source.as_ptr() as usize;
+            Target {
+                start,
+                end,
+                raw: (at, at + raw.len()),
+                text,
+            }
+        })
+    };
+    let links = ctx.tree.of(Tag::Link).filter_map(|(_, node)| {
+        let is_inline = matches!(
+            node.kind,
+            Kind::Link {
+                link: LinkKind::Inline,
+                ..
+            }
+        );
+        if !is_inline
+            || !holds_fragment(node.start, node.end)
+            || inline_spans(ctx).math.hold(node.start)
+            || node.parent.is_some_and(|id| is_docfx_tab(ctx.tree, id))
         {
-            continue;
+            return None;
         }
-        let Some((_, label_end)) = label_range(ctx, node.start, node.end) else {
-            continue;
-        };
-        let Some((raw, _)) = ctx.source.text[label_end + 1..node.end]
-            .strip_prefix('(')
-            .and_then(resource)
-        else {
-            continue;
-        };
-        targets.push(Target {
-            start: node.start,
-            end: node.end,
-            raw: at(raw),
-            text: unescape(raw),
-        });
-    }
-    for definition in &ctx.tree.definitions {
-        let raw = &ctx.source.text[definition.start..definition.end];
-        let Some(destination) = defined_destination(raw) else {
-            continue;
-        };
-        targets.push(Target {
-            start: definition.start,
-            end: definition.start + raw.trim_end().len(),
-            raw: at(destination),
-            text: unescape(destination),
-        });
-    }
-    targets.sort_by_key(|t| t.start);
+        let (_, label_end) = label_range(ctx, node.start, node.end)?;
+        let written = source[label_end + 1..node.end].strip_prefix('(')?;
+        target(node.start, node.end, resource(written)?.0)
+    });
+    let definitions = ctx.tree.definitions.iter().filter_map(|definition| {
+        if !holds_fragment(definition.start, definition.end) {
+            return None;
+        }
+        let raw = &source[definition.start..definition.end];
+        let end = definition.start + raw.trim_end().len();
+        target(definition.start, end, defined_destination(raw)?)
+    });
+    let mut targets: Vec<Target> = links.chain(definitions).collect();
+    targets.sort_by_key(|target| target.start);
     targets
 }
 
@@ -783,18 +773,26 @@ impl Rule for Md051 {
         &Self::META
     }
     fn check(&self, ctx: &Context<'_>, report: &mut Report) {
+        let targets = fragment_targets(ctx);
+        if targets.is_empty() {
+            return;
+        }
+        let fragments = known_fragments(ctx);
         let ignore_case = ctx.bool_option("ignore_case", false);
         let ignored_pattern = ctx
             .option("ignored_pattern")
             .and_then(serde_json::Value::as_str)
-            .unwrap_or("");
-        let ignored = super::common::cached_regex(if ignored_pattern.is_empty() {
-            "^$"
-        } else {
-            ignored_pattern
+            .filter(|pattern| !pattern.is_empty());
+        let ignored = ignored_pattern.and_then(super::common::cached_regex);
+        let in_lower_case = LazyCell::new(|| {
+            let mut known = HashMap::new();
+            for fragment in fragments.keys() {
+                known
+                    .entry(fragment.to_lowercase())
+                    .or_insert(fragment.as_str());
+            }
+            known
         });
-        let (fragments, docfx) = known_fragments(ctx);
-        let targets = fragment_targets(ctx, &docfx);
         for target in targets {
             let Target {
                 start,
@@ -802,11 +800,8 @@ impl Rule for Md051 {
                 raw,
                 text,
             } = target;
-            if text.len() <= 1 || !text.starts_with('#') {
-                continue;
-            }
             let encoded = format!("#{}", encode_uri_component(&text[1..]));
-            if fragments.iter().any(|(k, _)| *k == encoded)
+            if fragments.contains_key(&encoded)
                 || LINE_FRAGMENT.is_match(&encoded)
                 || ignored.as_ref().is_some_and(|re| re.is_match(&text[1..]))
             {
@@ -814,14 +809,9 @@ impl Rule for Md051 {
             }
             let line = ctx.source.line_of(start);
             let single = ctx.source.line_of(end.saturating_sub(1).max(start)) == line;
-            let lower = text.to_lowercase();
-            let mixed = fragments
-                .iter()
-                .find(|(k, _)| k.to_lowercase() == lower)
-                .map(|(k, _)| k.clone());
-            let finding = match mixed {
-                Some(key) if ignore_case || key == text => continue,
-                Some(key) => {
+            let finding = match in_lower_case.get(&text.to_lowercase()) {
+                Some(&key) if ignore_case || key == text => continue,
+                Some(&key) => {
                     let finding = report
                         .add(line)
                         .detail(format!("Expected: {key}; Actual: {text}"));
@@ -872,14 +862,15 @@ static ENTITY: LazyLock<Regex> = LazyLock::new(|| {
 
 fn valid_label_text(ctx: &Context<'_>, start: usize, end: usize) -> Option<String> {
     let source = ctx.source.text.as_str();
-    let mut pieces: Vec<(usize, usize, String)> = Vec::new();
+    let mut pieces: Vec<(usize, usize, Cow<'_, str>)> = Vec::new();
     let mut verbatim_until = 0;
-    for (_, node) in ctx.tree.iter() {
-        if node.start < start || node.end > end || node.start < verbatim_until {
+    for (_, node) in ctx.tree.between(start, end) {
+        if node.start < verbatim_until {
             continue;
         }
+        let written = &source[node.start..node.end];
         let piece = match &node.kind {
-            Kind::SoftBreak | Kind::HardBreak => "\n".to_owned(),
+            Kind::SoftBreak | Kind::HardBreak => Cow::Borrowed("\n"),
             Kind::Code
             | Kind::InlineHtml
             | Kind::Math { .. }
@@ -888,38 +879,35 @@ fn valid_label_text(ctx: &Context<'_>, start: usize, end: usize) -> Option<Strin
                 ..
             } => {
                 verbatim_until = node.end;
-                source[node.start..node.end].to_owned()
+                Cow::Borrowed(written)
             }
             Kind::Text => {
-                let mut slice = &source[node.start..node.end];
-                if node.start > 0 && source.as_bytes()[node.start - 1] == b'\\' {
-                    slice = slice
-                        .get(slice.chars().next().map_or(0, char::len_utf8)..)
-                        .unwrap_or("");
+                let mut kept = written.chars();
+                if source[..node.start].ends_with('\\') {
+                    kept.next();
                 }
-                ENTITY.replace_all(slice, "").into_owned()
+                let kept = kept.as_str();
+                if memchr(b'&', kept.as_bytes()).is_some() {
+                    ENTITY.replace_all(kept, "")
+                } else {
+                    Cow::Borrowed(kept)
+                }
             }
             _ => continue,
         };
         pieces.push((node.start, node.end, piece));
     }
     pieces.sort_by_key(|piece| piece.0);
+    let markers =
+        |from: usize, to: usize| source[from..to].chars().filter(|c| matches!(c, '*' | '_'));
     let mut text = String::new();
     let mut at = start;
     for (piece_start, piece_end, piece) in pieces {
-        if piece_start > at {
-            text.extend(
-                source[at..piece_start]
-                    .chars()
-                    .filter(|c| matches!(c, '*' | '_')),
-            );
-        }
+        text.extend(markers(at, piece_start));
         text.push_str(&piece);
         at = at.max(piece_end);
     }
-    if end > at {
-        text.extend(source[at..end].chars().filter(|c| matches!(c, '*' | '_')));
-    }
+    text.extend(markers(at, end));
     let text = text.trim();
     (!text.is_empty() && !text.contains(']')).then(|| text.to_owned())
 }

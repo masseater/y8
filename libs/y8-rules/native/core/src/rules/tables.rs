@@ -1,10 +1,9 @@
+use memchr::memchr2;
 use unicode_width::UnicodeWidthStr;
 
-use super::common::{insert_blank_lines, is_blank_at};
+use super::common::{blank_line_above, blank_line_below};
 use super::headings::{content_start, rule};
-use y8_core::Kind;
-use y8_core::{Context, Edit, Report, Rule, RuleMeta};
-pub use y8_core::{Piece, Row, Table};
+use y8_core::{Context, Edit, Report, Row, Rule, RuleMeta, Table, Tag, after_quotes};
 
 rule!(
     Md055,
@@ -35,27 +34,31 @@ const fn is_ws(byte: u8) -> bool {
     byte == b' ' || byte == b'\t'
 }
 
-fn row(ctx: &Context<'_>, line: usize, region: usize, delimiter: bool) -> Row {
-    let (_, end) = ctx.source.line_range(line);
+#[derive(Clone, Copy)]
+enum Piece {
+    Divider(usize),
+    Whitespace(usize, usize),
+    Content,
+}
+
+fn pieces(ctx: &Context<'_>, from: usize, end: usize) -> Vec<Piece> {
     let bytes = ctx.source.text.as_bytes();
-    let mut at = region;
-    while at < end && is_ws(bytes[at]) {
-        at += 1;
-    }
-    let start = if delimiter { region } else { at };
+    let skip = |mut at: usize| {
+        while at < end && is_ws(bytes[at]) {
+            at += 1;
+        }
+        at
+    };
+    let mut at = skip(from);
     let mut pieces = Vec::new();
     while at < end {
         if bytes[at] == b'|' {
             pieces.push(Piece::Divider(at));
             at += 1;
         } else if is_ws(bytes[at]) {
-            let from = at;
-            while at < end && is_ws(bytes[at]) {
-                at += 1;
-            }
-            pieces.push(Piece::Whitespace(from, at));
+            pieces.push(Piece::Whitespace(at, skip(at)));
+            at = skip(at);
         } else {
-            let from = at;
             let mut last = at;
             while at < end && bytes[at] != b'|' {
                 if bytes[at] == b'\\' && at + 1 < end {
@@ -66,43 +69,53 @@ fn row(ctx: &Context<'_>, line: usize, region: usize, delimiter: bool) -> Row {
                 }
                 at += 1;
             }
-            let content_end = last + 1;
-            pieces.push(Piece::Content(from, content_end));
-            if content_end < at {
-                pieces.push(Piece::Whitespace(content_end, at));
+            pieces.push(Piece::Content);
+            if last + 1 < at {
+                pieces.push(Piece::Whitespace(last + 1, at));
             }
         }
     }
-    let significant: Vec<&Piece> = pieces
-        .iter()
-        .filter(|p| !matches!(p, Piece::Whitespace(..)))
-        .collect();
-    let leading = matches!(significant.first(), Some(Piece::Divider(_)));
-    let trailing = significant.len() > 1 && matches!(significant.last(), Some(Piece::Divider(_)));
-    let dividers: Vec<usize> = pieces
-        .iter()
-        .filter_map(|p| {
-            if let Piece::Divider(at) = p {
-                Some(*at)
-            } else {
-                None
-            }
+    pieces
+}
+
+fn dividers(ctx: &Context<'_>, row: &Row) -> impl Iterator<Item = usize> {
+    pieces(ctx, row.start, row.end)
+        .into_iter()
+        .filter_map(|piece| match piece {
+            Piece::Divider(at) => Some(at),
+            _ => None,
         })
-        .collect();
-    let mut cells = Vec::new();
-    if !leading {
-        cells.push(start);
+}
+
+fn row(ctx: &Context<'_>, line: usize, region: usize, delimiter: bool) -> Row {
+    let end = ctx.source.line_range(line).1;
+    let written = &ctx.source.text[region..end];
+    let text = written.trim_start_matches([' ', '\t']);
+    let bytes = text.as_bytes();
+    let mut dividers = 0;
+    let mut last = None;
+    let mut at = 0;
+    while let Some(found) = bytes.get(at..).and_then(|rest| memchr2(b'|', b'\\', rest)) {
+        at += found;
+        if bytes[at] == b'\\' {
+            at += 2;
+        } else {
+            dividers += 1;
+            last = Some(at);
+            at += 1;
+        }
     }
-    let usable = dividers.len() - usize::from(trailing);
-    cells.extend(dividers.iter().take(usable).copied());
+    let leading = text.starts_with('|');
+    let trailing = last.is_some_and(|last| {
+        text[last + 1..].trim_start_matches([' ', '\t']).is_empty() && (dividers > 1 || !leading)
+    });
     Row {
         line,
-        start,
+        start: if delimiter { region } else { end - text.len() },
         end,
-        pieces,
         leading,
         trailing,
-        cells,
+        cells: dividers + usize::from(!leading) - usize::from(trailing),
     }
 }
 
@@ -113,21 +126,14 @@ pub fn tables<'c>(ctx: &Context<'c>) -> &'c [Table] {
 
 fn compute_tables(ctx: &Context<'_>) -> Vec<Table> {
     ctx.tree
-        .iter()
-        .filter(|(_, n)| matches!(n.kind, Kind::Table))
+        .of(Tag::Table)
         .map(|(id, node)| {
             let first = ctx.source.line_of(node.start);
-            let trimmed = ctx.source.text[node.start..node.end].trim_end();
             let last = ctx
                 .source
-                .line_of(node.start + trimmed.len().saturating_sub(1));
+                .line_of(ctx.source.last_written(node.start, node.end));
             let last = (first + 2..=last)
-                .find(|&line| {
-                    ctx.source
-                        .line(line)
-                        .trim_start_matches([' ', '\t', '>'])
-                        .starts_with(":::")
-                })
+                .find(|&line| after_quotes(ctx.source.line(line)).starts_with(":::"))
                 .map_or(last, |line| line - 1);
             let rows = (first..=last)
                 .map(|line| {
@@ -165,14 +171,14 @@ impl Rule for Md055 {
         } else {
             style
         };
-        let mut expected = style.to_owned();
+        let mut expected = style;
         let mut expected_leading =
             expected != "no_leading_or_trailing" && expected != "trailing_only";
         let mut expected_trailing =
             expected != "no_leading_or_trailing" && expected != "leading_only";
         for table in tables(ctx) {
             if style == "per_table" {
-                "consistent".clone_into(&mut expected);
+                expected = "consistent";
             }
             for row in &table.rows {
                 let actual = match (row.leading, row.trailing) {
@@ -182,7 +188,7 @@ impl Rule for Md055 {
                     (false, false) => "no_leading_or_trailing",
                 };
                 if expected == "consistent" {
-                    actual.clone_into(&mut expected);
+                    expected = actual;
                     expected_leading = row.leading;
                     expected_trailing = row.trailing;
                 }
@@ -225,7 +231,7 @@ impl Rule for Md056 {
         for table in tables(ctx) {
             let mut expected = 0;
             for row in &table.rows {
-                let actual = row.cells.len();
+                let actual = row.cells;
                 if expected == 0 {
                     expected = actual;
                 }
@@ -239,7 +245,9 @@ impl Rule for Md056 {
                         .detail(format!("Expected: {expected}; Actual: {actual}; Too few cells, row will be missing data"))
                         .range(end, 1);
                 } else {
-                    let start = column(ctx, row.cells[expected]);
+                    let opening = (!row.leading).then_some(row.start);
+                    let cell = opening.into_iter().chain(dividers(ctx, row)).nth(expected);
+                    let start = column(ctx, cell.unwrap_or(row.end));
                     finding
                         .detail(format!("Expected: {expected}; Actual: {actual}; Too many cells, extra data will be missing"))
                         .range(start, end - start + 1);
@@ -254,42 +262,28 @@ impl Rule for Md058 {
         &Self::META
     }
     fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        let body = ctx.source.body_line;
-        let blank = |line: Option<usize>| line.is_none_or(|at| at < body || is_blank_at(ctx, at));
         for table in tables(ctx) {
-            if !blank(table.first.checked_sub(1)) {
-                let context = ctx.line(table.first).trim();
-                let finding = report.context(table.first, context, false, false);
-                insert_blank_lines(ctx, finding, table.first, 1);
-            }
-            if !blank(Some(table.last + 1)) {
-                let context = ctx.line(table.last).trim();
-                let finding = report.context(table.last, context, false, false);
-                insert_blank_lines(ctx, finding, table.last + 1, 1);
-            }
+            blank_line_above(ctx, report, table.first);
+            blank_line_below(ctx, report, table.last);
         }
     }
 }
 
-fn divider_columns(ctx: &Context<'_>, row: &Row) -> Vec<(usize, usize)> {
-    let line_start = ctx.source.line_range(row.line).0;
-    row.pieces
-        .iter()
-        .filter_map(|p| {
-            if let Piece::Divider(at) = *p {
-                Some((column(ctx, at), ctx.source.text[line_start..at].width()))
-            } else {
-                None
-            }
-        })
-        .collect()
+fn divider_columns(ctx: &Context<'_>, row: &Row) -> impl Iterator<Item = (usize, usize)> {
+    let mut measured = ctx.source.line_range(row.line).0;
+    let mut width = 0;
+    dividers(ctx, row).map(move |at| {
+        width += ctx.source.text[measured..at].width();
+        measured = at;
+        (at, width)
+    })
 }
 
 #[derive(Clone)]
 struct Misplaced {
     line: usize,
-    column: usize,
-    detail: String,
+    at: usize,
+    detail: &'static str,
     fix: Option<Edit>,
 }
 
@@ -311,25 +305,27 @@ const fn removed(start: usize, end: usize) -> Edit {
     }
 }
 
-fn check_aligned(ctx: &Context<'_>, rows: &[Row], detail: &str) -> Vec<Misplaced> {
+fn check_aligned(ctx: &Context<'_>, rows: &[Row], detail: &'static str) -> Vec<Misplaced> {
     let mut errors = Vec::new();
     let Some((header, rest)) = rows.split_first() else {
         return errors;
     };
-    let header_columns: Vec<usize> = divider_columns(ctx, header).iter().map(|c| c.1).collect();
+    let header_columns: Vec<usize> = divider_columns(ctx, header)
+        .map(|(_, width)| width)
+        .collect();
     for row in rest {
-        let mut remaining = header_columns.clone();
-        for (actual, effective) in divider_columns(ctx, row) {
-            if remaining.is_empty() {
-                continue;
+        let mut unmatched = header_columns.len();
+        for (at, width) in divider_columns(ctx, row) {
+            if unmatched == 0 {
+                break;
             }
-            if let Some(pos) = remaining.iter().position(|&c| c == effective) {
-                remaining.remove(pos);
+            if header_columns.binary_search(&width).is_ok() {
+                unmatched -= 1;
             } else {
                 errors.push(Misplaced {
                     line: row.line,
-                    column: actual,
-                    detail: detail.to_owned(),
+                    at,
+                    detail,
                     fix: None,
                 });
             }
@@ -344,15 +340,14 @@ fn check_pieces(
     compact: &mut Vec<Misplaced>,
     tight: &mut Vec<Misplaced>,
 ) {
-    let pieces = &row.pieces;
+    let pieces = pieces(ctx, row.start, row.end);
     for (index, piece) in pieces.iter().enumerate() {
         let Piece::Divider(at) = *piece else { continue };
-        let col = column(ctx, at);
-        let push = |target: &mut Vec<Misplaced>, detail: &str, fix: Option<Edit>| {
+        let push = |target: &mut Vec<Misplaced>, detail: &'static str, fix: Option<Edit>| {
             target.push(Misplaced {
                 line: row.line,
-                column: col,
-                detail: detail.to_owned(),
+                at,
+                detail,
                 fix,
             });
         };
@@ -456,7 +451,7 @@ impl Rule for Md060 {
                 report
                     .add(found.line)
                     .detail(found.detail)
-                    .range(found.column, 1)
+                    .range(column(ctx, found.at), 1)
                     .fix = found.fix;
             }
         }

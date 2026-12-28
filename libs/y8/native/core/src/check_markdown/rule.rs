@@ -1,10 +1,12 @@
 use std::cell::OnceCell;
-use std::collections::HashSet;
+use std::fmt::Display;
 
 use serde_json::Value;
 
-use crate::check_markdown::parsed::{CodeBlock, Heading, List, ReferenceData, Table};
-
+use crate::check_markdown::parsed::{
+    CodeBlock, Heading, HtmlTag, InlineSpans, List, ReferenceData, Table,
+};
+use crate::lines::LineSet;
 use crate::source::Source;
 use crate::tree::Tree;
 
@@ -30,13 +32,16 @@ pub trait Rule: Send + Sync {
 pub struct Cache<'a> {
     pub headings: OnceCell<Vec<Heading>>,
     pub code_blocks: OnceCell<Vec<CodeBlock<'a>>>,
-    pub math: OnceCell<Vec<(usize, usize)>>,
-    pub segments: OnceCell<Vec<(u32, usize, usize)>>,
+    pub html_tags: OnceCell<Vec<HtmlTag<'a>>>,
+    pub spans: OnceCell<InlineSpans>,
     pub references: OnceCell<ReferenceData>,
     pub tables: OnceCell<Vec<Table>>,
     pub lists: OnceCell<Vec<List>>,
-    pub ignored_blocks: OnceCell<HashSet<usize>>,
-    pub definition_lines: OnceCell<HashSet<usize>>,
+    pub code_lines: OnceCell<LineSet>,
+    pub ignored_lines: OnceCell<LineSet>,
+    pub definition_lines: OnceCell<LineSet>,
+    pub quotes: OnceCell<[Vec<usize>; 2]>,
+    pub title: OnceCell<bool>,
 }
 
 pub struct Context<'a> {
@@ -46,71 +51,41 @@ pub struct Context<'a> {
     pub cache: &'a Cache<'a>,
 }
 
-#[derive(Clone, Copy)]
-pub struct Options<'a>(pub &'a Value);
-
-impl<'a> Options<'a> {
+impl Context<'_> {
     #[must_use]
-    pub fn get(self, key: &str) -> Option<&'a Value> {
-        self.0.get(key).filter(|v| !v.is_null())
+    pub fn option(&self, key: &str) -> Option<&Value> {
+        self.options.get(key).filter(|v| !v.is_null())
     }
 
     #[must_use]
-    pub fn text(self, key: &str, default: &'a str) -> &'a str {
-        self.get(key).and_then(Value::as_str).unwrap_or(default)
+    pub fn str_option<'b>(&'b self, key: &str, default: &'b str) -> &'b str {
+        self.option(key).and_then(Value::as_str).unwrap_or(default)
     }
 
     #[must_use]
-    pub fn number(self, key: &str, default: u64) -> u64 {
-        self.get(key)
+    pub fn uint_option(&self, key: &str, default: u64) -> u64 {
+        self.option(key)
             .and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f as u64)))
             .unwrap_or(default)
     }
 
     #[must_use]
-    pub fn flag(self, key: &str, default: bool) -> bool {
-        self.get(key).and_then(Value::as_bool).unwrap_or(default)
+    pub fn bool_option(&self, key: &str, default: bool) -> bool {
+        self.option(key).and_then(Value::as_bool).unwrap_or(default)
     }
 
     #[must_use]
-    pub fn texts(self, key: &str) -> Option<Vec<String>> {
-        self.get(key).and_then(Value::as_array).map(|items| {
+    pub fn strings_option(&self, key: &str) -> Option<Vec<String>> {
+        self.option(key).and_then(Value::as_array).map(|items| {
             items
                 .iter()
                 .filter_map(|item| item.as_str().map(str::to_owned))
                 .collect()
         })
     }
-}
-
-impl Context<'_> {
-    #[must_use]
-    pub fn option(&self, key: &str) -> Option<&Value> {
-        Options(self.options).get(key)
-    }
 
     #[must_use]
-    pub fn str_option<'b>(&'b self, key: &str, default: &'b str) -> &'b str {
-        Options(self.options).text(key, default)
-    }
-
-    #[must_use]
-    pub fn uint_option(&self, key: &str, default: u64) -> u64 {
-        Options(self.options).number(key, default)
-    }
-
-    #[must_use]
-    pub fn bool_option(&self, key: &str, default: bool) -> bool {
-        Options(self.options).flag(key, default)
-    }
-
-    #[must_use]
-    pub fn strings_option(&self, key: &str) -> Option<Vec<String>> {
-        Options(self.options).texts(key)
-    }
-
-    #[must_use]
-    pub fn line(&self, index: usize) -> &str {
+    pub fn masked_line(&self, index: usize) -> &str {
         self.source.sanitized_line(index)
     }
 }
@@ -146,7 +121,12 @@ impl Report {
         self.findings.last_mut().expect("just pushed")
     }
 
-    pub fn expected(&mut self, line: usize, expected: &str, actual: &str) -> Option<&mut Finding> {
+    pub fn expected<T: Display + PartialEq + ?Sized>(
+        &mut self,
+        line: usize,
+        expected: &T,
+        actual: &T,
+    ) -> Option<&mut Finding> {
         (expected != actual).then(|| {
             let finding = self.add(line);
             finding.detail = Some(format!("Expected: {expected}; Actual: {actual}"));
@@ -205,19 +185,27 @@ const ELLIPSIS_LIMIT: usize = 30;
 
 #[must_use]
 pub fn ellipsify(text: &str, start: bool, end: bool) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    if chars.len() <= ELLIPSIS_LIMIT {
-        return text.to_owned();
-    }
-    if start && end {
-        let head: String = chars[..15].iter().collect();
-        let tail: String = chars[chars.len() - 15..].iter().collect();
-        format!("{head}...{tail}")
+    let head = |count: usize| {
+        text.char_indices()
+            .nth(count)
+            .map_or(text, |(at, _)| &text[..at])
+    };
+    let tail = |count: usize| {
+        text.char_indices()
+            .nth_back(count - 1)
+            .map_or(text, |(at, _)| &text[at..])
+    };
+    if text.len() <= ELLIPSIS_LIMIT || head(ELLIPSIS_LIMIT).len() == text.len() {
+        text.to_owned()
+    } else if start && end {
+        format!(
+            "{}...{}",
+            head(ELLIPSIS_LIMIT / 2),
+            tail(ELLIPSIS_LIMIT / 2)
+        )
     } else if end {
-        let tail: String = chars[chars.len() - ELLIPSIS_LIMIT..].iter().collect();
-        format!("...{tail}")
+        format!("...{}", tail(ELLIPSIS_LIMIT))
     } else {
-        let head: String = chars[..ELLIPSIS_LIMIT].iter().collect();
-        format!("{head}...")
+        format!("{}...", head(ELLIPSIS_LIMIT))
     }
 }

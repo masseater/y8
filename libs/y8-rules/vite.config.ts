@@ -19,7 +19,6 @@ export default defineConfig({
       })),
       test: {
         ...addonTest(),
-        command: `(cd native/blood/lint && blood test) && ${addonTest().command}`,
         dependsOn: [...addonTest().dependsOn, { task: "native", from: ["devDependencies"] }],
       },
     },

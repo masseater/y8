@@ -2,14 +2,14 @@ mod agnix;
 mod markdown;
 mod rules;
 
-#[cfg(all(test, target_os = "linux"))]
-mod blood_agreement;
 #[cfg(test)]
 mod conformance;
 #[cfg(test)]
 mod fixing;
 #[cfg(test)]
 mod inline_config;
+
+use std::cell::LazyCell;
 
 use rayon::prelude::*;
 use serde::de::IgnoredAny;
@@ -32,7 +32,7 @@ struct Found {
 }
 
 fn fixes_in(file: &File) -> impl Fn(&Edit) -> Fix {
-    let written = Written::new(&file.text);
+    let written = LazyCell::new(|| Written::new(&file.text));
     move |edit| {
         let edit = written.edit(edit);
         file.fix(edit.start..edit.end, edit.text)
@@ -130,5 +130,73 @@ mod tests {
     fn a_rule_that_does_not_exist_is_an_error() {
         let outcome = run(&agent_documents(), &[call("MD000")]);
         assert_eq!(outcome.err().as_deref(), Some("no rule MD000"));
+    }
+
+    #[test]
+    fn finds_what_generated_documents_showed() {
+        let cases = [
+            ("MD001", json!({}), "---\ntitle: x\n---\n\n### A\n"),
+            (
+                "MD009",
+                json!({ "strict": true, "code_blocks": true }),
+                "```\n \n```\n",
+            ),
+            ("MD020", json!({}), "# A#\u{a0}\n"),
+            ("MD022", json!({}), "> a\n> # B\n> c\n"),
+            ("MD038", json!({}), "``)`\u{a0}``\n"),
+            ("MD038", json!({}), "`` \u{3000}` a``\n"),
+            ("MD038", json!({}), "` a  \n`\n"),
+            ("MD007", json!({}), "[^\u{8a9e}]: - a\n"),
+            ("MD011", json!({}), "(a)[ (b)[\n(c)[d]\n"),
+            ("MD034", json!({}), "\\` [ http://a.bc ` http://c.de\n"),
+            ("MD051", json!({}), "[#]: \u{3000}\n"),
+            (
+                "MD052",
+                json!({ "shortcut_syntax": true }),
+                "[*\u{8a9e}]\\[]\n",
+            ),
+            (
+                "MD054",
+                json!({ "full": false }),
+                "[x][b]\n\n[a]: a&#98;\n[b]: ab\n[c]: ab\n[d]: ab\n",
+            ),
+        ];
+        let found = cases.map(|(name, options, text)| {
+            let input = serde_json::from_value(json!({
+                "root": "/",
+                "files": [{ "path": "a.md", "text": text }],
+                "read": {},
+            }))
+            .expect("the input decodes");
+            let name = name.to_owned();
+            let found = run(&input, &[Call { name, options }]).expect("the rule runs");
+            json!(
+                found[0]
+                    .iter()
+                    .map(|one| json!([one.line, one.column, one.length, one.fix]))
+                    .collect::<Vec<_>>()
+            )
+        });
+        assert_eq!(
+            json!(found),
+            json!([
+                [[5, null, null, null]],
+                [[2, 1, 1, { "range": [4, 5], "text": "" }]],
+                [[1, 3, 2, { "range": [0, 5], "text": "# A #" }]],
+                [
+                    [2, null, null, { "range": [3, 3], "text": "\n>" }],
+                    [2, null, null, { "range": [9, 9], "text": "\n>" }]
+                ],
+                [],
+                [[1, 3, 1, { "range": [2, 3], "text": "" }]],
+                [[1, 4, 2, { "range": [3, 5], "text": "" }]],
+                [[1, 1, 8, null]],
+                [[2, 1, 6, { "range": [10, 16], "text": "[c](d)" }]],
+                [[1, 20, 11, { "range": [19, 30], "text": "<http://c.de>" }]],
+                [],
+                [[1, 1, 4, null]],
+                [[1, 1, 6, { "range": [0, 6], "text": "[x](a&#98;)" }]],
+            ])
+        );
     }
 }

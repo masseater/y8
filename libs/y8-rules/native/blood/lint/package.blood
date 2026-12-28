@@ -1,6 +1,0 @@
-Package {
-    name: "y8_rules"
-    entry: "y8_rules"
-    caps: []
-    ffi: Ffi { symbols: ["y8_rules_*"] }
-}

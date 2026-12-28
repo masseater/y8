@@ -1,14 +1,6 @@
-use std::sync::LazyLock;
-
-use regex::Regex;
-
-use super::common::{insert_blank_lines, is_blank_at, lines_of};
+use super::common::{blank_line_above, blank_line_below, is_blank_at, lines_of};
 use super::headings::{content_start, rule};
-use super::whitespace::{code_indented_lines, fence_closed};
-pub use y8_core::CodeBlock;
-use y8_core::Kind;
-use y8_core::utf16_len;
-use y8_core::{Context, Report, Rule, RuleMeta};
+use y8_core::{CodeBlock, Context, Kind, Report, Rule, RuleMeta, Tag, after_quotes};
 
 rule!(
     Md014,
@@ -48,9 +40,31 @@ pub fn code_blocks<'c>(ctx: &Context<'c>) -> &'c [CodeBlock<'c>] {
         .get_or_init(|| compute_code_blocks(ctx))
 }
 
+fn code_indented_lines(ctx: &Context<'_>, start: usize, end: usize) -> (usize, usize) {
+    let first = ctx.source.line_of(start);
+    let mut last = ctx.source.line_of(end.saturating_sub(1).max(start));
+    while last > first && ctx.source.line(last).trim().is_empty() {
+        last -= 1;
+    }
+    (first, last)
+}
+
+fn fence_closed(ctx: &Context<'_>, start: usize, last: usize) -> bool {
+    let open_line = ctx.source.line_of(start);
+    if last == open_line {
+        return false;
+    }
+    let opener = ctx.source.text[start..].trim_start();
+    let fence_char = opener.chars().next().unwrap_or('`');
+    let fence_len = opener.len() - opener.trim_start_matches(fence_char).len();
+    let closing = ctx.source.line(last);
+    let trimmed = after_quotes(closing).trim_end();
+    trimmed.len() >= fence_len && trimmed.chars().all(|c| c == fence_char)
+}
+
 fn compute_code_blocks<'a>(ctx: &Context<'a>) -> Vec<CodeBlock<'a>> {
     ctx.tree
-        .iter()
+        .of(Tag::CodeBlock)
         .filter_map(|(id, node)| match node.kind {
             Kind::CodeBlock { fenced: true, .. } => {
                 let (first, last) = lines_of(ctx.source, node);
@@ -62,7 +76,6 @@ fn compute_code_blocks<'a>(ctx: &Context<'a>) -> Vec<CodeBlock<'a>> {
                     fenced: true,
                     first,
                     last,
-                    closed,
                     content: (first + 1, content_last),
                 })
             }
@@ -74,7 +87,6 @@ fn compute_code_blocks<'a>(ctx: &Context<'a>) -> Vec<CodeBlock<'a>> {
                     fenced: false,
                     first,
                     last,
-                    closed: true,
                     content: (first, last),
                 })
             }
@@ -92,7 +104,28 @@ pub fn fence_text<'a>(ctx: &'a Context<'_>, block: &CodeBlock<'_>) -> &'a str {
     &ctx.source.text[start..end]
 }
 
-static DOLLAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\s*)(\$\s+)").expect("md014"));
+struct Command<'a> {
+    line: usize,
+    text: &'a str,
+    start: usize,
+    lead: usize,
+    length: usize,
+}
+
+impl<'a> Command<'a> {
+    fn new(line: usize, start: usize, text: &'a str) -> Option<Self> {
+        let prompt = text.trim_start();
+        let command = prompt.strip_prefix('$')?.trim_start();
+        let length = prompt.len() - command.len();
+        (length > 1).then(|| Self {
+            line,
+            text,
+            start,
+            lead: text.len() - prompt.len(),
+            length,
+        })
+    }
+}
 
 impl Rule for Md014 {
     fn meta(&self) -> &'static RuleMeta {
@@ -100,56 +133,31 @@ impl Rule for Md014 {
     }
     fn check(&self, ctx: &Context<'_>, report: &mut Report) {
         for block in code_blocks(ctx) {
-            if block.content.0 > block.content.1 {
-                continue;
-            }
             let fence_indent = if block.fenced {
                 block.node.start - content_start(ctx, block.id, block.first).min(block.node.start)
             } else {
                 4
             };
-            let mut values = Vec::new();
-            for line in block.content.0..=block.content.1 {
+            let written = (block.content.0..=block.content.1).filter_map(|line| {
                 let (line_start, line_end) = ctx.source.line_range(line);
                 let container = content_start(ctx, block.id, line)
                     .max(line_start)
                     .min(line_end);
                 let rest = &ctx.source.text[container..line_end];
                 let strip = rest.len() - rest.trim_start_matches(' ').len();
-                let value_start = container + strip.min(fence_indent);
-                let value = &ctx.source.text[value_start..line_end];
-                if value.is_empty() {
-                    continue;
-                }
-                values.push((
-                    line,
-                    value,
-                    utf16_len(&ctx.source.text[line_start..value_start]) + 1,
-                    value_start,
-                ));
-            }
-            let matched: Vec<_> = values
-                .iter()
-                .filter_map(|(line, value, column, start)| {
-                    DOLLAR.captures(value).map(|c| {
-                        (
-                            *line,
-                            *value,
-                            *column,
-                            start + c[1].len(),
-                            c[1].len(),
-                            c[2].len(),
-                        )
-                    })
-                })
+                let start = container + strip.min(fence_indent);
+                (start < line_end).then(|| (line, start, &ctx.source.text[start..line_end]))
+            });
+            let commands: Option<Vec<Command<'_>>> = written
+                .map(|(line, start, text)| Command::new(line, start, text))
                 .collect();
-            if !values.is_empty() && matched.len() == values.len() {
-                for (line, value, column, start, lead, length) in matched {
-                    report
-                        .context(line, value, false, false)
-                        .range(column + lead, length)
-                        .replace(start, start + length, "");
-                }
+            for command in commands.unwrap_or_default() {
+                let dollar = command.start + command.lead;
+                let column = ctx.source.column_of(command.start) + command.lead;
+                report
+                    .context(command.line, command.text, false, false)
+                    .range(column, command.length)
+                    .replace(dollar, dollar + command.length, "");
             }
         }
     }
@@ -161,24 +169,13 @@ impl Rule for Md031 {
     }
     fn check(&self, ctx: &Context<'_>, report: &mut Report) {
         let include_lists = ctx.bool_option("list_items", true);
-        let body = ctx.source.body_line;
-        let blank = |line: Option<usize>| line.is_none_or(|at| at < body || is_blank_at(ctx, at));
         for block in code_blocks(ctx).iter().filter(|b| b.fenced) {
-            if !include_lists
-                && ctx
-                    .tree
-                    .inside(block.id, |k| matches!(k, Kind::List { .. }))
-            {
+            if !include_lists && ctx.tree.inside(block.id, Tag::List) {
                 continue;
             }
-            if !blank(block.first.checked_sub(1)) {
-                let finding =
-                    report.context(block.first, ctx.line(block.first).trim(), false, false);
-                insert_blank_lines(ctx, finding, block.first, 1);
-            }
-            if !blank(Some(block.last + 1)) && !blank(Some(block.last)) {
-                let finding = report.context(block.last, ctx.line(block.last).trim(), false, false);
-                insert_blank_lines(ctx, finding, block.last + 1, 1);
+            blank_line_above(ctx, report, block.first);
+            if !is_blank_at(ctx, block.last) {
+                blank_line_below(ctx, report, block.last);
             }
         }
     }
@@ -219,13 +216,13 @@ impl Rule for Md046 {
         &Self::META
     }
     fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        let mut expected = ctx.str_option("style", "consistent").to_owned();
+        let mut expected = ctx.str_option("style", "consistent");
         for block in code_blocks(ctx) {
             let style = if block.fenced { "fenced" } else { "indented" };
             if expected == "consistent" {
-                style.clone_into(&mut expected);
+                expected = style;
             }
-            report.expected(block.first, &expected, style);
+            report.expected(block.first, expected, style);
         }
     }
 }
@@ -235,7 +232,7 @@ impl Rule for Md048 {
         &Self::META
     }
     fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        let mut expected = ctx.str_option("style", "consistent").to_owned();
+        let mut expected = ctx.str_option("style", "consistent");
         for block in code_blocks(ctx).iter().filter(|b| b.fenced) {
             let style = if fence_text(ctx, block).starts_with('~') {
                 "tilde"
@@ -243,9 +240,9 @@ impl Rule for Md048 {
                 "backtick"
             };
             if expected == "consistent" {
-                style.clone_into(&mut expected);
+                expected = style;
             }
-            report.expected(block.first, &expected, style);
+            report.expected(block.first, expected, style);
         }
     }
 }

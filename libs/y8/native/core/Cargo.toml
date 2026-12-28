@@ -8,10 +8,14 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+indexmap = "=2.15.0"
+memchr = "=2.8.4"
 pulldown-cmark = { version = "=0.13.6", default-features = false }
-regex = "=1.13.2"
 serde_json = { version = "=1.0.157", features = ["preserve_order"] }
 tracing = "=0.1.45"
+
+[dev-dependencies]
+regex = "=1.13.2"
 
 [lints]
 workspace = true
