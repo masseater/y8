@@ -12,7 +12,9 @@ crate-type = ["cdylib"]
 
 [dependencies]
 y8-rules-core = { path = "../core" }
-vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.14.0" }
+vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.14.0", features = [
+  "telemetry",
+] }
 mimalloc = { version = "=3.7.3", features = ["local_dynamic_tls"] }
 
 [build-dependencies]
