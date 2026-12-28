@@ -4,9 +4,9 @@ version = 4
 
 [[package]]
 name = "agnix-core"
-version = "0.67.0"
+version = "0.67.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc83b71e4c4ffbfb7b5b0b01d8079acc0edcb007fe10a225ccb77c503b434cd1"
+checksum = "9503552fdabda1dfdc713b7cf507f2658e916e2e8ca705c4702d8d6014d0349a"
 dependencies = [
  "agnix-rules",
  "anyhow",
@@ -31,9 +31,9 @@ dependencies = [
 
 [[package]]
 name = "agnix-rules"
-version = "0.67.0"
+version = "0.67.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9a79ea8381a195b82da485e34ea5bdfd33eb1e917d2332049ff1977dfb2492b1"
+checksum = "3848604b53546adecba180fb6a3ca73fee5661cc5b68385fa5d3c8b95f359c6f"
 dependencies = [
  "serde_json",
 ]
