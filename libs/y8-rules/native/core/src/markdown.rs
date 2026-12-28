@@ -3,7 +3,6 @@ use std::borrow::Cow;
 use serde_json::Value;
 use vpa_lintframe::{Call, File, Finding, Fix, Meta};
 use y8_core::{Diagnostic, Edit, Linter, Rule};
-use y8_rules_blood::BloodRules;
 
 use crate::Found;
 use crate::rules::builtin;
@@ -53,11 +52,7 @@ impl Markdown {
             .unzip();
         Self {
             names: known.iter().map(|rule| rule.meta().id()).collect(),
-            linter: (!rules.is_empty()).then(|| {
-                let blood = BloodRules::new(&rules);
-                Linter::new(rules)
-                    .with_findings_ahead(Box::new(move |source, tree| blood.findings(source, tree)))
-            }),
+            linter: (!rules.is_empty()).then(|| Linter::new(rules)),
             calls: places,
         }
     }

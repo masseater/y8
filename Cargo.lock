@@ -3157,6 +3157,8 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 name = "y8-core"
 version = "0.27.0"
 dependencies = [
+ "indexmap",
+ "memchr",
  "pulldown-cmark",
  "regex",
  "serde_json",
@@ -3178,21 +3180,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "y8-rules-blood"
-version = "0.1.0"
-dependencies = [
- "regex-syntax",
- "serde_json",
- "tracing",
- "y8-core",
-]
-
-[[package]]
 name = "y8-rules-core"
 version = "0.1.0"
 dependencies = [
  "agnix-core",
  "agnix-rules",
+ "indexmap",
+ "memchr",
  "rayon",
  "regex",
  "serde",
@@ -3201,7 +3195,6 @@ dependencies = [
  "unicode-width",
  "vpa-lintframe",
  "y8-core",
- "y8-rules-blood",
 ]
 
 [[package]]

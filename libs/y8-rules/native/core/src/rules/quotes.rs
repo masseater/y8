@@ -1,12 +1,12 @@
-use std::collections::{HashMap, HashSet};
+use std::cell::LazyCell;
+use std::collections::HashMap;
 
 use super::blocks::{code_blocks, fence_text};
-use super::common::{add_range, lines_of};
+use super::common::{block_lines, lines_of};
 use super::headings::rule;
 use super::lists::{content_of, lists};
 use super::move_block::move_block;
-use y8_core::Kind;
-use y8_core::{Context, Report, Rule, RuleMeta};
+use y8_core::{Context, Kind, LineSet, Report, Rule, RuleMeta, Spans, Tag};
 
 rule!(
     Md027,
@@ -21,22 +21,16 @@ rule!(
     ["blockquote", "whitespace"]
 );
 
-fn verbatim_lines(ctx: &Context<'_>) -> HashSet<usize> {
-    let mut set = HashSet::new();
+fn verbatim_lines(ctx: &Context<'_>) -> LineSet {
+    let mut lines = LineSet::new(ctx.source);
     for block in code_blocks(ctx) {
-        if block.content.0 <= block.content.1 {
-            add_range(&mut set, block.content.0, block.content.1);
-        }
+        lines.add(block.content.0, block.content.1);
     }
-    for (_, node) in ctx.tree.iter() {
-        if matches!(node.kind, Kind::HtmlBlock | Kind::MathBlock) {
-            let (first, last) = lines_of(ctx.source, node);
-            if first < last {
-                add_range(&mut set, first + 1, last);
-            }
-        }
+    for (_, node) in ctx.tree.of([Tag::HtmlBlock, Tag::MathBlock]) {
+        let (first, last) = lines_of(ctx.source, node);
+        lines.add(first + 1, last);
     }
-    set
+    lines
 }
 
 fn blocks_by_place(ctx: &Context<'_>) -> HashMap<usize, (u32, usize)> {
@@ -59,54 +53,39 @@ impl Rule for Md027 {
         &Self::META
     }
     fn check(&self, ctx: &Context<'_>, report: &mut Report) {
+        if ctx.tree.of(Tag::BlockQuote).next().is_none() {
+            return;
+        }
         let include_lists = ctx.bool_option("list_items", true);
         let verbatim = verbatim_lines(ctx);
-        let list_lines = if include_lists {
-            HashSet::new()
-        } else {
-            let mut set = HashSet::new();
-            for (_, node) in ctx.tree.iter() {
-                if matches!(node.kind, Kind::List { .. }) {
-                    let (first, last) = lines_of(ctx.source, node);
-                    add_range(&mut set, first, last);
-                }
-            }
-            set
-        };
-        let blocks = blocks_by_place(ctx);
+        let list_lines = (!include_lists).then(|| block_lines(ctx, Tag::List));
+        let blocks = LazyCell::new(|| blocks_by_place(ctx));
         let bytes = ctx.source.text.as_bytes();
         let mut items: HashMap<u32, Vec<(usize, usize)>> = HashMap::new();
-        for (id, node) in ctx.tree.iter() {
-            if !matches!(node.kind, Kind::ListItem) {
-                continue;
-            }
+        for (id, node) in ctx.tree.of(Tag::ListItem) {
             if let Some((quote, _)) = ctx
                 .tree
                 .ancestors(id)
                 .find(|(_, n)| matches!(n.kind, Kind::BlockQuote | Kind::ListItem))
                 && matches!(ctx.tree.node(quote).kind, Kind::BlockQuote)
             {
-                let trimmed = ctx.source.text[node.start..node.end].trim_end();
                 let last = ctx
                     .source
-                    .line_of(node.start + trimmed.len().saturating_sub(1));
+                    .line_of(ctx.source.last_written(node.start, node.end));
                 items
                     .entry(quote)
                     .or_default()
-                    .push((ctx.source.line_of(node.start), last));
+                    .push((ctx.source.line_of(node.start) + 1, last + 1));
             }
         }
-        for (quote, node) in ctx.tree.iter() {
-            if !matches!(node.kind, Kind::BlockQuote) {
-                continue;
-            }
-            let quote_items = items.get(&quote).map_or(&[][..], Vec::as_slice);
+        for (quote, node) in ctx.tree.of(Tag::BlockQuote) {
+            let in_items = Spans::new(items.remove(&quote).unwrap_or_default());
             let (first, last) = lines_of(ctx.source, node);
             let indent = node.start - ctx.source.line_range(first).0;
             for line in first..=last {
-                if verbatim.contains(&line)
-                    || list_lines.contains(&line)
-                    || quote_items.iter().any(|&(f, l)| line > f && line <= l)
+                if verbatim.has(line)
+                    || list_lines.as_ref().is_some_and(|lines| lines.has(line))
+                    || in_items.hold(line)
                 {
                     continue;
                 }
@@ -168,22 +147,16 @@ impl Rule for Md028 {
         &Self::META
     }
     fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        for (_, node) in ctx.tree.iter() {
-            for pair in node.children.windows(2) {
-                let (a, b) = (ctx.tree.node(pair[0]), ctx.tree.node(pair[1]));
-                if !matches!(a.kind, Kind::BlockQuote) || !matches!(b.kind, Kind::BlockQuote) {
-                    continue;
-                }
-                let trimmed = ctx.source.text[a.start..a.end].trim_end();
-                let after = ctx
-                    .source
-                    .line_of(a.start + trimmed.len().saturating_sub(1))
-                    + 1;
-                let next = ctx.source.line_of(b.start);
-                for line in after..next {
-                    if ctx.source.line(line).trim().is_empty() {
-                        report.add(line);
-                    }
+        for (id, quote) in ctx.tree.of(Tag::BlockQuote) {
+            let next = ctx.tree.next_sibling(id);
+            let Some((_, next)) = next.filter(|(_, next)| matches!(next.kind, Kind::BlockQuote))
+            else {
+                continue;
+            };
+            let last = ctx.source.last_written(quote.start, quote.end);
+            for line in ctx.source.line_of(last) + 1..ctx.source.line_of(next.start) {
+                if ctx.source.line(line).trim().is_empty() {
+                    report.add(line);
                 }
             }
         }

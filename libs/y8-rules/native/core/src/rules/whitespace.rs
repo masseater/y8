@@ -1,18 +1,19 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
+use memchr::{memchr, memmem};
 use regex::Regex;
 
+use super::blocks::code_blocks;
 use super::common::{
-    add_range, block_lines, columns_of, definition_lines, ignored_block_lines, inline_math_spans,
-    is_blank_line, is_code_block, lines_of,
+    block_lines, code_lines, columns_after, definition_lines, ignored_lines, inline_spans,
+    is_blank_line, lines_of,
 };
 use super::headings::rule;
 use super::inline::bare_urls;
 use super::lists::lists;
-use y8_core::Kind;
 use y8_core::utf16_len;
-use y8_core::{Context, Report, Rule, RuleMeta};
+use y8_core::{Context, Kind, LineCursor, LineSet, Report, Rule, RuleMeta, Spans, Tag};
 
 rule!(
     Md009,
@@ -51,59 +52,50 @@ rule!(
     ["blank_lines"]
 );
 
-fn fenced_inner_and_indented(ctx: &Context<'_>) -> HashSet<usize> {
-    let mut set = HashSet::new();
-    for (_, node) in ctx.tree.iter() {
-        match node.kind {
-            Kind::CodeBlock { fenced: true, .. } => {
-                let (first, last) = lines_of(ctx.source, node);
-                let closed = fence_closed(ctx, node.start, last);
-                let end = if closed { last.saturating_sub(1) } else { last };
-                if first < end {
-                    add_range(&mut set, first + 1, end);
-                }
+fn code_content_lines(ctx: &Context<'_>) -> LineSet {
+    let mut lines = LineSet::new(ctx.source);
+    for block in code_blocks(ctx) {
+        let (first, mut last) = block.content;
+        while !block.fenced && last + 1 < ctx.source.line_count() {
+            let next = ctx.source.line(last + 1);
+            if !next.trim().is_empty() || !(next.starts_with("    ") || next.starts_with('\t')) {
+                break;
             }
-            Kind::CodeBlock { fenced: false, .. } => {
-                let (first, mut last) = code_indented_lines(ctx, node.start, node.end);
-                while last + 1 < ctx.source.line_count() {
-                    let next = ctx.source.line(last + 1);
-                    if !next.trim().is_empty()
-                        || !(next.starts_with("    ") || next.starts_with('\t'))
-                    {
-                        break;
-                    }
-                    last += 1;
-                }
-                add_range(&mut set, first, last);
+            last += 1;
+        }
+        lines.add(first, last);
+    }
+    lines
+}
+
+fn lines_of_items(ctx: &Context<'_>) -> LineSet {
+    let mut lines = LineSet::new(ctx.source);
+    for (id, node) in ctx.tree.of(Tag::List) {
+        let (first, last) = lines_of(ctx.source, node);
+        lines.add(first, last);
+        for (_, item) in ctx.tree.children(id) {
+            let (first, last) = lines_of(ctx.source, item);
+            let empty = (first + 1..=last)
+                .rev()
+                .take_while(|&line| ctx.masked_line(line).trim().is_empty())
+                .count();
+            if empty > 0 {
+                lines.remove(last + 1 - empty, last);
             }
-            _ => {}
         }
     }
-    set
+    lines
 }
 
-#[must_use]
-pub fn code_indented_lines(ctx: &Context<'_>, start: usize, end: usize) -> (usize, usize) {
-    let first = ctx.source.line_of(start);
-    let mut last = ctx.source.line_of(end.saturating_sub(1).max(start));
-    while last > first && ctx.source.line(last).trim().is_empty() {
-        last -= 1;
+fn continued_lines(ctx: &Context<'_>, kind: Tag) -> LineSet {
+    let mut lines = LineSet::new(ctx.source);
+    for (_, node) in ctx.tree.of(kind) {
+        let (first, last) = lines_of(ctx.source, node);
+        if last > first {
+            lines.add(first, last - 1);
+        }
     }
-    (first, last)
-}
-
-#[must_use]
-pub fn fence_closed(ctx: &Context<'_>, start: usize, last: usize) -> bool {
-    let open_line = ctx.source.line_of(start);
-    if last == open_line {
-        return false;
-    }
-    let opener = ctx.source.text[start..].trim_start();
-    let fence_char = opener.chars().next().unwrap_or('`');
-    let fence_len = opener.len() - opener.trim_start_matches(fence_char).len();
-    let closing = ctx.source.line(last);
-    let trimmed = closing.trim_start_matches([' ', '>', '\t']).trim_end();
-    trimmed.len() >= fence_len && trimmed.chars().all(|c| c == fence_char)
+    lines
 }
 
 impl Rule for Md009 {
@@ -115,83 +107,46 @@ impl Rule for Md009 {
         let include_code = ctx.bool_option("code_blocks", false);
         let list_empty = ctx.bool_option("list_item_empty_lines", false);
         let strict = ctx.bool_option("strict", false);
-        let code = if include_code {
-            HashSet::new()
-        } else {
-            fenced_inner_and_indented(ctx)
-        };
-        let mut list_lines = HashSet::new();
-        if list_empty {
-            for (_, node) in ctx.tree.iter() {
-                if !matches!(node.kind, Kind::List { .. }) {
-                    continue;
-                }
-                let (first, last) = lines_of(ctx.source, node);
-                add_range(&mut list_lines, first, last);
-                for &item in &node.children {
-                    let (item_first, item_last) = lines_of(ctx.source, ctx.tree.node(item));
-                    let mut index = item_last;
-                    while index > item_first && ctx.line(index).trim().is_empty() {
-                        list_lines.remove(&index);
-                        index -= 1;
-                    }
-                }
-            }
-        }
-        let mut paragraph_lines = HashSet::new();
-        let mut code_span_lines = HashSet::new();
-        if strict {
-            for (_, node) in ctx.tree.iter() {
-                match node.kind {
-                    Kind::Paragraph => {
-                        let (first, last) = lines_of(ctx.source, node);
-                        if last > first {
-                            add_range(&mut paragraph_lines, first, last - 1);
-                        }
-                    }
-                    Kind::Code => {
-                        let (first, last) = lines_of(ctx.source, node);
-                        if last > first {
-                            add_range(&mut code_span_lines, first, last - 1);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
+        let code = (!include_code).then(|| code_content_lines(ctx));
+        let items = list_empty.then(|| lines_of_items(ctx));
+        let continued = strict.then(|| {
+            (
+                continued_lines(ctx, Tag::Paragraph),
+                continued_lines(ctx, Tag::Code),
+            )
+        });
         let expected = if br_spaces < 2 { 0 } else { br_spaces };
-        let breaks: HashSet<usize> = ctx
-            .tree
-            .iter()
-            .filter(|(_, node)| matches!(node.kind, Kind::HardBreak))
-            .map(|(_, node)| ctx.source.line_of(node.start))
-            .collect();
+        let mut breaks = LineSet::new(ctx.source);
+        for (_, node) in ctx.tree.of(Tag::HardBreak) {
+            let line = ctx.source.line_of(node.start);
+            breaks.add(line, line);
+        }
         for index in ctx.source.body_lines() {
-            let line = ctx.line(index);
-            let trailing = utf16_len(line) - utf16_len(line.trim_end());
-            if trailing > 0
-                && !code.contains(&index)
-                && !list_lines.contains(&index)
-                && (expected != trailing
-                    || strict
-                        && (!paragraph_lines.contains(&index) || code_span_lines.contains(&index)))
+            let line = ctx.masked_line(index);
+            if line.as_bytes().last().is_none_or(u8::is_ascii_graphic)
+                || code.as_ref().is_some_and(|code| code.has(index))
+                || items.as_ref().is_some_and(|items| items.has(index))
             {
-                let column = utf16_len(line) - trailing + 1;
-                let detail = if expected == 0 {
-                    format!("Expected: {expected}; Actual: {trailing}")
-                } else {
-                    format!("Expected: 0 or {expected}; Actual: {trailing}")
-                };
-                let (_, end) = ctx.source.line_range(index);
-                let written = line.len() - line.trim_end().len();
-                let kept = if breaks.contains(&index) { expected } else { 0 };
-                report
-                    .add(index)
-                    .detail(detail)
-                    .range(column, trailing)
-                    .replace(end - written, end, " ".repeat(kept))
-                    .keeping_meaning();
+                continue;
             }
+            let text = line.trim_end();
+            let trailing = utf16_len(&line[text.len()..]);
+            let is_allowed = expected == trailing
+                && continued
+                    .as_ref()
+                    .is_none_or(|(paragraphs, codes)| paragraphs.has(index) && !codes.has(index));
+            if trailing == 0 || is_allowed {
+                continue;
+            }
+            let or_none = if expected == 0 { "" } else { "0 or " };
+            let end = ctx.source.line_range(index).1;
+            let kept = if breaks.has(index) { expected } else { 0 };
+            report
+                .add(index)
+                .detail(format!("Expected: {or_none}{expected}; Actual: {trailing}"))
+                .range(utf16_len(text) + 1, trailing)
+                .replace(end - (line.len() - text.len()), end, " ".repeat(kept))
+                .keeping_meaning();
         }
     }
 }
@@ -210,22 +165,21 @@ fn indentation_ends(ctx: &Context<'_>) -> HashMap<usize, usize> {
             .and_modify(|last: &mut usize| *last = end.max(*last))
             .or_insert(end);
     }
-    let verbatim = ctx
-        .tree
-        .iter()
-        .filter(|(_, node)| matches!(node.kind, Kind::CodeBlock { .. } | Kind::HtmlBlock))
-        .flat_map(|(_, node)| node.children.iter().rev());
-    for &part in verbatim {
-        let node = ctx.tree.node(part);
-        let (first, last) = lines_of(ctx.source, node);
-        for line in first..=last {
-            let start = ctx.source.line_range(line).0.max(node.start);
-            let end = after_indentation(ctx, start);
-            let is_like_fence = ["```", "~~~"]
-                .iter()
-                .any(|fence| ctx.source.text[end..].starts_with(fence));
-            ends.insert(line, if is_like_fence { end } else { start });
+    for (block, _) in ctx.tree.of([Tag::CodeBlock, Tag::HtmlBlock]) {
+        let mut in_block = HashMap::new();
+        for (_, node) in ctx.tree.children(block) {
+            let (first, last) = lines_of(ctx.source, node);
+            for line in first..=last {
+                let start = ctx.source.line_range(line).0.max(node.start);
+                let end = after_indentation(ctx, start);
+                let is_like_fence = ["```", "~~~"]
+                    .iter()
+                    .any(|fence| ctx.source.text[end..].starts_with(fence));
+                let written = if is_like_fence { end } else { start };
+                in_block.entry(line).or_insert(written);
+            }
         }
+        ends.extend(in_block);
     }
     ends
 }
@@ -235,6 +189,9 @@ impl Rule for Md010 {
         &Self::META
     }
     fn check(&self, ctx: &Context<'_>, report: &mut Report) {
+        if memchr(b'\t', ctx.source.text.as_bytes()).is_none() {
+            return;
+        }
         let include_code = ctx
             .option("code_blocks")
             .is_none_or(|v| v.as_bool().unwrap_or(true));
@@ -246,69 +203,51 @@ impl Rule for Md010 {
             .into_iter()
             .map(|l| l.to_lowercase())
             .collect();
-        let mut excluded: Vec<(usize, usize, usize, usize)> = Vec::new();
-        for (_, node) in ctx.tree.iter() {
-            match &node.kind {
-                Kind::CodeBlock { fenced: true, info } => {
-                    let language = info.split_whitespace().next().unwrap_or("").to_lowercase();
-                    if !include_code
-                        || !ignore_languages.is_empty() && ignore_languages.contains(&language)
-                    {
-                        let (first, last) = lines_of(ctx.source, node);
-                        let closed = fence_closed(ctx, node.start, last);
-                        excluded.push((
-                            first + 1,
-                            0,
-                            if closed { last.saturating_sub(1) } else { last },
-                            usize::MAX,
-                        ));
-                    }
+        let mut excluded = Vec::new();
+        for block in code_blocks(ctx) {
+            let is_ignored = match &block.node.kind {
+                Kind::CodeBlock { fenced: true, info } if !ignore_languages.is_empty() => {
+                    let language = info.split_whitespace().next().unwrap_or("");
+                    ignore_languages.contains(&language.to_lowercase())
                 }
-                Kind::CodeBlock { fenced: false, .. } if !include_code => {
-                    let (first, last) = code_indented_lines(ctx, node.start, node.end);
-                    excluded.push((first, 0, last, usize::MAX));
-                }
-                Kind::Code if !include_code => {
-                    excluded.push((
-                        ctx.source.line_of(node.start),
-                        ctx.source.column_of(node.start),
-                        ctx.source.line_of(node.end - 1),
-                        ctx.source.column_of(node.end - 1),
-                    ));
-                }
-                _ => {}
+                _ => false,
+            };
+            let (first, last) = block.content;
+            if (!include_code || is_ignored) && first <= last {
+                excluded.push((
+                    ctx.source.line_range(first).0,
+                    ctx.source.line_range(last).1,
+                ));
             }
         }
-        if !ctx.source.text.contains('\t') {
-            return;
+        if !include_code {
+            let spans = ctx.tree.of(Tag::Code);
+            excluded.extend(spans.map(|(_, node)| (node.start, node.end)));
         }
+        let excluded = Spans::new(excluded);
         let indentation_ends = indentation_ends(ctx);
-        let code = block_lines(ctx, is_code_block);
+        let code = code_lines(ctx);
         for index in ctx.source.body_lines() {
-            let line = ctx.line(index);
+            let line = ctx.masked_line(index);
             let line_start = ctx.source.line_range(index).0;
             let mut at = 0;
+            let mut columns = 0;
+            let mut column = 1;
             while let Some(found) = line[at..].find('\t') {
                 let start = at + found;
+                columns = columns_after(columns, &line[at..start]);
+                column += utf16_len(&line[at..start]);
                 let length = line[start..].len() - line[start..].trim_start_matches('\t').len();
-                let column = utf16_len(&line[..start]) + 1;
-                let end_column = column + length - 1;
-                let overlaps = excluded.iter().any(|&(sl, sc, el, ec)| {
-                    let after_start = index > sl || index == sl && end_column >= sc;
-                    let before_end = index < el || index == el && column <= ec;
-                    after_start && before_end
-                });
-                if !overlaps {
-                    let place = line_start + start;
+                let place = line_start + start;
+                if !excluded.overlap(place, place + length) {
                     let indenting = indentation_ends
                         .get(&index)
                         .copied()
                         .unwrap_or_else(|| after_indentation(ctx, line_start))
                         .saturating_sub(place)
                         .min(length);
-                    let filled =
-                        columns_of(&line[..start + indenting]) - columns_of(&line[..start]);
-                    let is_trailing = line[start..].trim().is_empty() && !code.contains(&index);
+                    let filled = columns_after(columns, &line[start..][..indenting]) - columns;
+                    let is_trailing = line[start..].trim().is_empty() && !code.has(index);
                     let (from, spaces) = if is_trailing {
                         (line.trim_end().len(), 0)
                     } else {
@@ -321,57 +260,80 @@ impl Rule for Md010 {
                         .replace(line_start + from, place + length, " ".repeat(spaces));
                 }
                 at = start + length;
+                columns = columns_after(columns, &line[start..at]);
+                column += length;
             }
         }
     }
 }
 
-static REVERSED: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(^|[^\\])\(([^()]+)\)\[([^\]^][^\]]*)\]").expect("md011"));
+fn reversed_link(line: &str, from: usize, (close, end): (usize, usize)) -> Option<usize> {
+    let open = line[..close].rfind(['(', ')'])?;
+    let is_open = match line[..open].chars().next_back() {
+        None => from == 0,
+        Some(before) => before != '\\' && open - before.len_utf8() >= from,
+    };
+    let label = &line[close + 2..end];
+    (is_open
+        && line[open..].starts_with('(')
+        && open + 1 < close
+        && !label.is_empty()
+        && !label.starts_with('^'))
+    .then_some(open)
+}
 
 impl Rule for Md011 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
     fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        let ignored = ignored_block_lines(ctx);
-        let spans = inline_math_spans(ctx);
-        for index in ctx.source.body_lines() {
-            if ignored.contains(&index) {
+        let clean = ctx.source.sanitized();
+        let mut cursor = LineCursor::new(ctx.source);
+        let mut from = ctx.source.body_start;
+        let mut next = from;
+        let mut bracket = from;
+        while let Some(found) = memmem::find(&clean.as_bytes()[next..], b")[") {
+            let close = next + found;
+            next = close + 2;
+            let index = cursor.line_of(close);
+            if ignored_lines(ctx).has(index) {
                 continue;
             }
-            let line = ctx.line(index);
-            let line_start = ctx.source.line_range(index).0;
-            let mut at = 0;
-            while let Some(caps) = REVERSED.captures_at(line, at) {
-                let whole = caps.get(0).expect("match");
-                at = whole.end().max(whole.start() + 1);
-                let pre = caps[1].len();
-                if line[whole.end()..].starts_with('(')
-                    || caps[2].ends_with('\\')
-                    || caps[3].ends_with('\\')
-                {
-                    continue;
-                }
-                let start = line_start + whole.start() + pre;
-                let end = line_start + whole.end();
-                if spans.iter().any(|&(s, e)| s < end && start < e) {
-                    continue;
-                }
-                let column = utf16_len(&line[..whole.start() + pre]) + 1;
-                let text = &whole.as_str()[pre..];
-                let source_of = |group: usize| {
-                    caps.get(group).map_or("", |found| {
-                        &ctx.source.text[line_start + found.start()..line_start + found.end()]
-                    })
-                };
-                let link = format!("[{}]({})", source_of(2), source_of(3));
-                report
-                    .add(index)
-                    .detail(text)
-                    .range(column, utf16_len(text))
-                    .replace(start, end, link);
+            let line = ctx.masked_line(index);
+            let (line_start, line_end) = ctx.source.line_range(index);
+            if bracket < next {
+                bracket = memchr(b']', &clean.as_bytes()[next..])
+                    .map_or(clean.len(), |ahead| next + ahead);
             }
+            if bracket >= line_end {
+                continue;
+            }
+            let written_from = from.saturating_sub(line_start);
+            let (closing, end) = (close - line_start, bracket - line_start + 1);
+            let Some(open) = reversed_link(line, written_from, (closing, end - 1)) else {
+                continue;
+            };
+            from = line_start + end;
+            next = from;
+            if line[end..].starts_with('(')
+                || line[..closing].ends_with('\\')
+                || line[..end - 1].ends_with('\\')
+                || inline_spans(ctx).verbatim.overlap(line_start + open, from)
+            {
+                continue;
+            }
+            let text = &line[open..end];
+            let written = ctx.source.line(index);
+            let link = format!(
+                "[{}]({})",
+                &written[open + 1..closing],
+                &written[closing + 2..end - 1]
+            );
+            report
+                .add(index)
+                .detail(text)
+                .range(utf16_len(&line[..open]) + 1, utf16_len(text))
+                .replace(line_start + open, from, link);
         }
     }
 }
@@ -382,18 +344,17 @@ impl Rule for Md012 {
     }
     fn check(&self, ctx: &Context<'_>, report: &mut Report) {
         let maximum = ctx.uint_option("maximum", 1);
-        let code = block_lines(ctx, is_code_block);
+        let code = code_lines(ctx);
         let mut count = 0u64;
         for index in ctx.source.body_lines() {
-            let line = ctx.line(index);
-            count = if code.contains(&index) || !line.trim().is_empty() {
-                0
-            } else {
-                count + 1
-            };
+            if !ctx.masked_line(index).trim_start().is_empty() || code.has(index) {
+                count = 0;
+                continue;
+            }
+            count += 1;
             if maximum < count {
                 report
-                    .expected(index, &maximum.to_string(), &count.to_string())
+                    .expected(index, &maximum, &count)
                     .map(|finding| finding.delete_line(ctx.source, index).keeping_meaning());
             }
         }
@@ -405,35 +366,23 @@ static NOT_WRAPPABLE: LazyLock<Regex> =
 static LAST_RUN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[^\t\n\x0C\r ]*$").expect("md013"));
 
-fn link_and_data_lines(
-    ctx: &Context<'_>,
-    touches_long: impl Fn(usize, usize) -> bool,
-) -> (HashSet<usize>, HashSet<usize>) {
-    let mut link_lines = block_lines(ctx, |k| matches!(k, Kind::Link { .. } | Kind::Image { .. }));
-    let mut data_lines = HashSet::new();
-    for (id, node) in ctx.tree.iter() {
-        if !matches!(node.kind, Kind::Text)
-            || !touches_long(node.start, node.end)
-            || ctx.tree.inside(id, |k| {
-                matches!(
-                    k,
-                    Kind::Link { .. }
-                        | Kind::Image { .. }
-                        | Kind::CodeBlock { .. }
-                        | Kind::HtmlBlock
-                )
-            })
+fn lines_of_links_only(ctx: &Context<'_>, touches_long: impl Fn(usize, usize) -> bool) -> LineSet {
+    let mut links = block_lines(ctx, [Tag::Link, Tag::Image]);
+    let mut data = LineSet::new(ctx.source);
+    let add = |lines: &mut LineSet, start: usize, end: usize| {
+        lines.add(ctx.source.line_of(start), ctx.source.line_of(end - 1));
+    };
+    for (id, node) in ctx.tree.of(Tag::Text) {
+        if !touches_long(node.start, node.end)
+            || ctx
+                .tree
+                .inside(id, [Tag::Link, Tag::Image, Tag::CodeBlock, Tag::HtmlBlock])
         {
             continue;
         }
-        let text = &ctx.source.text[node.start..node.end];
-        let urls = bare_urls(text);
-        for &(s, e) in &urls {
-            add_range(
-                &mut link_lines,
-                ctx.source.line_of(node.start + s),
-                ctx.source.line_of(node.start + e - 1),
-            );
+        let urls = bare_urls(&ctx.source.text[node.start..node.end]);
+        for &(start, end) in &urls {
+            add(&mut links, node.start + start, node.start + end);
         }
         let paragraph = node
             .parent
@@ -441,22 +390,22 @@ fn link_and_data_lines(
         if !paragraph {
             continue;
         }
-        let mut at = 0;
-        for &(s, e) in urls
+        let mut at = node.start;
+        for (start, end) in urls
             .iter()
-            .chain(std::iter::once(&(text.len(), text.len())))
+            .map(|&(start, end)| (node.start + start, node.start + end))
+            .chain([(node.end, node.end)])
         {
-            if s > at {
-                add_range(
-                    &mut data_lines,
-                    ctx.source.line_of(node.start + at),
-                    ctx.source.line_of(node.start + s - 1),
-                );
+            if start > at {
+                add(&mut data, at, start);
             }
-            at = e;
+            at = end;
         }
     }
-    (link_lines, data_lines)
+    for line in ctx.source.body_lines().filter(|&line| data.has(line)) {
+        links.remove(line, line);
+    }
+    links
 }
 
 impl Rule for Md013 {
@@ -478,7 +427,7 @@ impl Rule for Md013 {
             .min()
             .unwrap_or(0);
         let long: Vec<bool> = (0..ctx.source.line_count())
-            .map(|index| shortest > 0 && ctx.line(index).len() >= shortest)
+            .map(|index| shortest > 0 && ctx.masked_line(index).len() >= shortest)
             .collect();
         if !ctx.source.body_lines().any(|index| long[index]) {
             return;
@@ -487,23 +436,19 @@ impl Rule for Md013 {
             (ctx.source.line_of(start)..=ctx.source.line_of(end.saturating_sub(1).max(start)))
                 .any(|line| long[line])
         };
-        let heading_lines = block_lines(ctx, |k| matches!(k, Kind::Heading { .. }));
-        let code_lines = block_lines(ctx, is_code_block);
-        let table_lines = block_lines(ctx, |k| matches!(k, Kind::Table));
-        let (link_lines, data_lines) = link_and_data_lines(ctx, touches_long);
-        let mut definition_lines = definition_lines(ctx).clone();
-        definition_lines.extend(block_lines(ctx, |k| {
-            matches!(k, Kind::FootnoteDefinition { .. })
-        }));
+        let headings = block_lines(ctx, Tag::Heading);
+        let tables = block_lines(ctx, Tag::Table);
+        let links = lines_of_links_only(ctx, touches_long);
+        let definitions = definition_lines(ctx);
+        let footnotes = block_lines(ctx, Tag::FootnoteDefinition);
         for index in ctx.source.body_lines() {
             if !long[index] {
                 continue;
             }
-            let line = ctx.line(index);
-            let is_heading = heading_lines.contains(&index);
-            let in_code = code_lines.contains(&index);
-            let in_table = table_lines.contains(&index);
-            let link_only = link_lines.contains(&index) && !data_lines.contains(&index);
+            let line = ctx.masked_line(index);
+            let is_heading = headings.has(index);
+            let in_code = code_lines(ctx).has(index);
+            let in_table = tables.has(index);
             let max = if in_code {
                 code_length
             } else if is_heading {
@@ -521,12 +466,13 @@ impl Rule for Md013 {
                 && (include_code || !in_code)
                 && (include_tables || !in_table)
                 && (include_headings || !is_heading)
-                && !definition_lines.contains(&index)
-                && (strict || ((!stern || !NOT_WRAPPABLE.is_match(line)) && !link_only))
+                && !definitions.has(index)
+                && !footnotes.has(index)
+                && (strict || ((!stern || !NOT_WRAPPABLE.is_match(line)) && !links.has(index)))
                 && text_len > max
             {
                 report
-                    .expected(index, &max.to_string(), &length.to_string())
+                    .expected(index, &max, &length)
                     .map(|f| f.range(max + 1, length - max));
             }
         }
@@ -539,7 +485,7 @@ impl Rule for Md047 {
     }
     fn check(&self, ctx: &Context<'_>, report: &mut Report) {
         let last = ctx.source.line_count() - 1;
-        let line = ctx.line(last);
+        let line = ctx.masked_line(last);
         if !is_blank_line(line) {
             let end = ctx.source.text.len();
             report

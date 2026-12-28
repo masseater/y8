@@ -34,7 +34,7 @@ Check: `vp run y8` exits 0, or prints each finding with its rule id, message and
 - `markdownStyle()` adjusts them for prose that keeps one sentence per line: it turns off `MD013`, `MD034` and `MD060` and sets options for `MD024`, `MD026` and `MD033`.
 - `documents(options)` turns on the `docs/*` rules for every file; `options.emails` replaces the addresses `docs/no-email` allows.
 - `readme()` registers the `readme/*` rules, off at the top level and on for `**/README.md`.
-- `agnix()` turns on three rules of agnix for agent files such as `SKILL.md` and `AGENTS.md`; the package has no other rule of agnix. agnix looks at the other files to tell what a file is, so its rules run on every file at each check.
+- `agnix()` turns on these rules of agnix for agent files such as `SKILL.md` and `AGENTS.md`; the package has no other rule of agnix. agnix looks at the other files to tell what a file is, so its rules run on every file at each check.
   - `agnix/CC-MEM-022`: an instruction file such as `CLAUDE.md`, a file in `.claude/rules/` or a file that one of them imports has more than 40,000 characters, and Claude Code may load only its start.
   - `agnix/CC-SK-008`: `allowed-tools` or `disallowed-tools` of a skill names a tool that Claude Code does not have.
   - `agnix/CC-SK-035`: a code block or code span of a skill shows the placeholder that injects the output of a command, and Claude Code runs the command when it loads the skill.

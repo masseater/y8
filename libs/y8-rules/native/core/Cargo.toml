@@ -10,6 +10,8 @@ publish = false
 [dependencies]
 agnix-core = "=0.67.0"
 agnix-rules = "=0.67.0"
+indexmap = "=2.15.0"
+memchr = "=2.8.4"
 rayon = "=1.12.0"
 tracing = "=0.1.45"
 regex = "=1.13.2"
@@ -17,7 +19,6 @@ serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.157", features = ["preserve_order"] }
 unicode-width = "=0.2.3"
 y8-core = { path = "../../../y8/native/core" }
-y8-rules-blood = { path = "../blood" }
 vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.10.0" }
 
 [lints]

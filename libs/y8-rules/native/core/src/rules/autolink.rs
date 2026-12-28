@@ -1,5 +1,6 @@
 use std::sync::LazyLock;
 
+use memchr::{memchr, memchr_iter, memmem};
 use regex::Regex;
 
 static UNICODE_PUNCTUATION: LazyLock<Regex> =
@@ -197,17 +198,24 @@ impl Scanner<'_> {
 }
 
 #[must_use]
+pub fn holds_autolink(bytes: &[u8]) -> bool {
+    memchr(b'@', bytes).is_some()
+        || memmem::find(bytes, b"://").is_some()
+        || memchr_iter(b'.', bytes).any(|at| {
+            bytes[..at]
+                .last_chunk::<3>()
+                .is_some_and(|name| name.eq_ignore_ascii_case(b"www"))
+        })
+}
+
+#[must_use]
 pub fn literal_autolinks(
     source: &str,
     start: usize,
     end: usize,
-    blocked: impl Fn(usize) -> bool,
+    mut blocked: impl FnMut(usize) -> bool,
 ) -> Vec<(usize, usize)> {
-    let bytes = &source.as_bytes()[start..end];
-    if !bytes.contains(&b'@')
-        && !bytes.windows(3).any(|w| w == b"://")
-        && !bytes.windows(4).any(|w| w.eq_ignore_ascii_case(b"www."))
-    {
+    if !holds_autolink(&source.as_bytes()[start..end]) {
         return Vec::new();
     }
     let chars: Vec<(usize, char)> = source[start..end]

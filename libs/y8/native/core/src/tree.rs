@@ -2,7 +2,11 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{
+    CodeBlockKind, Event, HeadingLevel, LinkType, Options, Parser, Tag as Start, TagEnd,
+};
+
+use crate::source::after_quotes;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinkKind {
@@ -76,13 +80,130 @@ pub enum Kind {
     Other,
 }
 
+impl Kind {
+    #[must_use]
+    pub const fn tag(&self) -> Tag {
+        match self {
+            Self::Document => Tag::Document,
+            Self::Paragraph => Tag::Paragraph,
+            Self::Heading { .. } => Tag::Heading,
+            Self::BlockQuote => Tag::BlockQuote,
+            Self::CodeBlock { .. } => Tag::CodeBlock,
+            Self::HtmlBlock => Tag::HtmlBlock,
+            Self::List { .. } => Tag::List,
+            Self::ListItem => Tag::ListItem,
+            Self::FootnoteDefinition { .. } => Tag::FootnoteDefinition,
+            Self::Table => Tag::Table,
+            Self::TableHead => Tag::TableHead,
+            Self::TableRow => Tag::TableRow,
+            Self::TableCell => Tag::TableCell,
+            Self::Emphasis => Tag::Emphasis,
+            Self::Strong => Tag::Strong,
+            Self::Strikethrough => Tag::Strikethrough,
+            Self::Link { .. } => Tag::Link,
+            Self::Image { .. } => Tag::Image,
+            Self::Text => Tag::Text,
+            Self::Code => Tag::Code,
+            Self::Html => Tag::Html,
+            Self::InlineHtml => Tag::InlineHtml,
+            Self::SoftBreak => Tag::SoftBreak,
+            Self::HardBreak => Tag::HardBreak,
+            Self::ThematicBreak => Tag::ThematicBreak,
+            Self::Math { .. } => Tag::Math,
+            Self::MathBlock => Tag::MathBlock,
+            Self::FootnoteReference { .. } => Tag::FootnoteReference,
+            Self::TaskListMarker { .. } => Tag::TaskListMarker,
+            Self::Other => Tag::Other,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Tag {
+    Document,
+    Paragraph,
+    Heading,
+    BlockQuote,
+    CodeBlock,
+    HtmlBlock,
+    List,
+    ListItem,
+    FootnoteDefinition,
+    Table,
+    TableHead,
+    TableRow,
+    TableCell,
+    Emphasis,
+    Strong,
+    Strikethrough,
+    Link,
+    Image,
+    Text,
+    Code,
+    Html,
+    InlineHtml,
+    SoftBreak,
+    HardBreak,
+    ThematicBreak,
+    Math,
+    MathBlock,
+    FootnoteReference,
+    TaskListMarker,
+    Other,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Kinds(u32);
+
+impl Kinds {
+    #[must_use]
+    pub const fn of<const N: usize>(tags: [Tag; N]) -> Self {
+        let mut kinds = Self(0);
+        let mut at = 0;
+        while at < N {
+            kinds = kinds.with(tags[at]);
+            at += 1;
+        }
+        kinds
+    }
+
+    #[must_use]
+    pub const fn with(self, tag: Tag) -> Self {
+        Self(self.0 | 1 << tag as u32)
+    }
+
+    #[must_use]
+    pub const fn has(self, tag: Tag) -> bool {
+        self.0 >> tag as u32 & 1 == 1
+    }
+
+    #[must_use]
+    pub const fn meets(self, other: Self) -> bool {
+        self.0 & other.0 != 0
+    }
+}
+
+impl From<Tag> for Kinds {
+    fn from(tag: Tag) -> Self {
+        Self::of([tag])
+    }
+}
+
+impl<const N: usize> From<[Tag; N]> for Kinds {
+    fn from(tags: [Tag; N]) -> Self {
+        Self::of(tags)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Node {
     pub kind: Kind,
     pub start: usize,
     pub end: usize,
     pub parent: Option<u32>,
-    pub children: Vec<u32>,
+    pub above: Kinds,
+    pub after: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -96,6 +217,8 @@ pub struct Definition {
 #[derive(Debug, Default)]
 pub struct Tree {
     pub nodes: Vec<Node>,
+    tags: Vec<Tag>,
+    in_order: bool,
     pub definitions: Vec<Definition>,
     pub undefined_references: Vec<UndefinedReference>,
 }
@@ -151,39 +274,39 @@ fn opens_atx_heading(text: &str) -> bool {
             .is_none_or(|next| matches!(next, ' ' | '\t' | '\n'))
 }
 
-fn container(tag: Tag<'_>, text: &str, range: &Range<usize>) -> Kind {
+fn container(tag: Start<'_>, text: &str, range: &Range<usize>) -> Kind {
     match tag {
-        Tag::Paragraph => Kind::Paragraph,
-        Tag::Heading { level: l, .. } => Kind::Heading {
+        Start::Paragraph => Kind::Paragraph,
+        Start::Heading { level: l, .. } => Kind::Heading {
             level: level(l),
             setext: !opens_atx_heading(&text[range.start..]),
         },
-        Tag::BlockQuote(_) => Kind::BlockQuote,
-        Tag::CodeBlock(CodeBlockKind::Fenced(info)) => Kind::CodeBlock {
+        Start::BlockQuote(_) => Kind::BlockQuote,
+        Start::CodeBlock(CodeBlockKind::Fenced(info)) => Kind::CodeBlock {
             fenced: true,
             info: info.into_string(),
         },
-        Tag::CodeBlock(CodeBlockKind::Indented) => Kind::CodeBlock {
+        Start::CodeBlock(CodeBlockKind::Indented) => Kind::CodeBlock {
             fenced: false,
             info: String::new(),
         },
-        Tag::HtmlBlock => Kind::HtmlBlock,
-        Tag::List(start) => Kind::List {
+        Start::HtmlBlock => Kind::HtmlBlock,
+        Start::List(start) => Kind::List {
             ordered: start.is_some(),
             start,
         },
-        Tag::Item => Kind::ListItem,
-        Tag::FootnoteDefinition(label) => Kind::FootnoteDefinition {
+        Start::Item => Kind::ListItem,
+        Start::FootnoteDefinition(label) => Kind::FootnoteDefinition {
             label: label.into_string(),
         },
-        Tag::Table(_) => Kind::Table,
-        Tag::TableHead => Kind::TableHead,
-        Tag::TableRow => Kind::TableRow,
-        Tag::TableCell => Kind::TableCell,
-        Tag::Emphasis => Kind::Emphasis,
-        Tag::Strong => Kind::Strong,
-        Tag::Strikethrough => Kind::Strikethrough,
-        Tag::Link {
+        Start::Table(_) => Kind::Table,
+        Start::TableHead => Kind::TableHead,
+        Start::TableRow => Kind::TableRow,
+        Start::TableCell => Kind::TableCell,
+        Start::Emphasis => Kind::Emphasis,
+        Start::Strong => Kind::Strong,
+        Start::Strikethrough => Kind::Strikethrough,
+        Start::Link {
             link_type,
             dest_url,
             title,
@@ -194,7 +317,7 @@ fn container(tag: Tag<'_>, text: &str, range: &Range<usize>) -> Kind {
             title: title.into_string(),
             label: id.into_string(),
         },
-        Tag::Image {
+        Start::Image {
             link_type,
             dest_url,
             title,
@@ -275,6 +398,8 @@ fn extend_collapsed(nodes: &mut [Node], text: &str) {
     }
 }
 
+const BYTES_PER_NODE: usize = 16;
+
 impl Tree {
     #[must_use]
     pub fn parse(text: &str, base: usize) -> Self {
@@ -303,7 +428,7 @@ impl Tree {
             None
         };
         let parser = Parser::new_with_broken_link_callback(body, options(), Some(&mut callback));
-        let definitions = parser
+        let mut definitions: Vec<Definition> = parser
             .reference_definitions()
             .iter()
             .map(|(label, def)| Definition {
@@ -313,27 +438,36 @@ impl Tree {
                 end: def.span.end + base,
             })
             .collect();
-        let mut nodes = vec![Node {
+        definitions.sort_unstable_by_key(|definition| definition.start);
+        let expected = body.len() / BYTES_PER_NODE + 1;
+        let mut nodes = Vec::with_capacity(expected);
+        nodes.push(Node {
             kind: Kind::Document,
             start: base,
             end: text.len(),
             parent: None,
-            children: Vec::new(),
-        }];
-        let mut stack: Vec<u32> = vec![0];
-        let push = |nodes: &mut Vec<Node>, stack: &[u32], kind: Kind, range: Range<usize>| {
-            let parent = *stack.last().expect("root");
-            let id = nodes.len() as u32;
-            nodes.push(Node {
-                kind,
-                start: range.start + base,
-                end: range.end + base,
-                parent: Some(parent),
-                children: Vec::new(),
-            });
-            nodes[parent as usize].children.push(id);
-            id
-        };
+            above: Kinds::default(),
+            after: 1,
+        });
+        let mut tags = Vec::with_capacity(expected);
+        tags.push(Tag::Document);
+        let mut stack: Vec<(u32, Kinds)> = vec![(0, Tag::Document.into())];
+        let mut push =
+            |nodes: &mut Vec<Node>, stack: &[(u32, Kinds)], kind: Kind, range: Range<usize>| {
+                let &(parent, above) = stack.last().expect("root");
+                let id = nodes.len() as u32;
+                let tag = kind.tag();
+                tags.push(tag);
+                nodes.push(Node {
+                    kind,
+                    start: range.start + base,
+                    end: range.end + base,
+                    parent: Some(parent),
+                    above,
+                    after: id + 1,
+                });
+                (id, above.with(tag))
+            };
         let mut math_ends = BTreeMap::new();
         let mut in_math = false;
         for (event, range) in parser.into_offset_iter() {
@@ -342,8 +476,10 @@ impl Tree {
                 continue;
             }
             match event {
-                Event::Start(Tag::HtmlBlock)
-                    if math.iter().any(|block| block.start == range.start) =>
+                Event::Start(Start::HtmlBlock)
+                    if math
+                        .binary_search_by_key(&range.start, |block| block.start)
+                        .is_ok() =>
                 {
                     math_ends.insert(range.start, range.end);
                     push(&mut nodes, &stack, Kind::MathBlock, range);
@@ -351,11 +487,13 @@ impl Tree {
                 }
                 Event::Start(tag) => {
                     let kind = container(tag, body, &range);
-                    let id = push(&mut nodes, &stack, kind, range);
-                    stack.push(id);
+                    let opened = push(&mut nodes, &stack, kind, range);
+                    stack.push(opened);
                 }
                 Event::End(_) => {
-                    stack.pop();
+                    if let Some((closed, _)) = stack.pop() {
+                        nodes[closed as usize].after = nodes.len() as u32;
+                    }
                 }
                 Event::HardBreak if !breaks_the_line(&body[range.clone()]) => {
                     push(&mut nodes, &stack, Kind::SoftBreak, range);
@@ -365,6 +503,7 @@ impl Tree {
                 }
             }
         }
+        nodes[0].after = nodes.len() as u32;
         extend_collapsed(&mut nodes, text);
         let misread = math.iter().find_map(|block| {
             let end = math_ends.get(&block.start).copied().unwrap_or(block.start);
@@ -372,7 +511,9 @@ impl Tree {
         });
         (
             Self {
+                in_order: nodes.is_sorted_by_key(|node| node.start),
                 nodes,
+                tags,
                 definitions,
                 undefined_references: broken.into_inner(),
             },
@@ -395,22 +536,57 @@ impl Tree {
     }
 
     pub fn descendants(&self, id: u32) -> impl Iterator<Item = (u32, &Node)> {
-        let mut stack: Vec<u32> = self.node(id).children.iter().rev().copied().collect();
-        std::iter::from_fn(move || {
-            let next = stack.pop()?;
-            stack.extend(self.node(next).children.iter().rev());
-            Some((next, self.node(next)))
-        })
+        (id + 1..self.node(id).after).map(|within| (within, self.node(within)))
+    }
+
+    pub fn children(&self, id: u32) -> impl Iterator<Item = (u32, &Node)> {
+        let first = id + 1;
+        let parent = self.node(id);
+        std::iter::successors(
+            (first < parent.after).then(|| (first, self.node(first))),
+            |last| self.next_sibling(last.0),
+        )
     }
 
     #[must_use]
-    pub fn inside(&self, id: u32, matches: impl Fn(&Kind) -> bool) -> bool {
-        self.ancestors(id).any(|(_, n)| matches(&n.kind))
+    pub fn only_child(&self, id: u32) -> Option<(u32, &Node)> {
+        self.children(id)
+            .next()
+            .filter(|(_, child)| child.after == self.node(id).after)
     }
-}
 
-fn after_quotes(line: &str) -> &str {
-    line.trim_start_matches([' ', '\t', '>'])
+    #[must_use]
+    pub fn next_sibling(&self, id: u32) -> Option<(u32, &Node)> {
+        let node = self.node(id);
+        (node.after < self.node(node.parent?).after).then(|| (node.after, self.node(node.after)))
+    }
+
+    #[must_use]
+    pub fn inside(&self, id: u32, kinds: impl Into<Kinds>) -> bool {
+        self.node(id).above.meets(kinds.into())
+    }
+
+    pub fn between(&self, start: usize, end: usize) -> impl Iterator<Item = (u32, &Node)> {
+        let first = if self.in_order {
+            self.nodes.partition_point(|node| node.start < start)
+        } else {
+            0
+        };
+        (first as u32..)
+            .zip(&self.nodes[first..])
+            .take_while(move |(_, node)| !self.in_order || node.start <= end)
+            .filter(move |(_, node)| start <= node.start && node.end <= end)
+    }
+
+    pub fn of(&self, kinds: impl Into<Kinds>) -> impl Iterator<Item = (u32, &Node)> {
+        let kinds = kinds.into();
+        self.tags
+            .iter()
+            .zip(&self.nodes)
+            .enumerate()
+            .filter(move |(_, (tag, _))| kinds.has(**tag))
+            .map(|(id, (_, node))| (id as u32, node))
+    }
 }
 
 fn after_containers(line: &str) -> &str {
@@ -565,10 +741,10 @@ mod tests {
         let node = tree.node(id);
         let kind = format!("{:?}", node.kind);
         let name = kind.split([' ', '{']).next().unwrap_or_default().to_owned();
-        if node.children.is_empty() {
+        let parts: Vec<String> = tree.children(id).map(|(at, _)| outline(tree, at)).collect();
+        if parts.is_empty() {
             return name;
         }
-        let parts: Vec<String> = node.children.iter().map(|&at| outline(tree, at)).collect();
         format!("{name}({})", parts.join(" "))
     }
 

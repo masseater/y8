@@ -1,11 +1,9 @@
 use super::blocks::code_blocks;
-use super::common::inline_math_spans;
-use super::common::lines_of;
+use super::common::{inline_spans, lines_of};
 use super::headings::rule;
 use super::inline::{bare_urls, html_text_runs};
 use y8_core::utf16_len;
-use y8_core::{Context, Report, Rule, RuleMeta};
-use y8_core::{Kind, LinkKind};
+use y8_core::{Context, Kind, LinkKind, Report, Rule, RuleMeta, Spans, Tag};
 
 rule!(
     Md044,
@@ -34,29 +32,24 @@ fn segments(ctx: &Context<'_>, code: bool, html: bool) -> Vec<(usize, usize, boo
     for (id, node) in ctx.tree.iter() {
         match node.kind {
             Kind::Text => {
-                let in_autolink = ctx.tree.ancestors(id).any(|(_, n)| {
-                    matches!(
-                        n.kind,
-                        Kind::Link {
-                            link: LinkKind::Autolink | LinkKind::Email,
-                            ..
-                        }
-                    )
-                });
-                if !in_autolink
-                    && !ctx.tree.inside(id, |k| {
-                        matches!(k, Kind::CodeBlock { .. } | Kind::HtmlBlock)
-                    })
-                {
+                let in_autolink = ctx.tree.inside(id, Tag::Link)
+                    && ctx.tree.ancestors(id).any(|(_, n)| {
+                        matches!(
+                            n.kind,
+                            Kind::Link {
+                                link: LinkKind::Autolink | LinkKind::Email,
+                                ..
+                            }
+                        )
+                    });
+                if !in_autolink && !ctx.tree.inside(id, [Tag::CodeBlock, Tag::HtmlBlock]) {
                     push_lines(ctx, &mut segments, node.start, node.end);
                 }
             }
             Kind::Code if code => {
                 let full = &ctx.source.text[node.start..node.end];
                 let ticks = full.len() - full.trim_start_matches('`').len();
-                if full.len() >= ticks * 2 {
-                    push_lines(ctx, &mut segments, node.start + ticks, node.end - ticks);
-                }
+                push_lines(ctx, &mut segments, node.start + ticks, node.end - ticks);
             }
             Kind::InlineHtml if html => push_lines(ctx, &mut segments, node.start, node.end),
             Kind::HtmlBlock if !html => {
@@ -84,9 +77,6 @@ fn segments(ctx: &Context<'_>, code: bool, html: bool) -> Vec<(usize, usize, boo
     }
     if code {
         for block in code_blocks(ctx) {
-            if block.content.0 > block.content.1 {
-                continue;
-            }
             for line in block.content.0..=block.content.1 {
                 let (line_start, line_end) = ctx.source.line_range(line);
                 let start = line_start.max(block.node.start);
@@ -117,7 +107,7 @@ impl Rule for Md044 {
         let code = ctx.bool_option("code_blocks", true);
         let html = ctx.bool_option("html_elements", true);
         let segments = segments(ctx, code, html);
-        let urls: Vec<(usize, usize)> = segments
+        let urls = segments
             .iter()
             .filter(|s| s.2)
             .flat_map(|&(start, end, _)| {
@@ -126,11 +116,8 @@ impl Rule for Md044 {
                     .map(move |(s, e)| (start + s, start + e))
             })
             .collect();
-        let mut exclusions: Vec<(usize, usize)> = inline_math_spans(ctx)
-            .iter()
-            .copied()
-            .filter(|&(s, _)| ctx.source.text.as_bytes()[s] == b'$')
-            .collect();
+        let math = &inline_spans(ctx).math;
+        let mut read = Spans::new(urls);
         for name in &names {
             let starts_word = name
                 .chars()
@@ -149,15 +136,15 @@ impl Rule for Md044 {
             let Some(re) = super::common::cached_regex(&pattern) else {
                 continue;
             };
+            let mut matched = Vec::new();
             for &(start, end, _) in &segments {
                 let text = &ctx.source.text[start..end];
                 for caps in re.captures_iter(text) {
                     let Some(found) = caps.get(2) else { continue };
                     let range = (start + found.start(), start + found.end());
-                    let overlaps = |&(s, e): &(usize, usize)| range.0 < e && s < range.1;
                     if !names.iter().any(|n| n == found.as_str())
-                        && !exclusions.iter().any(overlaps)
-                        && !urls.iter().any(overlaps)
+                        && !math.overlap(range.0, range.1)
+                        && !read.overlap(range.0, range.1)
                     {
                         report
                             .add(ctx.source.line_of(range.0))
@@ -165,9 +152,10 @@ impl Rule for Md044 {
                             .range(ctx.source.column_of(range.0), utf16_len(found.as_str()))
                             .replace(range.0, range.1, name.as_str());
                     }
-                    exclusions.push(range);
+                    matched.push(range);
                 }
             }
+            read.add(matched);
         }
     }
 }

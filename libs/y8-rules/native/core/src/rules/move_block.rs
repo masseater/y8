@@ -3,7 +3,7 @@ use y8_core::{Context, Finding, Kind};
 
 const TAB: char = '\t';
 
-fn after_quotes(line: &str, quotes: usize) -> Option<usize> {
+fn offset_after_quotes(line: &str, quotes: usize) -> Option<usize> {
     let mut at = 0;
     for _ in 0..quotes {
         let rest = line[at..].trim_start_matches(' ').strip_prefix('>')?;
@@ -60,7 +60,7 @@ pub fn move_block(
     let mut at = end;
     for line in first + 1..=last {
         let written = source.line(line);
-        let Some(after) = after_quotes(written, quotes) else {
+        let Some(after) = offset_after_quotes(written, quotes) else {
             continue;
         };
         let inside = written[after..].trim_start_matches(' ');

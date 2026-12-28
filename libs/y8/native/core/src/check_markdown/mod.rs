@@ -5,9 +5,10 @@ mod rule;
 mod written;
 
 pub use parsed::{
-    CodeBlock, Heading, HeadingStyle, Item, List, Piece, ReferenceData, Row, Table, Usage,
+    CodeBlock, Heading, HeadingStyle, HtmlTag, InlineSpans, Item, List, ReferenceData, Row, Spans,
+    Table, Usage,
 };
-pub use rule::{Context, Edit, Finding, Options, Report, Rule, RuleMeta, ellipsify};
+pub use rule::{Context, Edit, Finding, Report, Rule, RuleMeta, ellipsify};
 pub use written::Written;
 
 use serde_json::Value;
@@ -30,38 +31,20 @@ pub struct Diagnostic {
     pub fix: Option<Edit>,
 }
 
-type Ahead = Box<dyn Fn(&Source, &Tree) -> Vec<Option<Vec<Finding>>> + Send + Sync>;
-
 pub struct Linter {
     rules: Vec<(&'static dyn Rule, Value)>,
-    ahead: Option<Ahead>,
 }
 
 impl Linter {
     #[must_use]
     pub const fn new(rules: Vec<(&'static dyn Rule, Value)>) -> Self {
-        Self { rules, ahead: None }
-    }
-
-    #[must_use]
-    pub fn with_findings_ahead(mut self, ahead: Ahead) -> Self {
-        self.ahead = Some(ahead);
-        self
+        Self { rules }
     }
 
     fn check(&self, source: &Source, tree: &Tree) -> Vec<Diagnostic> {
         let cache = Cache::default();
         let mut found: Vec<(usize, Finding)> = Vec::new();
-        let mut ready = info_span!("y8.rules_ahead").in_scope(|| {
-            self.ahead
-                .as_ref()
-                .map_or_else(Vec::new, |ahead| ahead(source, tree))
-        });
         for (index, (rule, options)) in self.rules.iter().enumerate() {
-            if let Some(findings) = ready.get_mut(index).and_then(Option::take) {
-                found.extend(findings.into_iter().map(|finding| (index, finding)));
-                continue;
-            }
             let mut report = Report::default();
             let _rule = info_span!("y8.rule", "y8.rule.id" = rule.meta().id()).entered();
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

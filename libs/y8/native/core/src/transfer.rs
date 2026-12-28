@@ -5,41 +5,6 @@ pub const HEADER_WORDS: usize = 7;
 pub const NODE_WORDS: usize = 8;
 const NONE: u32 = 0;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u32)]
-pub enum Tag {
-    Document,
-    Paragraph,
-    Heading,
-    BlockQuote,
-    CodeBlock,
-    HtmlBlock,
-    List,
-    ListItem,
-    FootnoteDefinition,
-    Table,
-    TableHead,
-    TableRow,
-    TableCell,
-    Emphasis,
-    Strong,
-    Strikethrough,
-    Link,
-    Image,
-    Text,
-    Code,
-    Html,
-    InlineHtml,
-    SoftBreak,
-    HardBreak,
-    ThematicBreak,
-    Math,
-    MathBlock,
-    FootnoteReference,
-    TaskListMarker,
-    Other,
-}
-
 const fn link_code(link: LinkKind) -> u32 {
     match link {
         LinkKind::Inline => 0,
@@ -53,13 +18,13 @@ const fn link_code(link: LinkKind) -> u32 {
 }
 
 #[derive(Default)]
-pub struct Strings {
-    pub spans: Vec<u32>,
-    pub blob: Vec<u8>,
+struct Strings {
+    spans: Vec<u32>,
+    blob: Vec<u8>,
 }
 
 impl Strings {
-    pub fn add(&mut self, value: &str) -> u32 {
+    fn add(&mut self, value: &str) -> u32 {
         let index = (self.spans.len() / 2) as u32;
         self.spans.push(self.blob.len() as u32);
         self.spans.push(value.len() as u32);
@@ -72,62 +37,36 @@ const fn flag(value: bool) -> u32 {
     if value { 1 } else { 0 }
 }
 
-fn fields(kind: &Kind, strings: &mut Strings) -> (Tag, u32, u32) {
+fn fields(kind: &Kind, strings: &mut Strings) -> (u32, u32) {
     match kind {
-        Kind::Document => (Tag::Document, 0, 0),
-        Kind::Paragraph => (Tag::Paragraph, 0, 0),
-        Kind::Heading { level, setext } => (Tag::Heading, u32::from(*level), flag(*setext)),
-        Kind::BlockQuote => (Tag::BlockQuote, 0, 0),
-        Kind::CodeBlock { fenced, info } => (Tag::CodeBlock, flag(*fenced), strings.add(info)),
-        Kind::HtmlBlock => (Tag::HtmlBlock, 0, 0),
+        Kind::Heading { level, setext } => (u32::from(*level), flag(*setext)),
+        Kind::CodeBlock { fenced, info } => (flag(*fenced), strings.add(info)),
         Kind::List { ordered, start } => (
-            Tag::List,
             flag(*ordered),
             start.map_or(NONE, |value| {
                 u32::try_from(value.saturating_add(1)).unwrap_or(u32::MAX)
             }),
         ),
-        Kind::ListItem => (Tag::ListItem, 0, 0),
-        Kind::FootnoteDefinition { label } => (Tag::FootnoteDefinition, strings.add(label), 0),
-        Kind::Table => (Tag::Table, 0, 0),
-        Kind::TableHead => (Tag::TableHead, 0, 0),
-        Kind::TableRow => (Tag::TableRow, 0, 0),
-        Kind::TableCell => (Tag::TableCell, 0, 0),
-        Kind::Emphasis => (Tag::Emphasis, 0, 0),
-        Kind::Strong => (Tag::Strong, 0, 0),
-        Kind::Strikethrough => (Tag::Strikethrough, 0, 0),
+        Kind::FootnoteDefinition { label } | Kind::FootnoteReference { label } => {
+            (strings.add(label), 0)
+        }
         Kind::Link {
             link,
             destination,
             title,
             label,
-        } => (
-            Tag::Link,
-            link_code(*link),
-            link_strings(strings, destination, title, label),
-        ),
-        Kind::Image {
+        }
+        | Kind::Image {
             link,
             destination,
             title,
             label,
         } => (
-            Tag::Image,
             link_code(*link),
             link_strings(strings, destination, title, label),
         ),
-        Kind::Text => (Tag::Text, 0, 0),
-        Kind::Code => (Tag::Code, 0, 0),
-        Kind::Html => (Tag::Html, 0, 0),
-        Kind::InlineHtml => (Tag::InlineHtml, 0, 0),
-        Kind::SoftBreak => (Tag::SoftBreak, 0, 0),
-        Kind::HardBreak => (Tag::HardBreak, 0, 0),
-        Kind::ThematicBreak => (Tag::ThematicBreak, 0, 0),
-        Kind::Math { display } => (Tag::Math, flag(*display), 0),
-        Kind::MathBlock => (Tag::MathBlock, 0, 0),
-        Kind::FootnoteReference { label } => (Tag::FootnoteReference, strings.add(label), 0),
-        Kind::TaskListMarker { checked } => (Tag::TaskListMarker, flag(*checked), 0),
-        Kind::Other => (Tag::Other, 0, 0),
+        Kind::Math { display: set } | Kind::TaskListMarker { checked: set } => (flag(*set), 0),
+        _ => (0, 0),
     }
 }
 
@@ -150,54 +89,29 @@ const fn padded(length: usize) -> usize {
     length.div_ceil(4) * 4
 }
 
-pub struct Records {
-    pub nodes: Vec<u32>,
-    pub strings: Strings,
-}
-
-impl Records {
-    #[must_use]
-    pub fn new(tree: &Tree) -> Self {
-        let nodes = tree.nodes.as_slice();
-        let mut next_sibling = vec![NONE; nodes.len()];
-        for node in nodes {
-            for pair in node.children.windows(2) {
-                next_sibling[pair[0] as usize] = pair[1] + 1;
-            }
-        }
-        let mut strings = Strings::default();
-        let mut records = Vec::with_capacity(nodes.len() * NODE_WORDS);
-        for (index, node) in nodes.iter().enumerate() {
-            let (tag, first, second) = fields(&node.kind, &mut strings);
-            records.extend_from_slice(&[
-                tag as u32,
-                word(node.start),
-                word(node.end),
-                plus_one(node.parent),
-                plus_one(node.children.first().copied()),
-                next_sibling[index],
-                first,
-                second,
-            ]);
-        }
-        Self {
-            nodes: records,
-            strings,
-        }
-    }
-}
-
 #[must_use]
 pub fn encode(tree: &Tree, source: &Source) -> Vec<u8> {
     let text = source.text.as_str();
     let line_starts = source.line_starts.as_slice();
     let (yaml_start, yaml_end) = source.yaml.unwrap_or((0, 0));
-    let Records {
-        nodes: records,
-        strings,
-    } = Records::new(tree);
+    let nodes = tree.nodes.as_slice();
+    let mut strings = Strings::default();
+    let mut records = Vec::with_capacity(nodes.len() * NODE_WORDS);
+    for (id, node) in tree.iter() {
+        let (first, second) = fields(&node.kind, &mut strings);
+        records.extend_from_slice(&[
+            node.kind.tag() as u32,
+            word(node.start),
+            word(node.end),
+            plus_one(node.parent),
+            plus_one((node.after > id + 1).then_some(id + 1)),
+            plus_one(tree.next_sibling(id).map(|(next, _)| next)),
+            first,
+            second,
+        ]);
+    }
     let header: [u32; HEADER_WORDS] = [
-        word(tree.nodes.len()),
+        word(nodes.len()),
         word(strings.spans.len() / 2),
         word(line_starts.len()),
         word(text.len()),
@@ -225,6 +139,7 @@ pub fn encode(tree: &Tree, source: &Source) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tree::Tag;
 
     fn words(bytes: &[u8]) -> Vec<u32> {
         bytes

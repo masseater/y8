@@ -1,3 +1,5 @@
+use memchr::{memchr, memmem};
+
 use super::rule::Edit;
 
 const MARK: char = '\u{feff}';
@@ -21,20 +23,18 @@ impl<'raw> Written<'raw> {
         } else {
             0
         };
-        let line_break = if raw.contains("\r\n") {
-            "\r\n"
-        } else if raw.contains('\r') {
-            "\r"
-        } else {
-            "\n"
+        let line_break = match memchr(b'\r', raw.as_bytes()) {
+            None => "\n",
+            Some(at) if memmem::find(&raw.as_bytes()[at..], b"\r\n").is_some() => "\r\n",
+            Some(_) => "\r",
         };
         let first = LineStart {
             read: 0,
             written: mark,
         };
-        let shifted = raw.match_indices("\r\n").enumerate();
+        let shifted = memmem::find_iter(raw.as_bytes(), b"\r\n").enumerate();
         let line_starts = std::iter::once(first)
-            .chain(shifted.map(|(index, (at, _))| LineStart {
+            .chain(shifted.map(|(index, at)| LineStart {
                 read: at - mark - index + 1,
                 written: at + 2,
             }))
