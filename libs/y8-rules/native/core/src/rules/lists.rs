@@ -184,6 +184,20 @@ fn reindent(ctx: &Context<'_>, finding: &mut Finding, item: &Item, expected: usi
     }
 }
 
+fn widens_quote_mark(ctx: &Context<'_>, item: &Item, added: usize) -> bool {
+    let start = ctx.source.line_range(item.line).0;
+    let in_quote = ctx
+        .tree
+        .ancestors(item.id)
+        .nth(1)
+        .is_some_and(|(_, parent)| matches!(parent.kind, Kind::BlockQuote));
+    in_quote
+        && added > 0
+        && ctx.source.text[start..item.marker]
+            .rsplit_once('>')
+            .is_some_and(|(_, spaces)| spaces.len() + added > 1)
+}
+
 fn different_style(style: &str) -> &'static str {
     match style {
         "dash" => "plus",
@@ -292,7 +306,9 @@ impl Rule for Md005 {
                             expected_indent
                         };
                         let finding = report.add(item.line).detail(detail).range(range.0, range.1);
-                        reindent(ctx, finding, item, expected, actual_indent);
+                        if !widens_quote_mark(ctx, item, expected.saturating_sub(actual_indent)) {
+                            reindent(ctx, finding, item, expected, actual_indent);
+                        }
                     }
                 }
             }

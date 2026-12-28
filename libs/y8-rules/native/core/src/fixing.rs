@@ -278,6 +278,7 @@ fn a_second_run_of_the_fixes_finds_nothing_to_change() {
         ">+ <!--\n \n-->",
         ">1. ><!--\n>\n-->",
         "*   a\n    1.  b\n\n        *   c\n            - d\n\n                e\n",
+        ">  1. | a |\n>    | - |\n>    | b |\n> 2. c\n",
     ] {
         assert!(
             fixed(&linter(&[], Value::Null), written).is_some(),
