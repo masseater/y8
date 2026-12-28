@@ -12,12 +12,25 @@ fn copied(from: &Path, to: &Path) {
     }
 }
 
-fn installed(directory: &Path) -> PathBuf {
+fn found(directory: &Path) -> Option<PathBuf> {
     directory
         .ancestors()
         .map(|parent| parent.join("node_modules/.bin/blood"))
         .find(|command| command.exists())
-        .expect("`vp install` puts blood in node_modules/.bin")
+}
+
+fn installed(directory: &Path) -> PathBuf {
+    if let Some(command) = found(directory) {
+        return command;
+    }
+    let status = Command::new("msch")
+        .arg("--prepare")
+        .current_dir(directory.join("../../../.."))
+        .env_remove("VPA_TOOLS")
+        .status()
+        .expect("msch runs");
+    assert!(status.success(), "msch could not install blood: {status}");
+    found(directory).expect("msch puts blood in node_modules/.bin")
 }
 
 fn cache(out: &Path) -> PathBuf {
