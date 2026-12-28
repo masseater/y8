@@ -12,17 +12,17 @@ catalogMode: prefer
 catalog:
   "@effect/sql-sqlite-node": 4.2.2
   "@effect/platform-node-shared": 4.2.2
-  "@r_masseater/vpa": 0.10.1
-  "@r_masseater/vpa-lintframe": 0.15.0
+  "@r_masseater/vpa": 0.10.3
+  "@r_masseater/vpa-lintframe": 0.15.2
   minimatch: 11.0.23
   parse5: 8.1.1
   yaml: 2.9.1
   publint: 0.3.25
   string-width: 9.0.0
   "@r_masseater/msch": 0.212.0
-  "@r_masseater/glossary": 0.2.2
-  "@r_masseater/node-repo": 0.21.2
-  "@r_masseater/quinvaro": 0.5.4
+  "@r_masseater/glossary": 0.2.3
+  "@r_masseater/node-repo": 0.21.3
+  "@r_masseater/quinvaro": 0.5.5
   "@effect/platform-node": 4.2.2
   "@types/node": 26.6.12
   "@tanstack/oracles": 0.0.11
