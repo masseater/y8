@@ -1,12 +1,7 @@
 import { toolFailed } from "@r_masseater/vpa";
 import type { mergeOutcomes, installAll, defineTool } from "@r_masseater/vpa";
 import type { defineLinter } from "@r_masseater/vpa-lintframe";
-import {
-  callAddon,
-  checkNative,
-  isNativeRule,
-  traceparent,
-} from "@r_masseater/vpa-lintframe/addon";
+import { callAddon, checkNative, isNativeRule } from "@r_masseater/vpa-lintframe/addon";
 import { Array as Arr, Effect, Option, Predicate, pipe } from "effect";
 
 import type { Project, Rule } from "#/config/index.ts";
@@ -132,7 +127,6 @@ const lintGroup =
   (group: LintGroup): Effect.Effect<readonly Finding[], ToolError, ToolServices> =>
     Effect.gen(function* lintGroupOf() {
       const scripts = pipe(group.rules, Arr.filter(isScript));
-      const parent = yield* traceparent;
       const outputs = yield* callAddon({
         addon: native,
         name: "y8",
@@ -140,10 +134,6 @@ const lintGroup =
         call: (addon) =>
           addon.readSources(input.root, group.files, {
             tree: Arr.isReadonlyArrayNonEmpty(scripts),
-            ...pipe(
-              parent,
-              Option.match({ onNone: () => ({}), onSome: (value) => ({ traceparent: value }) }),
-            ),
           }),
         failWith: toolFailed,
       });

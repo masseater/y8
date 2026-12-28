@@ -24,12 +24,6 @@ const TEXT_START = 0;
 /** @hime5 y8.fix.first */
 const FIRST = 1;
 
-/** @hime5 y8.fix.written-edit */
-interface WrittenEdit {
-  readonly range: readonly [number, number];
-  readonly text: string;
-}
-
 const withoutMark = (raw: string): string => {
   if (Str.startsWith(BYTE_ORDER_MARK)(raw)) {
     return Str.slice(BYTE_ORDER_MARK.length)(raw);
@@ -47,7 +41,7 @@ const lineBreakOf = (written: string): string =>
 export const writtenEdit = (
   raw: string,
   positionOf: Document["positionOf"],
-): ((edit: Edit) => WrittenEdit) => {
+): ((edit: Edit) => Edit) => {
   const written = withoutMark(raw);
   const lineStarts = [
     TEXT_START,
@@ -66,7 +60,8 @@ export const writtenEdit = (
   };
   const lineBreak = lineBreakOf(written);
   return ({ start, end, text }) => ({
-    range: [offsetOf(start), offsetOf(end)],
+    start: offsetOf(start),
+    end: offsetOf(end),
     text: Str.replaceAll(LINE_BREAK, lineBreak)(text),
   });
 };

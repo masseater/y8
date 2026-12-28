@@ -1,7 +1,8 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import type { mergeOutcomes } from "@r_masseater/vpa";
 import { loadNativePlugin } from "@r_masseater/vpa-lintframe/addon";
-import { lintFiles } from "@r_masseater/y8/testing";
+import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
+import { y8 } from "@r_masseater/y8";
 import { Array as Arr, Effect, ManagedRuntime, Record as Rec, String as Str, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
@@ -44,7 +45,7 @@ test.each([
 ])("no comment in a document stops a markdownlint rule: %s", (comment) =>
   Effect.gen(function* comments() {
     const text = `# A\n\n${comment}\n### C\n`;
-    const found = yield* lintFiles({ "a.md": text }, markdownlint());
+    const found = yield* lintFiles(y8(), { files: { "a.md": text }, settings: markdownlint() });
 
     expect(idsOf(found)).toStrictEqual(["a.md:4 markdownlint/MD001"]);
   }).pipe(services.runPromise),
@@ -53,17 +54,17 @@ test.each([
 test("a markdownlint rule takes its options and can be turned off", () =>
   Effect.gen(function* options() {
     const text = "# A\n\n### C\n";
-    const off = yield* lintFiles(
-      { "a.md": text },
-      { extends: [markdownlint()], rules: { "markdownlint/MD001": "off" } },
-    );
-    const line = yield* lintFiles(
-      { "a.md": "# A\n\nfour words are here\n" },
-      {
+    const off = yield* lintFiles(y8(), {
+      files: { "a.md": text },
+      settings: { extends: [markdownlint()], rules: { "markdownlint/MD001": "off" } },
+    });
+    const line = yield* lintFiles(y8(), {
+      files: { "a.md": "# A\n\nfour words are here\n" },
+      settings: {
         extends: [markdownlint()],
         rules: { "markdownlint/MD013": ["error", { line_length: 10 }] },
       },
-    );
+    });
 
     expect(off).toStrictEqual([]);
     expect(idsOf(line)).toStrictEqual(["a.md:3 markdownlint/MD013"]);

@@ -1,11 +1,11 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import type { installAll } from "@r_masseater/vpa";
+import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
 import { Array as Arr, Effect, ManagedRuntime, String as Str, pipe } from "effect";
 import { afterAll, describe, expect, test } from "vite-plus/test";
 
 import type { Rule } from "#/config/index.ts";
-import { definePlugin, defineRule, headingOf, numberOption } from "#/index.ts";
-import { lintFiles } from "#/testing.ts";
+import { definePlugin, defineRule, headingOf, numberOption, y8 } from "#/index.ts";
 
 import {
   HEADING_DOCUMENT,
@@ -36,13 +36,13 @@ const lengthOf = (text: string): number => Arr.fromIterable(SEGMENTER.segment(te
 const linesReportedBy = (
   rule: Rule,
 ): Effect.Effect<readonly (number | undefined)[], ToolError, Needs> =>
-  lintFiles(
-    { "doc.md": HEADING_DOCUMENT },
-    {
+  lintFiles(y8(), {
+    files: { "doc.md": HEADING_DOCUMENT },
+    settings: {
       plugins: { local: definePlugin({ rules: { "heading-length": rule } }) },
       rules: { "local/heading-length": ["error", { max: HEADING_MAX }] },
     },
-  ).pipe(
+  }).pipe(
     Effect.map((found) =>
       pipe(
         found,

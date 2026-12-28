@@ -1,17 +1,16 @@
 use std::path::{Path, PathBuf};
 
-use napi::bindgen_prelude::{AsyncTask, Buffer, Result};
+use napi::bindgen_prelude::{Buffer, Result};
 use napi_derive::napi;
 use rayon::prelude::*;
 use tracing::info_span;
-use vpa_lintframe::telemetry;
 
 use y8_core::read;
 
 #[napi(object)]
+#[derive(Clone, Copy)]
 pub struct ReadOptions {
     pub tree: bool,
-    pub traceparent: Option<String>,
 }
 
 #[napi(object)]
@@ -52,16 +51,14 @@ pub struct TextInput {
 #[napi]
 #[must_use]
 pub fn parse_texts(files: Vec<TextInput>, options: ReadOptions) -> Vec<FileOutput> {
-    let ReadOptions { tree, traceparent } = options;
     let span = info_span!("y8.parse_texts", "y8.files" = files.len());
-    telemetry::adopt(&span, traceparent.as_deref());
     files
         .into_par_iter()
         .map(|TextInput { path, text }| {
             let _entered = span.enter();
             FileOutput {
                 text: None,
-                ..output_of(path, text, tree)
+                ..output_of(path, text, options.tree)
             }
         })
         .collect()
@@ -73,38 +70,13 @@ pub fn read_sources(
     paths: Vec<String>,
     options: ReadOptions,
 ) -> Result<Vec<FileOutput>> {
-    let ReadOptions { tree, traceparent } = options;
-    telemetry::init("y8", env!("CARGO_PKG_VERSION"));
     let span = info_span!("y8.read_sources", "y8.files" = paths.len());
-    telemetry::adopt(&span, traceparent.as_deref());
     let base = PathBuf::from(root);
     paths
         .into_par_iter()
         .filter_map(|path| {
             let _entered = span.enter();
-            read_one(&base, path, tree).transpose()
+            read_one(&base, path, options.tree).transpose()
         })
         .collect()
-}
-
-pub struct Flush;
-
-impl napi::Task for Flush {
-    type Output = ();
-    type JsValue = ();
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        telemetry::flush();
-        Ok(())
-    }
-
-    fn resolve(&mut self, _env: napi::Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output)
-    }
-}
-
-#[napi]
-#[must_use]
-pub fn flush_telemetry() -> AsyncTask<Flush> {
-    AsyncTask::new(Flush)
 }
