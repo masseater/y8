@@ -12,7 +12,7 @@ pub use rule::{Context, Edit, Finding, Report, Rule, RuleMeta, ellipsify};
 pub use written::Written;
 
 use serde_json::Value;
-use tracing::info_span;
+use tracing::{debug_span, info_span};
 
 use crate::source::Source;
 use crate::tree::Tree;
@@ -46,7 +46,7 @@ impl Linter {
         let mut found: Vec<(usize, Finding)> = Vec::new();
         for (index, (rule, options)) in self.rules.iter().enumerate() {
             let mut report = Report::default();
-            let _rule = info_span!("y8.rule", "y8.rule.id" = rule.meta().id()).entered();
+            let _rule = debug_span!("y8.rule", "y8.rule.id" = rule.meta().id()).entered();
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 rule.check(
                     &Context {
