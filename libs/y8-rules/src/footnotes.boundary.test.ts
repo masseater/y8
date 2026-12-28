@@ -1,8 +1,8 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import type { mergeOutcomes } from "@r_masseater/vpa";
+import { lintFiles, testRepository } from "@r_masseater/vpa-lintframe/testing";
 import { fixTool } from "@r_masseater/vpa/run";
 import { y8 } from "@r_masseater/y8";
-import { lintFiles, testRepository } from "@r_masseater/y8/testing";
 import {
   Array as Arr,
   Effect,
@@ -79,7 +79,7 @@ test.each([
   },
 ])("$name is reported without a fix", ({ text, found }) =>
   Effect.gen(function* reported() {
-    const findings = yield* lintFiles({ "a.md": text }, markdownlint());
+    const findings = yield* lintFiles(y8(), { files: { "a.md": text }, settings: markdownlint() });
 
     expect(footnotesOf(findings)).toStrictEqual(found);
     expect(
@@ -95,7 +95,7 @@ test("y8 --fix keeps the definition that a misspelled footnote misses", () =>
   Effect.gen(function* fixed() {
     const fileSystem = yield* FileSystem.FileSystem;
     const presets = new URL("./index.ts", import.meta.url).href;
-    const { root } = yield* testRepository({
+    const { root } = yield* testRepository(y8(), {
       "vite.config.ts": `import { markdownlint } from "${presets}";\n\nexport default { y8: markdownlint() };\n`,
       "a.md": `${MISSPELLED}\nTrailing spaces \n`,
     });
@@ -132,7 +132,7 @@ test.each([
   { name: "the frontmatter", text: '---\npattern: "[^a]"\n---\n\nText.\n' },
 ])("$name is not taken for a footnote without a definition", ({ text }) =>
   Effect.gen(function* passed() {
-    const findings = yield* lintFiles({ "a.md": text }, markdownlint());
+    const findings = yield* lintFiles(y8(), { files: { "a.md": text }, settings: markdownlint() });
 
     expect(footnotesOf(findings)).toStrictEqual([]);
   }).pipe(services.runPromise),

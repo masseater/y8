@@ -1,11 +1,10 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import type { installAll } from "@r_masseater/vpa";
+import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
 import { Array as Arr, Effect, ManagedRuntime, Option, String as Str, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
-import { definePlugin, defineRule, linksOf, localTargetOf, proseNodes } from "./index.ts";
-import type { y8 } from "./index.ts";
-import { lintFiles } from "./testing.ts";
+import { definePlugin, defineRule, linksOf, localTargetOf, proseNodes, y8 } from "./index.ts";
 
 type ToolError = Effect.Error<typeof installAll>;
 
@@ -99,16 +98,18 @@ const messagesOf = (
   rule: string,
   argumentsOf: readonly string[] = [],
 ): Effect.Effect<readonly string[], ToolError, Needs> =>
-  lintFiles(files, { plugins: { local }, rules: { [rule]: "error" } }, argumentsOf).pipe(
-    Effect.map(Arr.map(({ file, message }) => `${file} ${message}`)),
-  );
+  lintFiles(y8(), {
+    files,
+    settings: { plugins: { local }, rules: { [rule]: "error" } },
+    selected: argumentsOf,
+  }).pipe(Effect.map(Arr.map(({ file, message }) => `${file} ${message}`)));
 
 const checkLines = (
   files: Readonly<Record<string, string | Uint8Array>>,
   settings: Y8Settings,
   argumentsOf: readonly string[] = [],
 ): Effect.Effect<readonly string[], ToolError, Needs> =>
-  lintFiles(files, settings, argumentsOf).pipe(
+  lintFiles(y8(), { files, settings, selected: argumentsOf }).pipe(
     Effect.map((findings) =>
       pipe(
         findings,
@@ -207,10 +208,10 @@ test("overrides change the rules only for the files they match", () =>
 
 test("a file that is not UTF-8 is reported instead of stopping the run", () =>
   Effect.gen(function* notUtf8() {
-    const findings = yield* lintFiles(
-      { "bad.md": Buffer.from("# \u00FF\n", "latin1"), "ok.md": "# A\n\nTODO\n" },
-      { plugins: { local }, rules: { "local/no-todo": "error" } },
-    );
+    const findings = yield* lintFiles(y8(), {
+      files: { "bad.md": Buffer.from("# \u00FF\n", "latin1"), "ok.md": "# A\n\nTODO\n" },
+      settings: { plugins: { local }, rules: { "local/no-todo": "error" } },
+    });
 
     expect(
       pipe(
@@ -298,13 +299,13 @@ test.each([
   { name: "in a file whose lines end with CR", mark: "", before: "# A\r\r", lineBreak: "\r" },
 ])("a fix fits the file as it is written: $name", ({ mark, before, lineBreak }) =>
   Effect.gen(function* fixes() {
-    const findings = yield* lintFiles(
-      { "a.md": `${mark}${before}TODO now${lineBreak}` },
-      {
+    const findings = yield* lintFiles(y8(), {
+      files: { "a.md": `${mark}${before}TODO now${lineBreak}` },
+      settings: {
         plugins: { local: definePlugin({ rules: { "finish-todo": finishTodo } }) },
         rules: { "local/finish-todo": "error" },
       },
-    );
+    });
 
     expect(
       pipe(
@@ -312,7 +313,7 @@ test.each([
         Arr.map(({ fix }) => fix),
       ),
     ).toStrictEqual([
-      { range: [before.length, before.length + "TODO".length], text: `DONE${lineBreak}` },
+      { start: before.length, end: before.length + "TODO".length, text: `DONE${lineBreak}` },
     ]);
   }).pipe(services.runPromise),
 );
@@ -322,10 +323,10 @@ const DEEP = 20_000;
 
 test("a document nested deeper than the call stack is linted", () =>
   Effect.gen(function* deep() {
-    const findings = yield* lintFiles(
-      { "a.md": `${Str.repeat(DEEP)(">")} TODO [a](b.md)\n` },
-      { plugins: { local }, rules: { "local/nodes": "error", "local/no-todo": "error" } },
-    );
+    const findings = yield* lintFiles(y8(), {
+      files: { "a.md": `${Str.repeat(DEEP)(">")} TODO [a](b.md)\n` },
+      settings: { plugins: { local }, rules: { "local/nodes": "error", "local/no-todo": "error" } },
+    });
 
     expect(
       pipe(

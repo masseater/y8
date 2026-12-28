@@ -1,6 +1,7 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
-import type { lintFiles } from "@r_masseater/y8/testing";
-import { testRepository } from "@r_masseater/y8/testing";
+import type { lintFiles } from "@r_masseater/vpa-lintframe/testing";
+import { testRepository } from "@r_masseater/vpa-lintframe/testing";
+import { y8 } from "@r_masseater/y8";
 import { Array as Arr, Effect, ManagedRuntime, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
@@ -26,7 +27,7 @@ const messagesFor = (
   Effect.Services<ReturnType<typeof lintFiles>>
 > =>
   Effect.gen(function* found() {
-    const { lint } = yield* testRepository({
+    const { lint } = yield* testRepository(y8(), {
       "package.json": `{ "name": "@scope/demo", "files": ["dist", "skills"] }`,
       "skills/demo/SKILL.md": "---\nname: demo\ndescription: Demonstrates.\n---\n\n# demo\n",
       "README.md": `# @scope/demo\n\nDemo does one thing.\n\n${text}\n`,

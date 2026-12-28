@@ -8,7 +8,7 @@ declare module "vite" {
   }
 }
 
-export { y8, checkRepository, defineRule, definePlugin, nativePlugin } from "./linter.ts";
+export { y8, defineRule, definePlugin, nativePlugin } from "./linter.ts";
 export { linksIn } from "#/run-rules/index.ts";
 export { tag } from "#/native/index.ts";
 export { directoryOf, joinPath, normalized } from "./paths.ts";

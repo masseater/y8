@@ -39,7 +39,6 @@
   "exports": {
     ".": "./src/index.ts",
     "./native/*": "./native/*",
-    "./testing": "./src/testing.ts",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -48,7 +47,6 @@
     },
     "exports": {
       ".": "./dist/index.mjs",
-      "./testing": "./dist/testing.mjs",
       "./package.json": "./package.json"
     },
     "access": "public",

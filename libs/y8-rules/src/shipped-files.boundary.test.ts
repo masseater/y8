@@ -1,6 +1,7 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import type { installAll } from "@r_masseater/vpa";
-import { lintFiles } from "@r_masseater/y8/testing";
+import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
+import { y8 } from "@r_masseater/y8";
 import { Array as Arr, Effect, ManagedRuntime, Record as Rec, String as Str, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
@@ -47,16 +48,16 @@ const reportedLinks = (
     `libs/demo/${file}`,
     "",
   ]);
-  return lintFiles(
-    {
+  return lintFiles(y8(), {
+    files: {
       ...files,
       "docs/guide.md": "# Guide\n",
       "libs/demo/README.md": `# demo\n\nDemo does one thing.\n\n${links}\n`,
       "libs/demo/package.json": `{ "name": "demo", ${fields} }`,
     },
-    { extends: [recommended()] },
-    ["libs/demo/README.md"],
-  ).pipe(
+    settings: { extends: [recommended()] },
+    selected: ["libs/demo/README.md"],
+  }).pipe(
     Effect.map((findings) =>
       pipe(
         findings,

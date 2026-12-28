@@ -1,11 +1,11 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import type { installAll } from "@r_masseater/vpa";
+import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
 import { recommended } from "@r_masseater/y8-rules";
 import { Array as Arr, Effect, ManagedRuntime, String as Str, pipe } from "effect";
 import { afterAll, describe, expect, test } from "vite-plus/test";
 
-import type { y8 } from "#/index.ts";
-import { lintFiles } from "#/testing.ts";
+import { y8 } from "#/index.ts";
 
 import { MAINTAINER, PRESET_EXPECTED, PRESET_REPOSITORY } from "./lint-markdown.test.fixture.ts";
 
@@ -24,7 +24,7 @@ afterAll(() => services.dispose());
 const EXPECTED = pipe(PRESET_EXPECTED, Arr.sortBy(Str.Order));
 
 const errorsWith = (settings: Y8Settings): Effect.Effect<readonly string[], ToolError, Needs> =>
-  lintFiles(PRESET_REPOSITORY, settings).pipe(
+  lintFiles(y8(), { files: PRESET_REPOSITORY, settings }).pipe(
     Effect.map((found) =>
       pipe(
         found,

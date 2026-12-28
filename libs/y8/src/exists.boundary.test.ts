@@ -1,10 +1,10 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import { run } from "@r_masseater/node-repo/process";
+import { testRepository } from "@r_masseater/vpa-lintframe/testing";
 import { Array as Arr, Effect, FileSystem, ManagedRuntime, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
-import { definePlugin, defineRule } from "./index.ts";
-import { testRepository } from "./testing.ts";
+import { definePlugin, defineRule, y8 } from "./index.ts";
 
 /** @hime5 y8.test.project.services */
 const services = ManagedRuntime.make(nodeServices);
@@ -29,7 +29,7 @@ const exists = defineRule({
 test("a path exists when git lists it, and a link is listed whatever it points to", () =>
   Effect.gen(function* listed() {
     const fileSystem = yield* FileSystem.FileSystem;
-    const { root, lint } = yield* testRepository({
+    const { root, lint } = yield* testRepository(y8(), {
       ".gitignore": "ignored.md\n",
       "a.md": "# A\n",
       "gone.md": "# Gone\n",
