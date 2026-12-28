@@ -1,7 +1,7 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import type { installAll } from "@r_masseater/vpa";
-import type { y8 } from "@r_masseater/y8";
-import { lintFiles } from "@r_masseater/y8/testing";
+import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
+import { y8 } from "@r_masseater/y8";
 import { Array as Arr, Effect, ManagedRuntime, String as Str, pipe } from "effect";
 import { afterAll, describe, expect, test } from "vite-plus/test";
 
@@ -21,7 +21,7 @@ const services = ManagedRuntime.make(nodeServices);
 afterAll(() => services.dispose());
 
 const findingsWith = (settings: Y8Settings): Effect.Effect<readonly string[], ToolError, Needs> =>
-  lintFiles(RULES_REPOSITORY, settings).pipe(
+  lintFiles(y8(), { files: RULES_REPOSITORY, settings }).pipe(
     Effect.map((found) =>
       pipe(
         found,

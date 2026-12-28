@@ -1,6 +1,7 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import type { mergeOutcomes } from "@r_masseater/vpa";
-import { lintFiles, testRepository } from "@r_masseater/y8/testing";
+import { lintFiles, testRepository } from "@r_masseater/vpa-lintframe/testing";
+import { y8 } from "@r_masseater/y8";
 import { Array as Arr, Effect, ManagedRuntime, String as Str, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
@@ -98,7 +99,7 @@ test.each([
   },
 ])("agnix reports only what mdlct does not look at: $name", ({ files, found }) =>
   Effect.gen(function* kept() {
-    const findings = yield* lintFiles(files, agnix());
+    const findings = yield* lintFiles(y8(), { files, settings: agnix() });
 
     expect(placesOf(findings)).toStrictEqual(found);
   }).pipe(services.runPromise),
@@ -142,7 +143,7 @@ test.each([
   },
 ])("agnix gives its places the way the other rules do, after $name", ({ files, found }) =>
   Effect.gen(function* places() {
-    const findings = yield* lintFiles(files, agnix());
+    const findings = yield* lintFiles(y8(), { files, settings: agnix() });
 
     expect(placesOf(findings)).toStrictEqual(found);
   }).pipe(services.runPromise),
@@ -150,13 +151,13 @@ test.each([
 
 test("a missing import of an imported file is reported in the imported file", () =>
   Effect.gen(function* imported() {
-    const findings = yield* lintFiles(
-      {
+    const findings = yield* lintFiles(y8(), {
+      files: {
         "AGENTS.md": "# A\n\n@docs/guide.txt\n",
         "docs/guide.txt": "\uFEFF日本語 @none.md\r\n\r\n日本語 @gone.md\r\n",
       },
-      agnix(),
-    );
+      settings: agnix(),
+    });
 
     expect(placesOf(findings)).toStrictEqual([
       "docs/guide.txt:1:5 agnix/REF-001",
@@ -181,7 +182,7 @@ test.each([
   },
 ])("agnix follows the other files from one check to the next: $name", (given) =>
   Effect.gen(function* following() {
-    const { write, lint } = yield* testRepository(given.files);
+    const { write, lint } = yield* testRepository(y8(), given.files);
     const before = yield* lint(agnix());
     yield* write(given.changed);
     const after = yield* lint(agnix());
@@ -193,10 +194,10 @@ test.each([
 
 test("a rule of agnix can be turned off by its id", () =>
   Effect.gen(function* turnedOff() {
-    const findings = yield* lintFiles(
-      { "AGENTS.md": "# A\n\n@docs/none.md\n" },
-      { extends: [agnix()], rules: { "agnix/REF-001": "off" } },
-    );
+    const findings = yield* lintFiles(y8(), {
+      files: { "AGENTS.md": "# A\n\n@docs/none.md\n" },
+      settings: { extends: [agnix()], rules: { "agnix/REF-001": "off" } },
+    });
 
     expect(findings).toStrictEqual([]);
   }).pipe(services.runPromise));
@@ -205,10 +206,10 @@ test.each(["error", "off"] as const)(
   "a rule of agnix that mdlct already covers does not exist, even to set it to %s",
   (level) =>
     Effect.gen(function* removed() {
-      const failure = yield* lintFiles(
-        { "a.md": "# A\n" },
-        { extends: [agnix()], rules: { "agnix/AS-004": level } },
-      ).pipe(Effect.flip);
+      const failure = yield* lintFiles(y8(), {
+        files: { "a.md": "# A\n" },
+        settings: { extends: [agnix()], rules: { "agnix/AS-004": level } },
+      }).pipe(Effect.flip);
 
       expect(failure.message).toContain("agnix/AS-004");
     }).pipe(services.runPromise),

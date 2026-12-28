@@ -21,7 +21,6 @@ export interface SourceFile {
 /** @hime5 y8.native.read-options */
 export interface ReadOptions {
   readonly tree: boolean;
-  readonly traceparent?: string;
 }
 
 /** @hime5 y8.native.read-output */
@@ -42,12 +41,19 @@ export interface Native {
     files: readonly SourceFile[],
     options: ReadOptions,
   ) => readonly ReadOutput[];
-  readonly flushTelemetry: () => Promise<void>;
+  readonly startSpans: () => void;
+  readonly takeSpans: () => string;
   readonly readTexts: (root: string, paths: readonly string[]) => readonly (string | null)[];
 }
 
 /** @hime5 y8.native.native-functions */
-const NATIVE_FUNCTIONS = ["readSources", "parseTexts", "flushTelemetry", "readTexts"] as const;
+const NATIVE_FUNCTIONS = [
+  "readSources",
+  "parseTexts",
+  "readTexts",
+  "startSpans",
+  "takeSpans",
+] as const;
 
 const isNative = exposes<Native>(NATIVE_FUNCTIONS);
 

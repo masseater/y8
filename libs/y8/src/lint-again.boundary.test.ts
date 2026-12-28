@@ -1,19 +1,18 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import type { mergeOutcomes } from "@r_masseater/vpa";
+import { testRepository } from "@r_masseater/vpa-lintframe/testing";
 import { Array as Arr, Effect, ManagedRuntime, Option, String as Str, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
-import { definePlugin, defineRule } from "./index.ts";
-import type { y8 } from "./index.ts";
-import { testRepository } from "./testing.ts";
+import { definePlugin, defineRule, y8 } from "./index.ts";
 
 type Y8Settings = ReturnType<typeof y8>["settings"]["Type"];
 
 type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
 
-type TestRepository = Effect.Success<ReturnType<typeof testRepository>>;
+type TestRepository = Effect.Success<ReturnType<typeof testRepository<Y8Settings>>>;
 
-type Files = Parameters<typeof testRepository>[0];
+type Files = Parameters<typeof testRepository>[1];
 
 type ToolError = Effect.Error<ReturnType<typeof testRepository>>;
 
@@ -106,7 +105,7 @@ const checkedAfter =
 
 test("a check that remembers findings reports what a first check would", () =>
   Effect.gen(function* again() {
-    const repository = yield* testRepository({});
+    const repository = yield* testRepository(y8(), {});
     const found = yield* Effect.forEach(STEPS, checkedAfter(repository), { concurrency: 1 });
 
     expect(found).toStrictEqual(

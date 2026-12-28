@@ -4,5 +4,5 @@ This workspace is the Markdown linter without rules. It reads the files git list
 
 - Keep rules out of this workspace. The official rules live in `libs/y8-rules`; this one only has the rule API and the tree helpers such as `headingsOf`, `linksOf` and `sectionsOf`.
 - A run with no rule turned on fails with `有効なルールが 0 個`.
-- Give Rust code tracing spans. When `OTEL_EXPORTER_OTLP_ENDPOINT` is set, the spans go under the caller's trace.
+- Give Rust code tracing spans. `callAddon` records them in the trace of the check, and spans below `info` are left out.
 - Build the addon with `vp run native`. The tests depend on that task.

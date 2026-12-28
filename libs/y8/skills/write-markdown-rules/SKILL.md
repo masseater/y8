@@ -155,24 +155,24 @@ export const noLinksIntoSrc = defineRule({
 
 ### Test the rule with the linter
 
-`lintFiles` of `@r_masseater/y8/testing` writes the given files into a temporary Git repository, lints them with the given settings, and returns the findings.
+`lintFiles` of `@r_masseater/vpa-lintframe/testing`, which every linter of the frame shares, writes the given files into a temporary Git repository, lints them with the given settings, and returns the findings.
 
 ```ts
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
-import { lintFiles } from "@r_masseater/y8/testing";
+import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
 import { Effect } from "effect";
 import { expect, test } from "vite-plus/test";
 
 import { local } from "./markdown-rules.ts";
 
 test("a long heading is reported", () =>
-  lintFiles(
-    { "doc.md": "# 見出し\n\n## これはとても長い日本語の見出しになります\n" },
-    {
+  lintFiles(y8(), {
+    files: { "doc.md": "# 見出し\n\n## これはとても長い日本語の見出しになります\n" },
+    settings: {
       plugins: { local },
       rules: { "local/heading-length": ["error", { max: 10 }] },
     },
-  ).pipe(
+  }).pipe(
     Effect.map((findings) => {
       expect(findings.map((finding) => finding.line)).toEqual([3]);
     }),

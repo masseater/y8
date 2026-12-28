@@ -1,10 +1,10 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
+import { lintFiles, testRepository } from "@r_masseater/vpa-lintframe/testing";
 import { checkTool } from "@r_masseater/vpa/run";
 import { Array as Arr, Effect, ManagedRuntime, String as Str, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
 import { definePlugin, defineRule, y8 } from "./index.ts";
-import { lintFiles, testRepository } from "./testing.ts";
 
 /** @hime5 y8.test.comments.services */
 const services = ManagedRuntime.make(nodeServices);
@@ -33,13 +33,13 @@ test.each([
   "<!-- markdownlint-disable-file -->",
 ])("no comment in a document stops a finding: %s", (comment) =>
   Effect.gen(function* stopped() {
-    const found = yield* lintFiles(
-      { "a.md": `# A\n\n${comment}\nTODO ${comment}\n` },
-      {
+    const found = yield* lintFiles(y8(), {
+      files: { "a.md": `# A\n\n${comment}\nTODO ${comment}\n` },
+      settings: {
         plugins: { local: definePlugin({ rules: { "no-todo": noTodo } }) },
         rules: { "local/no-todo": "error" },
       },
-    );
+    });
 
     expect(
       pipe(
@@ -54,7 +54,7 @@ test.each(["inlineConfig", "reportUnusedDirectives"])(
   "the setting %s of the comments is unknown and stops the run",
   (setting) =>
     Effect.gen(function* unknown() {
-      const { root } = yield* testRepository({
+      const { root } = yield* testRepository(y8(), {
         "vite.config.ts": `export default { y8: { ${setting}: true } };\n`,
         "a.md": "# A\n",
       });

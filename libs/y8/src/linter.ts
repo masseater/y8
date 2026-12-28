@@ -24,13 +24,11 @@ const Y8: ReturnType<typeof defineTool<"y8", Frame["settings"]["Type"], unknown>
   module: import.meta.url,
   settings: linter.settings,
   check: linter.check,
+  rules: linter.rules,
 });
 
 /** @stability experimental */
 export const y8 = (): typeof Y8 => Y8;
-
-/** @stability experimental */
-export const checkRepository: Frame["check"] = linter.check;
 
 export const defineRule: Frame["defineRule"] = linter.defineRule;
 

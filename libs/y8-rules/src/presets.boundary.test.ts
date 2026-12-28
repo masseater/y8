@@ -1,7 +1,7 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import type { mergeOutcomes, installAll } from "@r_masseater/vpa";
-import type { y8 } from "@r_masseater/y8";
-import { lintFiles } from "@r_masseater/y8/testing";
+import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
+import { y8 } from "@r_masseater/y8";
 import { Array as Arr, Effect, ManagedRuntime, Order, String as Str, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
@@ -25,7 +25,8 @@ const RECOMMENDED: Y8Settings = recommended();
 
 const lintRepository = (
   files: Readonly<Record<string, string>>,
-): Effect.Effect<readonly Finding[], ToolError, Needs> => lintFiles(files, RECOMMENDED);
+): Effect.Effect<readonly Finding[], ToolError, Needs> =>
+  lintFiles(y8(), { files, settings: RECOMMENDED });
 
 const errorsOf = (diagnostics: readonly Finding[]): readonly string[] =>
   pipe(
@@ -323,13 +324,13 @@ test("Rust and TypeScript rules give the fix in the text of the file", () =>
     const before = "# 😀\r\n\r\n";
     const written = String.raw`[a](docs\b.md)`;
     const text = `${before}${written}  c\t\r\n`;
-    const findings = yield* lintFiles(
-      { "a.md": `\uFEFF${text}` },
-      {
+    const findings = yield* lintFiles(y8(), {
+      files: { "a.md": `\uFEFF${text}` },
+      settings: {
         extends: [recommended()],
         rules: { "docs/link-target-exists": "off" },
       },
-    );
+    });
     const link = before.length;
     const tab = link + `${written}  c`.length;
 
@@ -342,9 +343,9 @@ test("Rust and TypeScript rules give the fix in the text of the file", () =>
     ).toStrictEqual([
       {
         rule: "docs/link-forward-slash",
-        fix: { range: [link, link + written.length], text: "[a](docs/b.md)" },
+        fix: { start: link, end: link + written.length, text: "[a](docs/b.md)" },
       },
-      { rule: "markdownlint/MD009", fix: { range: [tab, tab + "\t".length], text: "" } },
-      { rule: "markdownlint/MD010", fix: { range: [tab, tab + "\t".length], text: "" } },
+      { rule: "markdownlint/MD009", fix: { start: tab, end: tab + "\t".length, text: "" } },
+      { rule: "markdownlint/MD010", fix: { start: tab, end: tab + "\t".length, text: "" } },
     ]);
   }).pipe(services.runPromise));

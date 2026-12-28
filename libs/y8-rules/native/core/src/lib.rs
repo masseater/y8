@@ -181,21 +181,21 @@ mod tests {
             json!(found),
             json!([
                 [[5, null, null, null]],
-                [[2, 1, 1, { "range": [4, 5], "text": "" }]],
-                [[1, 3, 2, { "range": [0, 5], "text": "# A #" }]],
+                [[2, 1, 1, { "start": 4, "end": 5, "text": "" }]],
+                [[1, 3, 2, { "start": 0, "end": 5, "text": "# A #" }]],
                 [
-                    [2, null, null, { "range": [3, 3], "text": "\n>" }],
-                    [2, null, null, { "range": [9, 9], "text": "\n>" }]
+                    [2, null, null, { "start": 3, "end": 3, "text": "\n>" }],
+                    [2, null, null, { "start": 9, "end": 9, "text": "\n>" }]
                 ],
                 [],
-                [[1, 3, 1, { "range": [2, 3], "text": "" }]],
-                [[1, 4, 2, { "range": [3, 5], "text": "" }]],
+                [[1, 3, 1, { "start": 2, "end": 3, "text": "" }]],
+                [[1, 4, 2, { "start": 3, "end": 5, "text": "" }]],
                 [[1, 1, 8, null]],
-                [[2, 1, 6, { "range": [10, 16], "text": "[c](d)" }]],
-                [[1, 20, 11, { "range": [19, 30], "text": "<http://c.de>" }]],
+                [[2, 1, 6, { "start": 10, "end": 16, "text": "[c](d)" }]],
+                [[1, 20, 11, { "start": 19, "end": 30, "text": "<http://c.de>" }]],
                 [],
                 [[1, 1, 4, null]],
-                [[1, 1, 6, { "range": [0, 6], "text": "[x](a&#98;)" }]],
+                [[1, 1, 6, { "start": 0, "end": 6, "text": "[x](a&#98;)" }]],
             ])
         );
     }
