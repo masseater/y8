@@ -2,6 +2,8 @@ mod agnix;
 mod markdown;
 mod rules;
 
+#[cfg(all(test, target_os = "linux"))]
+mod blood_agreement;
 #[cfg(test)]
 mod conformance;
 #[cfg(test)]

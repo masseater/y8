@@ -3,6 +3,7 @@ resolver = "3"
 members = [
   "libs/y8/native/core",
   "libs/y8/native/node",
+  "libs/y8-rules/native/blood",
   "libs/y8-rules/native/core",
   "libs/y8-rules/native/node",
 ]

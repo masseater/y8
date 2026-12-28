@@ -1,0 +1,59 @@
+namespace y8_rules
+
+priv fn ranges(mut t: std.Tape) -> Vec<Range> {
+    let out: Vec<Range> = []
+    for _ in 0..t.pick(8) {
+        let start = t.pick(40)
+        out.push(Range { start, end: start + t.pick(9) })
+    }
+    out
+}
+
+priv fn holds_offset(spans: [Range], offset: u64) -> bool {
+    for span in spans {
+        if span.start <= offset && offset < span.end { return true }
+    }
+    false
+}
+
+test "united spans hold the same offsets as the spans" (seed: u64, mut t: std.Tape) {
+    for _ in 0..40 {
+        let spans = ranges(mut t)
+        let merged = united(spans.clone())
+        for offset in 0..60 { assert within(merged, offset) == holds_offset(spans, offset) }
+        for at in 1..merged.len() { assert merged[at - 1].end < merged[at].start }
+    }
+}
+
+test "the line of an offset does not depend on the hint" (seed: u64, mut t: std.Tape) {
+    for _ in 0..40 {
+        let starts: Vec<u32> = [0]
+        for _ in 0..t.pick(30) { starts.push(starts[starts.len() - 1] + 1 + t.pick(5).to_u32()) }
+        let offset = t.pick(starts[starts.len() - 1].to_u64() + 5)
+        let line = searched(starts, offset)
+        assert starts[line].to_u64() <= offset
+        assert line + 1 == starts.len() || starts[line + 1].to_u64() > offset
+        for hint in 0..starts.len() { assert line_near(starts, offset, hint) == line }
+    }
+}
+
+priv fn ends(text: str) -> u64 { tag_end(text, 0, text.len()) }
+
+test "a tag ends where the whole tag matches" {
+    assert ends("<a id=\"x\">y") == 10
+    assert ends("<br/>") == 5
+    assert ends("</div >") == 7
+    assert ends("<a href=/x>") == 0
+    assert ends("<a b = 'c' d>") == 13
+    assert ends("<!-- a -->") == 0
+}
+
+test "only complete line fragments are line fragments" {
+    for text in ["#L1", "#L1-L2", "#L1C2-L3", "#L1C2-L3C4"] { assert is_line_fragment(text) }
+    for text in ["#L", "#L1C2", "#L1-", "#L1-2", "#l1", "#L1-L2x"] { assert !is_line_fragment(text) }
+}
+
+test "lengths count UTF-16 units" {
+    let text: [u8] = "aé日😀"
+    assert units(text, 0, text.len()) == 5
+}

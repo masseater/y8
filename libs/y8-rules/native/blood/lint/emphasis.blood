@@ -1,0 +1,227 @@
+namespace y8_rules
+
+@derive(Copy)
+pub struct Run {
+    parent: u64
+    at: u64
+    length: u64
+    marker: u8
+}
+
+priv fn dollar_spans(doc: Doc, code: [Range], mut spans: Vec<Range>) {
+    let text = doc.text
+    for leaf in doc.nodes {
+        if !holds(LEAVES, leaf.kind) { continue }
+        if std.bytes.find_byte(text, leaf.start, leaf.end, '$') == leaf.end { continue }
+        let runs: Vec<Range> = []
+        let at = leaf.start
+        let next = after_spans(code, leaf.start)
+        while at < leaf.end {
+            while next < code.len() && code[next].end <= at { next += 1 }
+            if next < code.len() && code[next].start <= at {
+                at = code[next].end
+            } else if text[at] == '$' {
+                let end = skip_byte(text, at, leaf.end, '$')
+                if at == 0 || text[at - 1] != '\\' { runs.push(Range { start: at, end }) }
+                at = end
+            } else {
+                at += 1
+            }
+        }
+        let used: Vec<bool> = Vec.filled(runs.len(), false)
+        for open in 0..runs.len() {
+            if used[open] { continue }
+            let close = open + 1
+            while close < runs.len() && (used[close] || runs[close].end - runs[close].start != runs[open].end - runs[open].start) {
+                close += 1
+            }
+            if close < runs.len() {
+                used[open] = true
+                used[close] = true
+                spans.push(Range { start: runs[open].start, end: runs[close].end })
+            }
+        }
+    }
+}
+
+priv fn after_spans(spans: [Range], offset: u64) -> u64 {
+    let low = 0u64
+    let high = spans.len()
+    while low < high {
+        let middle = low + (high - low) / 2
+        if spans[middle].end <= offset { low = middle + 1 } else { high = middle }
+    }
+    low
+}
+
+priv fn by_place(mut spans: Vec<Range>) {
+    let sorted = true
+    for at in 1..spans.len() {
+        if spans[at - 1].start > spans[at].start { sorted = false }
+    }
+    if !sorted {
+        spans.sort_by { a, b => if a.start == b.start { a.end.cmp(b.end) } else { a.start.cmp(b.start) } }
+    }
+}
+
+priv fn united(move spans: Vec<Range>) -> Vec<Range> {
+    by_place(mut spans)
+    let out: Vec<Range> = Vec.with_capacity(spans.len())
+    for span in spans {
+        if out.len() > 0 && span.start <= out[out.len() - 1].end {
+            let last = out.len() - 1
+            out[last].end = std.num.max(out[last].end, span.end)
+        } else if span.end > span.start {
+            out.push(span)
+        }
+    }
+    out
+}
+
+pub struct Spans {
+    all: Vec<Range>
+    math: Vec<Range>
+}
+
+priv fn inline_spans(doc: Doc) -> Spans {
+    let code: Vec<Range> = []
+    for node in doc.nodes {
+        if holds(SPANS, node.kind) { code.push(Range { start: node.start, end: node.end }) }
+    }
+    let text = doc.text
+    if !holds_byte(text, 0, doc.size, '$') {
+        return Spans { all: united(move code), math: [] }
+    }
+    by_place(mut code)
+    let found: Vec<Range> = []
+    dollar_spans(doc, code, mut found)
+    let math: Vec<Range> = []
+    for span in code {
+        if text[span.start] == '$' { math.push(span) }
+    }
+    math.append_copy(found)
+    code.append_copy(found)
+    Spans { all: united(move code), math: united(move math) }
+}
+
+priv fn within(spans: [Range], offset: u64) -> bool {
+    let at = after_spans(spans, offset)
+    at < spans.len() && spans[at].start <= offset
+}
+
+priv fn overlaps(spans: [Range], start: u64, end: u64) -> bool {
+    let at = after_spans(spans, start)
+    at < spans.len() && spans[at].start < end
+}
+
+priv fn marker_runs(doc: Doc, parent: u64, from: u64, to: u64, spans: [Range], mut runs: Vec<Run>) {
+    let text = doc.text
+    let at = std.bytes.find_byte2(text, from, to, '*', '_')
+    if at == to { return }
+    let first = runs.len()
+    let count = 0u64
+    let whole = false
+    while at < to {
+        let marker = text[at]
+        let end = skip_byte(text, at, to, marker)
+        let start = if at > 0 && text[at - 1] == '\\' { at + 1 } else { at }
+        let length = end - start
+        if length >= 1 && length <= 3 {
+            count += 1
+            whole = start == from && end == to
+            if !within(spans, start) { runs.push(Run { parent, at: start, length, marker }) }
+        }
+        at = std.bytes.find_byte2(text, std.num.min(start + std.num.max(length, 1), to), to, '*', '_')
+    }
+    if holds(STYLED, doc.nodes[parent].kind) && !(count == 1 && whole) { runs.truncate(first) }
+}
+
+priv fn emphasis_runs(doc: Doc, spans: [Range]) -> Vec<Run> {
+    let runs: Vec<Run> = []
+    let parent = NONE
+    let start = 0u64
+    let end = 0u64
+    for node in doc.nodes {
+        if node.kind != TEXT || node.parent == NONE || (node.above & VERBATIM_BLOCKS) != 0 { continue }
+        if node.parent == parent && node.start == end {
+            end = node.end
+            continue
+        }
+        if parent != NONE { marker_runs(doc, parent, start, end, spans, mut runs) }
+        parent = node.parent
+        start = node.start
+        end = node.end
+    }
+    if parent != NONE { marker_runs(doc, parent, start, end, spans, mut runs) }
+    let sorted = true
+    for at in 1..runs.len() {
+        if runs[at - 1].parent > runs[at].parent { sorted = false }
+    }
+    if !sorted {
+        runs.sort_by { a, b => if a.parent == b.parent { a.at.cmp(b.at) } else { a.parent.cmp(b.parent) } }
+    }
+    runs
+}
+
+priv fn spaced_emphasis(doc: Doc, spans: [Range], mut report: Report) {
+    let runs = emphasis_runs(doc, spans)
+    let from = 0u64
+    while from < runs.len() {
+        let to = from + 1
+        while to < runs.len() && runs[to].parent == runs[from].parent { to += 1 }
+        if to - from >= 2 {
+            for kind in 0..6 {
+                pairs(doc, runs.view_of()[from..to], if kind < 3 { '_' } else { '*' }, kind % 3 + 1, mut report)
+            }
+        }
+        from = to
+    }
+}
+
+priv fn pairs(doc: Doc, runs: [Run], marker: u8, length: u64, mut report: Report) {
+    let open = NONE
+    for run in runs {
+        if run.marker != marker || run.length != length { continue }
+        if open == NONE {
+            open = run.at
+        } else {
+            space_after(doc, open, length, mut report)
+            space_before(doc, run.at, length, mut report)
+            open = NONE
+        }
+    }
+}
+
+priv fn space_after(doc: Doc, marker: u64, length: u64, mut report: Report) {
+    let clean = doc.clean
+    let start = marker + length
+    let line = doc.line_of(marker)
+    let end = doc.line_end(line)
+    let text = trim_start(clean, start, end)
+    if text == start || text >= end { return }
+    let first = text + char_width(clean[text])
+    let f = found(line)
+    let context = copied(doc.text, marker, start)
+    context.push_bytes(clean[start..first])
+    f.in_context(move context)
+    f.over(doc.column_of(start), units(clean, start, first) - 1)
+    f.replacing(start, text, std.bytes.Bytes.new())
+    report.push(f)
+}
+
+priv fn space_before(doc: Doc, marker: u64, length: u64, mut report: Report) {
+    let clean = doc.clean
+    let line = doc.line_of(marker)
+    let start = doc.line_start(line)
+    let end = trim_end(clean, start, marker)
+    if end == marker || end == start { return }
+    let last = char_start(clean, end)
+    let shown = units(clean, last, marker) - 1
+    let f = found(line)
+    let context = copied(clean, last, marker)
+    context.push_bytes(doc.text[marker..marker + length])
+    f.in_context(move context)
+    f.over(doc.column_of(marker) - shown, shown)
+    f.replacing(end, marker, std.bytes.Bytes.new())
+    report.push(f)
+}
