@@ -1,0 +1,378 @@
+namespace y8_rules
+
+pub struct Duplicate {
+    label: str
+    line: u64
+}
+
+pub struct References {
+    references: Map<str, Vec<Range>>
+    shortcuts: Map<str, Vec<Range>>
+    footnotes: Map<str, bool>
+    definitions: Map<str, u64>
+    duplicates: Vec<Duplicate>
+}
+
+pub struct Defined {
+    line: u64
+    label: str
+}
+
+priv fn footnote_label(d: [u8]) -> str {
+    let label = written("^")
+    label.push_bytes(d)
+    normalized(label.view_of())
+}
+
+pub fn References.used(mut data: References, move label: str, start: u64, end: u64) {
+    data.references.push_entry(move label, Range { start, end })
+}
+
+pub fn References.shortened(mut data: References, move label: str, start: u64, end: u64) {
+    data.shortcuts.push_entry(move label, Range { start, end })
+}
+
+priv fn read_usages(doc: Doc, mut data: References) {
+    for node in doc.nodes {
+        if node.kind == LINK || node.kind == IMAGE {
+            if node.a == REFERENCE_LINK || node.a == COLLAPSED_LINK {
+                data.used(normalized(doc.string(node.b.to_u64() + 2)), node.start, node.end)
+            } else if node.a == SHORTCUT_LINK {
+                data.shortened(normalized(doc.string(node.b.to_u64() + 2)), node.start, node.end)
+            }
+        } else if node.kind == FOOTNOTE_REFERENCE {
+            data.shortened(footnote_label(doc.string(node.a.to_u64())), node.start, node.end)
+        } else if node.kind == TASK_LIST_MARKER && node.a != 0 {
+            let start = node.start
+            let end = node.end
+            while start < end && (doc.text[start] == '[' || doc.text[start] == ']') { start += 1 }
+            while end > start && (doc.text[end - 1] == '[' || doc.text[end - 1] == ']') { end -= 1 }
+            data.shortened(normalized(doc.text[start..end]), node.start, node.end)
+        }
+    }
+}
+
+priv fn nearest_cell(doc: Doc, id: u64) -> u64 {
+    let at = doc.nodes[id].parent
+    while at != NONE && doc.nodes[at].kind != TABLE_CELL { at = doc.nodes[at].parent }
+    at
+}
+
+priv fn is_bracket(d: [u8]) -> bool {
+    if d.len() == 1 { return d[0] == '[' || d[0] == ']' }
+    d.len() == 2 && d[0] == '!' && d[1] == '['
+}
+
+priv fn read_undefined_footnotes(doc: Doc, mut data: References) {
+    let text = doc.text
+    let read_to = 0u64
+    let cell = NONE
+    let open = NONE
+    for id in 0..doc.nodes.len() {
+        let node = doc.nodes[id]
+        if node.kind != TEXT { continue }
+        let is_escaped = node.start > read_to && text[node.start - 1] == '\\'
+        read_to = node.end
+        if is_escaped || !is_bracket(text[node.start..node.end]) || holds(node.above, CODE_BLOCK) { continue }
+        let own = if holds(node.above, TABLE_CELL) { nearest_cell(doc, id) } else { NONE }
+        if open != NONE && own == cell && text[open] == '[' && text[node.end - 1] == ']' && node.end > open + 3 {
+            let label = text[open + 1..node.end - 1]
+            if label[0] == '^' && is_footnote_name(label) {
+                let name = normalized(label)
+                let _ = data.footnotes.put(name.clone(), true)
+                data.shortened(move name, open, node.end)
+            }
+        }
+        open = node.end - 1
+        cell = own
+    }
+}
+
+priv fn is_footnote_name(d: [u8]) -> bool {
+    let at = 0u64
+    while at < d.len() {
+        if d[at] == '[' || d[at] == ']' || white_at(d, at) { return false }
+        at += char_width(d[at])
+    }
+    true
+}
+
+priv fn trailing_label(d: [u8], from: u64, to: u64) -> Option<u64> {
+    if to <= from || d[to - 1] != ']' { return .None }
+    let depth = 0i64
+    let at = to
+    while at > from {
+        at -= 1
+        if at > from && d[at - 1] == '\\' { continue }
+        if d[at] == ']' {
+            depth += 1
+        } else if d[at] == '[' {
+            depth -= 1
+            if depth == 0 { return .Some(at) }
+        }
+    }
+    .None
+}
+
+priv fn entity_end(doc: Doc, from: u64, to: u64) -> u64 {
+    let d = doc.text
+    let at = from + 1
+    if at >= to { return from }
+    let start = at
+    if d[at] == '#' {
+        at += 1
+        start = at
+        if at < to && (d[at] == 'x' || d[at] == 'X') {
+            at += 1
+            start = at
+            while at < to && std.text.is_ascii_hexdigit(d[at]) { at += 1 }
+        } else {
+            while at < to && (std.text.is_ascii_digit(d[at]) || (d[at] >= 0x80 && listed(doc.digits, char_at(d, at)))) {
+                at += char_width(d[at])
+            }
+        }
+    } else if std.text.is_ascii_alpha(d[at]) {
+        while at < to && std.text.is_ascii_alnum(d[at]) { at += 1 }
+    }
+    if at > start && at < to && d[at] == ';' { at + 1 } else { from }
+}
+
+priv fn without_entities(doc: Doc, from: u64, to: u64, mut out: std.bytes.Bytes) {
+    let at = from
+    while at < to {
+        let next = std.bytes.find_byte(doc.text, at, to, '&')
+        out.push_bytes(doc.text[at..next])
+        if next == to { return }
+        let end = entity_end(doc, next, to)
+        if end == next {
+            out.push_byte('&')
+            at = next + 1
+        } else {
+            at = end
+        }
+    }
+}
+
+priv fn markers_between(d: [u8], from: u64, to: u64, mut out: std.bytes.Bytes) {
+    for b in d[from..to] {
+        if b == '*' || b == '_' { out.push_byte(b) }
+    }
+}
+
+priv fn first_node_at(doc: Doc, offset: u64) -> u64 {
+    if !doc.ordered { return 0 }
+    let low = 0u64
+    let high = doc.nodes.len()
+    while low < high {
+        let middle = low + (high - low) / 2
+        if doc.nodes[middle].start < offset { low = middle + 1 } else { high = middle }
+    }
+    low
+}
+
+priv fn is_verbatim(node: Node) -> bool {
+    holds(SPANS, node.kind) || node.kind == INLINE_HTML
+        || (node.kind == LINK && (node.a == AUTOLINK || node.a == EMAIL_LINK))
+}
+
+priv fn pieces_between(doc: Doc, start: u64, end: u64) -> Vec<Node> {
+    let pieces: Vec<Node> = []
+    let verbatim = 0u64
+    for id in first_node_at(doc, start)..doc.nodes.len() {
+        let node = doc.nodes[id]
+        if node.start > end && doc.ordered { break }
+        if node.start < start || node.end > end || node.start < verbatim { continue }
+        if is_verbatim(node) {
+            verbatim = node.end
+            pieces.push(node)
+        } else if node.kind == TEXT || node.kind == SOFT_BREAK || node.kind == HARD_BREAK {
+            pieces.push(node)
+        }
+    }
+    if !doc.ordered { pieces.sort_by { a, b => a.start.cmp(b.start) } }
+    pieces
+}
+
+priv fn valid_label(doc: Doc, start: u64, end: u64) -> Option<str> {
+    let d = doc.text
+    let out = std.bytes.Bytes.new()
+    let at = start
+    for piece in pieces_between(doc, start, end) {
+        if piece.start > at { markers_between(d, at, piece.start, mut out) }
+        if piece.kind == TEXT {
+            let from = piece.start
+            if from > 0 && d[from - 1] == '\\' && from < piece.end { from += char_width(d[from]) }
+            without_entities(doc, from, piece.end, mut out)
+        } else if piece.kind == SOFT_BREAK || piece.kind == HARD_BREAK {
+            out.push_byte(LINE_BREAK)
+        } else {
+            out.push_bytes(d[piece.start..piece.end])
+        }
+        at = std.num.max(at, piece.end)
+    }
+    if end > at { markers_between(d, at, end, mut out) }
+    let label = out.view_of()
+    let first = trim_start(label, 0, label.len())
+    let last = trim_end(label, first, label.len())
+    if first == last || holds_byte(label, first, last, ']') { return .None }
+    .Some(normalized(label[first..last]))
+}
+
+priv fn read_undefined(doc: Doc, mut data: References) {
+    let d = doc.text
+    for reference in doc.broken {
+        let start = reference.start
+        let end = reference.end
+        let open = if d[start] == '!' { start + 1 } else { start }
+        let .Some(split) = trailing_label(d, start, end) else { continue }
+        let first_end = if split > open { split } else { end }
+        if reference.link == COLLAPSED_LINK {
+            if valid_label(doc, open + 1, if end > 3 { end - 3 } else { 0 }) is .Some(label) {
+                data.used(label.clone(), start, end)
+            }
+            continue
+        }
+        let first = valid_label(doc, open + 1, first_end - 1)
+        if reference.link == SHORTCUT_LINK {
+            if first is .Some(label) { data.shortened(label.clone(), start, end) }
+            continue
+        }
+        let .Some(second) = valid_label(doc, split + 1, end - 1) else { continue }
+        if first is .Some(_) { data.used(move second, start, end) } else { data.shortened(move second, split, end) }
+    }
+}
+
+priv fn definition_label(d: [u8], from: u64, to: u64) -> Option<Range> {
+    if from >= to || d[from] != '[' { return .None }
+    let start = from + 1
+    let close = std.bytes.find_byte(d, start, to, ']')
+    if close + 1 >= to { return .None }
+    if d[close + 1] == ']' && close + 2 < to && d[close + 2] == ':' { return .Some(Range { start, end: close + 1 }) }
+    if d[close + 1] != ':' || close == start || d[close - 1] == '\\' { return .None }
+    .Some(Range { start, end: close })
+}
+
+priv fn read_definitions(doc: Doc, mut data: References) {
+    let d = doc.text
+    let known: Vec<bool> = Vec.filled(doc.lines(), false)
+    let all: Vec<Defined> = []
+    for definition in doc.definitions {
+        let line = doc.line_of(definition.start)
+        known[line] = true
+        all.push(Defined { line, label: normalized(doc.string(definition.label)) })
+    }
+    for node in doc.nodes {
+        if node.kind != FOOTNOTE_DEFINITION { continue }
+        let line = doc.line_of(node.start)
+        known[line] = true
+        all.push(Defined { line, label: footnote_label(doc.string(node.a.to_u64())) })
+    }
+    for line in 0..doc.lines() {
+        let marks = doc.marks[line]
+        if known[line] || ((marks & DEFINES) == 0 && (line < doc.body_line || (marks & COVERED) != 0)) { continue }
+        let start = doc.line_start(line)
+        let end = doc.line_end(line)
+        let .Some(label) = definition_label(d, after_quotes(d, start, end), end) else { continue }
+        if (marks & DEFINES) == 0 && is_blank(d, start, end) { continue }
+        all.push(Defined { line, label: normalized(d[label.start..label.end]) })
+    }
+    all.sort_by { a, b => a.line.cmp(b.line) }
+    for one in all {
+        if data.definitions.contains_str(one.label) {
+            data.duplicates.push(Duplicate { label: one.label.clone(), line: one.line })
+        } else {
+            let _ = data.definitions.put(one.label.clone(), one.line)
+        }
+    }
+}
+
+priv fn read_references(doc: Doc) -> References {
+    let data = References { references: Map.new(), shortcuts: Map.new(), footnotes: Map.new(), definitions: Map.new(), duplicates: [] }
+    read_usages(doc, mut data)
+    read_undefined_footnotes(doc, mut data)
+    read_undefined(doc, mut data)
+    read_definitions(doc, mut data)
+    data
+}
+
+priv fn names(ignored: [str], label: str) -> bool {
+    for one in ignored {
+        if one == label { return true }
+    }
+    false
+}
+
+priv fn missing_definitions(doc: Doc, data: References, shortcuts: bool, ignored: [str], mut report: Report) {
+    for at in 0..data.references.len() {
+        missing(doc, data, data.references.keys_view()[at], data.references.values_view()[at], ignored, mut report)
+    }
+    for at in 0..data.shortcuts.len() {
+        let label = data.shortcuts.keys_view()[at]
+        if shortcuts || data.footnotes.contains_str(label) {
+            missing(doc, data, label, data.shortcuts.values_view()[at], ignored, mut report)
+        }
+    }
+}
+
+priv fn missing(doc: Doc, data: References, label: str, usages: [Range], ignored: [str], mut report: Report) {
+    if data.definitions.contains_str(label) || names(ignored, label) { return }
+    for usage in usages {
+        let line = doc.line_of(usage.start)
+        let end = std.num.min(usage.end, doc.line_end(line))
+        let f = found(line)
+        f.detailed(quoted("Missing link or image reference definition: ", label))
+        f.in_context(copied(doc.text, usage.start, end))
+        f.over(doc.column_of(usage.start), units(doc.text, usage.start, end))
+        report.push(f)
+    }
+}
+
+priv fn quoted(problem: str, label: str) -> std.bytes.Bytes {
+    let detail = written(problem)
+    detail.push_byte('"')
+    detail.push_str(label)
+    detail.push_byte('"')
+    detail
+}
+
+priv fn needless_definitions(doc: Doc, data: References, ignored: [str], mut report: Report) {
+    for at in 0..data.definitions.len() {
+        let label = data.definitions.keys_view()[at]
+        if names(ignored, label) || data.references.contains_str(label) || data.shortcuts.contains_str(label) { continue }
+        needless(doc, data.definitions.values_view()[at], quoted("Unused link or image reference definition: ", label), mut report)
+    }
+    for duplicate in data.duplicates {
+        if names(ignored, duplicate.label) { continue }
+        needless(doc, duplicate.line, quoted("Duplicate link or image reference definition: ", duplicate.label), mut report)
+    }
+}
+
+priv fn needless(doc: Doc, line: u64, move detail: std.bytes.Bytes, mut report: Report) {
+    let d = doc.text
+    let start = doc.line_start(line)
+    let end = doc.line_end(line)
+    let f = found(line)
+    f.detailed(move detail)
+    f.in_context(shortened(d, start, end, false, false))
+    f.over(1, units(d, start, end))
+    if is_alone(doc, line, start, end) { f.deleting(doc, line) }
+    report.push(f)
+}
+
+priv fn is_alone(doc: Doc, line: u64, start: u64, end: u64) -> bool {
+    let d = doc.text
+    let open = start
+    while open < end && open < start + 3 && d[open] == ' ' { open += 1 }
+    let rest = start
+    if definition_label(d, open, end) is .Some(label) { rest = label.end + 2 }
+    if trim_start(d, rest, end) == end { return false }
+    for definition in doc.definitions {
+        if doc.line_of(definition.start) != line { continue }
+        let written_end = trim_end(d, definition.start, definition.end)
+        if doc.line_of(std.num.max(written_end, definition.start + 1) - 1) > line { return false }
+    }
+    for node in doc.nodes {
+        if node.kind == FOOTNOTE_DEFINITION && doc.line_of(node.start) == line { return false }
+    }
+    true
+}

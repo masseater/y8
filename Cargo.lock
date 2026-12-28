@@ -3178,6 +3178,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "y8-rules-blood"
+version = "0.1.0"
+dependencies = [
+ "regex-syntax",
+ "serde_json",
+ "tracing",
+ "y8-core",
+]
+
+[[package]]
 name = "y8-rules-core"
 version = "0.1.0"
 dependencies = [
@@ -3191,6 +3201,7 @@ dependencies = [
  "unicode-width",
  "vpa-lintframe",
  "y8-core",
+ "y8-rules-blood",
 ]
 
 [[package]]

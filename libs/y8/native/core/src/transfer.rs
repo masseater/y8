@@ -53,13 +53,13 @@ const fn link_code(link: LinkKind) -> u32 {
 }
 
 #[derive(Default)]
-struct Strings {
-    spans: Vec<u32>,
-    blob: Vec<u8>,
+pub struct Strings {
+    pub spans: Vec<u32>,
+    pub blob: Vec<u8>,
 }
 
 impl Strings {
-    fn add(&mut self, value: &str) -> u32 {
+    pub fn add(&mut self, value: &str) -> u32 {
         let index = (self.spans.len() / 2) as u32;
         self.spans.push(self.blob.len() as u32);
         self.spans.push(value.len() as u32);
@@ -150,35 +150,54 @@ const fn padded(length: usize) -> usize {
     length.div_ceil(4) * 4
 }
 
+pub struct Records {
+    pub nodes: Vec<u32>,
+    pub strings: Strings,
+}
+
+impl Records {
+    #[must_use]
+    pub fn new(tree: &Tree) -> Self {
+        let nodes = tree.nodes.as_slice();
+        let mut next_sibling = vec![NONE; nodes.len()];
+        for node in nodes {
+            for pair in node.children.windows(2) {
+                next_sibling[pair[0] as usize] = pair[1] + 1;
+            }
+        }
+        let mut strings = Strings::default();
+        let mut records = Vec::with_capacity(nodes.len() * NODE_WORDS);
+        for (index, node) in nodes.iter().enumerate() {
+            let (tag, first, second) = fields(&node.kind, &mut strings);
+            records.extend_from_slice(&[
+                tag as u32,
+                word(node.start),
+                word(node.end),
+                plus_one(node.parent),
+                plus_one(node.children.first().copied()),
+                next_sibling[index],
+                first,
+                second,
+            ]);
+        }
+        Self {
+            nodes: records,
+            strings,
+        }
+    }
+}
+
 #[must_use]
 pub fn encode(tree: &Tree, source: &Source) -> Vec<u8> {
     let text = source.text.as_str();
     let line_starts = source.line_starts.as_slice();
     let (yaml_start, yaml_end) = source.yaml.unwrap_or((0, 0));
-    let nodes = tree.nodes.as_slice();
-    let mut next_sibling = vec![NONE; nodes.len()];
-    for node in nodes {
-        for pair in node.children.windows(2) {
-            next_sibling[pair[0] as usize] = pair[1] + 1;
-        }
-    }
-    let mut strings = Strings::default();
-    let mut records = Vec::with_capacity(nodes.len() * NODE_WORDS);
-    for (index, node) in nodes.iter().enumerate() {
-        let (tag, first, second) = fields(&node.kind, &mut strings);
-        records.extend_from_slice(&[
-            tag as u32,
-            word(node.start),
-            word(node.end),
-            plus_one(node.parent),
-            plus_one(node.children.first().copied()),
-            next_sibling[index],
-            first,
-            second,
-        ]);
-    }
+    let Records {
+        nodes: records,
+        strings,
+    } = Records::new(tree);
     let header: [u32; HEADER_WORDS] = [
-        word(nodes.len()),
+        word(tree.nodes.len()),
         word(strings.spans.len() / 2),
         word(line_starts.len()),
         word(text.len()),

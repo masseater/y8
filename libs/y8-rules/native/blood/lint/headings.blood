@@ -1,0 +1,304 @@
+namespace y8_rules
+
+@derive(Copy)
+pub struct BlankLines {
+    front_matter: bool
+    above: view [i64]
+    below: view [i64]
+}
+
+priv fn skipped_levels(doc: Doc, mut report: Report) {
+    let previous = if doc.titled { 1u64 } else { 255u64 }
+    for heading in doc.headings {
+        if heading.level > previous + 1 {
+            let f = found(heading.first)
+            let detail = written("Expected: h")
+            detail.push_u64(previous + 1)
+            detail.push_str("; Actual: h")
+            detail.push_u64(heading.level)
+            f.detailed(move detail)
+            report.push(f)
+        }
+        previous = heading.level
+    }
+}
+
+priv fn missing_space(doc: Doc, mut report: Report) {
+    for line in doc.body_line..doc.lines() {
+        let start = doc.line_start(line)
+        let end = doc.line_end(line)
+        if start == end || doc.clean[start] != '#' || (doc.marks[line] & IN_IGNORED) != 0 { continue }
+        let after = skip_byte(doc.clean, start, end, '#')
+        if after == end || is_blank_byte(doc.clean[after]) { continue }
+        let last = trim_end(doc.clean, start, end)
+        if doc.clean[last - 1] == '#' || starts_with(doc.clean, start, end, "#\u{fe0f}\u{20e3}") { continue }
+        let f = found(line)
+        f.in_context(shortened(doc.clean, start, last, false, false))
+        f.over(1, after - start + 1)
+        f.replacing(after, after, written(" "))
+        report.push(f)
+    }
+}
+
+priv fn missing_space_when_closed(doc: Doc, mut report: Report) {
+    for line in doc.body_line..doc.lines() {
+        let start = doc.line_start(line)
+        let end = doc.line_end(line)
+        if start == end || doc.clean[start] != '#' || (doc.marks[line] & IN_IGNORED) != 0 { continue }
+        closed_heading(doc, line, start, end, mut report)
+    }
+}
+
+priv fn closed_heading(doc: Doc, line: u64, start: u64, end: u64, mut report: Report) {
+    let clean = doc.clean
+    let opened = skip_byte(clean, start, end, '#')
+    let content = skip_blanks(clean, opened, end)
+    let last = trim_end(clean, start, end)
+    let hashes = std.bytes.find_byte(clean, content, end, '#')
+    if hashes >= last || hashes == content || skip_byte(clean, hashes, last, '#') != last { return }
+    let escaped = clean[hashes - 1] == '\\'
+    let closing = if escaped { hashes + 1 } else { hashes }
+    if closing == last { return }
+    let gap_end = if escaped { hashes - 1 } else { hashes }
+    let content_end = trim_blanks_end(clean, content, gap_end)
+    if content_end <= content || clean[content_end - 1] == '\\' { return }
+    let left = content == opened
+    let right = content_end == gap_end || escaped
+    if !left && !right { return }
+    let f = found(line)
+    f.in_context(shortened(clean, start, last, left, right))
+    if left {
+        f.over(1, opened - start + 1)
+    } else {
+        f.over(units(clean, start, end) - (end - last) - (last - closing), last - closing + 1)
+    }
+    let spaced = std.bytes.Bytes.with_capacity(end - start + 4)
+    spaced.push_bytes(doc.text[start..opened])
+    spaced.push_byte(' ')
+    spaced.push_bytes(doc.text[content..content_end])
+    spaced.push_byte(' ')
+    if escaped { spaced.push_str("\\# ") }
+    spaced.push_bytes(doc.text[closing..last])
+    f.replacing(start, end, move spaced)
+    report.push(f)
+}
+
+priv fn blank_at(doc: Doc, line: u64) -> bool {
+    if line >= doc.lines() { return true }
+    let start = doc.line_start(line)
+    let end = doc.line_end(line)
+    is_blank(doc.clean, start, end) || is_blank(doc.text, start, end)
+}
+
+priv fn quote_marks(d: [u8], quotes: u64) -> (std.bytes.Bytes, u64) {
+    let marks = std.bytes.Bytes.new()
+    let seen = 0u64
+    for b in d {
+        let marker = is_blank_byte(b) || std.text.is_ascii_digit(b) || b == '>' || b == '-' || b == '+' || b == '*' || b == '.' || b == ')'
+        if seen == quotes || !marker { break }
+        marks.push_byte(if b == '>' { '>' } else { ' ' })
+        if b == '>' { seen += 1 }
+    }
+    let end = trim_end(marks.view_of(), 0, marks.len())
+    (copied(marks.view_of(), 0, end), seen)
+}
+
+priv fn insert_blank_lines(doc: Doc, mut f: Finding, before: u64, count: u64) {
+    let quotes = 0u64
+    let above = doc.line_start(before - 1)
+    for node in doc.nodes {
+        if node.start > doc.line_end(before - 1) && doc.ordered { break }
+        if node.kind != BLOCK_QUOTE { continue }
+        let first = doc.line_of(node.start)
+        if first <= before - 1 && doc.last_line(node, first) >= before { quotes += 1 }
+    }
+    let upper = quote_marks(doc.text[above..doc.line_end(before - 1)], quotes)
+    let lower = quote_marks(doc.text[doc.line_start(before)..doc.line_end(before)], quotes)
+    let marks = if lower.1 >= upper.1 { lower.0.view_of() } else { upper.0.view_of() }
+    let end = doc.line_end(before - 1)
+    let text = std.bytes.Bytes.new()
+    for _ in 0..count {
+        text.push_byte('\n')
+        text.push_bytes(marks)
+    }
+    f.replacing(end, end, move text)
+    f.keeping()
+}
+
+priv fn missing_blank_lines(doc: Doc, options: BlankLines, mut report: Report) {
+    for heading in doc.headings {
+        let above = options.above[heading.level - 1]
+        let actual = 0i64
+        while actual < above {
+            let back = actual.to_u64() + 1
+            if heading.first >= back {
+                let line = heading.first - back
+                if !((line < doc.body_line && !options.front_matter) || blank_at(doc, line)) { break }
+            }
+            actual += 1
+        }
+        if above >= 0 && above != actual {
+            separate(doc, heading, above, actual, "; Above", heading.first, mut report)
+        }
+        let below = options.below[heading.level - 1]
+        actual = 0
+        while actual < below {
+            let line = heading.last + 1 + actual.to_u64()
+            if !((line < doc.body_line && !options.front_matter) || blank_at(doc, line)) { break }
+            actual += 1
+        }
+        if below >= 0 && below != actual {
+            separate(doc, heading, below, actual, "; Below", heading.last + 1, mut report)
+        }
+    }
+}
+
+priv fn separate(doc: Doc, heading: Heading, wanted: i64, actual: i64, side: str, before: u64, mut report: Report) {
+    let f = found(heading.first)
+    let detail = counted(wanted.to_u64(), actual.to_u64())
+    detail.push_str(side)
+    f.detailed(move detail)
+    let end = doc.line_end(heading.first)
+    let start = trim_start(doc.clean, doc.line_start(heading.first), end)
+    f.in_context(copied(doc.clean, start, trim_end(doc.clean, start, end)))
+    insert_blank_lines(doc, mut f, before, (wanted - actual).to_u64())
+    report.push(f)
+}
+
+priv fn is_comment(d: [u8], from: u64, to: u64) -> bool {
+    let end = trim_byte_end(d, from, to, '\n')
+    if end < from + 7 || !starts_with(d, from, end, "<!--") || !d[end - 3..end].eq(b"-->") { return false }
+    let comment = d[from + 4..end - 3]
+    !(comment.len() > 0 && (comment[0] == '>' || comment[comment.len() - 1] == '-'))
+        && !starts_with(comment, 0, comment.len(), "->")
+}
+
+priv fn is_tab(doc: Doc, id: u64) -> bool {
+    let node = doc.nodes[id]
+    if node.first == NONE { return false }
+    let child = doc.nodes[node.first]
+    if child.next != NONE || child.kind != LINK { return false }
+    let destination = doc.string(child.b.to_u64())
+    starts_with(destination, 0, destination.len(), "#tab/")
+}
+
+priv fn first_content(doc: Doc) -> u64 {
+    let child = doc.nodes[0].first
+    while child != NONE {
+        let node = doc.nodes[child]
+        if !(node.kind == HTML_BLOCK && is_comment(doc.text, node.start, node.end)) { break }
+        child = node.next
+    }
+    if child == NONE { return NONE }
+    for definition in doc.definitions {
+        if definition.start < doc.nodes[child].start { return NONE }
+    }
+    child
+}
+
+priv fn heading_text(doc: Doc, heading: Heading) -> std.bytes.Bytes {
+    let node = doc.nodes[heading.id]
+    let start = node.start
+    let end = doc.line_end(if heading.last > heading.first { heading.last - 1 } else { heading.first })
+    if !heading.setext {
+        end = doc.line_end(heading.first)
+        let content = atx_content(doc.text, node.start, end)
+        start = content.start
+        end = content.end
+    }
+    let kept = std.bytes.Bytes.new()
+    let at = start
+    let id = heading.id + 1
+    while id < doc.nodes.len() && holds(doc.nodes[id].above, HEADING) {
+        let child = doc.nodes[id]
+        if child.kind == INLINE_HTML && child.start >= at && child.end <= end {
+            kept.push_bytes(doc.text[at..child.start])
+            at = child.end
+        }
+        id += 1
+    }
+    if at < end { kept.push_bytes(doc.text[at..end]) }
+    let joined = std.bytes.Bytes.new()
+    let source = kept.view_of()
+    let from = 0u64
+    while from <= source.len() {
+        let to = std.bytes.find_byte(source, from, source.len(), '\n')
+        if from > 0 { joined.push_byte(' ') }
+        joined.push_bytes(source[after_quotes(source, from, to)..to])
+        from = to + 1
+    }
+    let first = trim_start(joined.view_of(), 0, joined.len())
+    copied(joined.view_of(), first, trim_end(joined.view_of(), first, joined.len()))
+}
+
+priv fn atx_content(d: [u8], from: u64, to: u64) -> Range {
+    let open = skip_byte(d, from, to, '#')
+    let start = skip_blanks(d, open, to)
+    let trimmed = trim_blanks_end(d, from, to)
+    if trimmed <= open { return Range { start, end: start } }
+    let without = trim_byte_end(d, from, trimmed, '#')
+    let end = trimmed
+    if without < trimmed && (without <= open || is_blank_byte(d[without - 1])) {
+        end = trim_blanks_end(d, from, without)
+    }
+    Range { start, end: std.num.max(end, start) }
+}
+
+priv fn several_titles(doc: Doc, level: u64, mut report: Report) {
+    let first = true
+    let counts = doc.titled
+    for heading in doc.headings {
+        if heading.level != level || (!heading.setext && is_tab(doc, heading.id)) { continue }
+        if first {
+            first = false
+            if !doc.titled {
+                if first_content(doc) != heading.id { return }
+                continue
+            }
+        }
+        let f = found(heading.first)
+        let text = heading_text(doc, heading)
+        f.in_context(shortened(text.view_of(), 0, text.len(), false, false))
+        report.push(f)
+    }
+}
+
+priv fn is_title_tag(d: [u8], from: u64, to: u64) -> bool {
+    let at = trim_start(d, from, to)
+    if to < at + 3 || d[at] != '<' || std.text.ascii_lower(d[at + 1]) != 'h' { return false }
+    d[at + 2] >= '1' && d[at + 2] <= '6' && (at + 3 == to || d[at + 3] == '/' || d[at + 3] == '>' || white_at(d, at + 3))
+}
+
+priv fn untitled(doc: Doc, start: u64, mut report: Report) {
+    let line = doc.line_of(start)
+    let f = found(line)
+    f.in_context(shortened(doc.clean, doc.line_start(line), doc.line_end(line), false, false))
+    report.push(f)
+}
+
+priv fn missing_title(doc: Doc, level: u64, preamble: bool, mut report: Report) {
+    if doc.titled { return }
+    let first_definition = NONE
+    for definition in doc.definitions { first_definition = std.num.min(first_definition, definition.start) }
+    let child = doc.nodes[0].first
+    while child != NONE {
+        let node = doc.nodes[child]
+        if !preamble && first_definition < node.start { break }
+        child = node.next
+        if node.kind == HTML_BLOCK && is_comment(doc.text, node.start, node.end) { continue }
+        if node.kind == HEADING {
+            if node.a.to_u64() != level { untitled(doc, node.start, mut report) }
+            return
+        }
+        if node.kind == HTML_BLOCK && is_title_tag(doc.text, node.start, node.end) {
+            let at = trim_start(doc.text, node.start, node.end) + 2
+            if (doc.text[at] - '0').to_u64() != level { untitled(doc, node.start, mut report) }
+            return
+        }
+        if !preamble {
+            untitled(doc, node.start, mut report)
+            return
+        }
+    }
+    if !preamble && first_definition != NONE { untitled(doc, first_definition, mut report) }
+}

@@ -1,0 +1,354 @@
+namespace y8_rules
+
+priv const LINE_BREAK: u8 = '\n'
+
+priv fn listed(ranges: [u32], c: u32) -> bool {
+    let low = 0u64
+    let high = ranges.len() / 2
+    while low < high {
+        let middle = low + (high - low) / 2
+        if ranges[middle * 2 + 1] < c { low = middle + 1 } else { high = middle }
+    }
+    low * 2 < ranges.len() && ranges[low * 2] <= c
+}
+
+priv fn lowered(d: [u8]) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.with_capacity(d.len())
+    let at = 0u64
+    while at < d.len() {
+        let b = d[at]
+        if b < 0x80 {
+            out.push_byte(std.text.ascii_lower(b))
+            at += 1
+        } else {
+            let c = char_at(d, at)
+            if c == 0x130 {
+                out.push_str("i\u{307}")
+            } else {
+                let _ = out.push_scalar(std.text.lower_char(std.text.Char(c)))
+            }
+            at += char_width(b)
+        }
+    }
+    out
+}
+
+priv fn normalized(d: [u8]) -> str {
+    let lower = lowered(d)
+    let source = lower.view_of()
+    let out = std.bytes.Bytes.with_capacity(source.len())
+    let at = trim_start(source, 0, source.len())
+    while at < source.len() {
+        if out.len() > 0 { out.push_byte(' ') }
+        let from = at
+        while at < source.len() && !white_at(source, at) { at += char_width(source[at]) }
+        out.push_bytes(source[from..at])
+        at = trim_start(source, at, source.len())
+    }
+    out.into_str_lossy()
+}
+
+priv fn holds_byte(d: [u8], from: u64, to: u64, b: u8) -> bool { std.bytes.find_byte(d, from, to, b) < to }
+
+priv fn unescaped(d: [u8], from: u64, to: u64) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.with_capacity(to - from)
+    let at = from
+    while at < to {
+        let next = std.bytes.find_byte(d, at, to, '\\')
+        out.push_bytes(d[at..next])
+        if next == to { break }
+        if next + 1 < to && is_punct(d[next + 1]) {
+            out.push_byte(d[next + 1])
+            at = next + 2
+        } else {
+            out.push_byte('\\')
+            at = next + 1
+        }
+    }
+    out
+}
+
+priv fn label_end(text: [u8], from: u64, to: u64) -> Option<u64> {
+    let at = std.bytes.find_byte(text, from, to, '[')
+    let depth = 0u64
+    while at < to {
+        let b = text[at]
+        if b == '`' {
+            let after = skip_byte(text, at, to, '`')
+            let run = after - at
+            let close = after
+            let found_at = NONE
+            while close < to {
+                close = std.bytes.find_byte(text, close, to, '`')
+                if close == to { break }
+                let end = skip_byte(text, close, to, '`')
+                if end - close >= run {
+                    found_at = close
+                    break
+                }
+                close = end
+            }
+            at = if found_at == NONE { after } else { found_at + run }
+            continue
+        }
+        if b == '\\' {
+            at += 1
+        } else if b == '[' {
+            depth += 1
+        } else if b == ']' {
+            depth -= 1
+            if depth == 0 { return .Some(at) }
+        }
+        at += 1
+    }
+    .None
+}
+
+priv fn resource(text: [u8], from: u64, node_end: u64) -> Option<Range> {
+    if from >= node_end || text[from] != '(' || node_end < from + 2 || text[node_end - 1] != ')' { return .None }
+    let to = node_end - 1
+    let start = from + 1
+    while start < to && (is_blank_byte(text[start]) || text[start] == LINE_BREAK) { start += 1 }
+    if start < to && text[start] == '<' {
+        let close = std.bytes.find_byte(text, start + 1, to, '>')
+        return if close == to { .None } else { .Some(Range { start: start + 1, end: close }) }
+    }
+    let depth = 0u64
+    let at = start
+    while at < to {
+        let b = text[at]
+        if is_blank_byte(b) || b == LINE_BREAK { return .Some(Range { start, end: at }) }
+        if b == '\\' {
+            at += 1
+        } else if b == '(' {
+            depth += 1
+        } else if b == ')' && depth > 0 {
+            depth -= 1
+        }
+        at += 1
+    }
+    .Some(Range { start, end: to })
+}
+
+priv fn defined(text: [u8], from: u64, to: u64) -> Option<Range> {
+    let colon = std.bytes.find(text, from, to, "]:")
+    if colon >= to { return .None }
+    let start = trim_start(text, colon + 2, to)
+    if start < to && text[start] == '<' {
+        return .Some(Range { start: start + 1, end: std.bytes.find_byte(text, start + 1, to, '>') })
+    }
+    let end = start
+    while end < to && !white_at(text, end) { end += char_width(text[end]) }
+    .Some(Range { start, end })
+}
+
+pub struct Target {
+    start: u64
+    end: u64
+    raw: Range
+    text: std.bytes.Bytes
+}
+
+priv fn aim(text: [u8], start: u64, end: u64, raw: Range, mut targets: Vec<Target>) {
+    if raw.end <= raw.start { return }
+    let plain = unescaped(text, raw.start, raw.end)
+    if plain.len() > 1 && plain.byte(0) == '#' { targets.push(Target { start, end, raw, text: move plain }) }
+}
+
+priv fn fragment_targets(doc: Doc, math: [Range]) -> Vec<Target> {
+    let text = doc.text
+    let targets: Vec<Target> = []
+    for node in doc.nodes {
+        if node.kind != LINK || node.a != INLINE_LINK { continue }
+        if !holds_byte(text, node.start, node.end, '#') || within(math, node.start) { continue }
+        if node.parent != NONE && is_tab_heading(doc, node.parent) { continue }
+        let .Some(close) = label_end(text, node.start, node.end) else { continue }
+        let .Some(raw) = resource(text, close + 1, node.end) else { continue }
+        aim(text, node.start, node.end, raw, mut targets)
+    }
+    for definition in doc.definitions {
+        if !holds_byte(text, definition.start, definition.end, '#') { continue }
+        let .Some(raw) = defined(text, definition.start, definition.end) else { continue }
+        aim(text, definition.start, trim_end(text, definition.start, definition.end), raw, mut targets)
+    }
+    targets.sort_by { a, b => a.start.cmp(b.start) }
+    targets
+}
+
+priv fn is_tab_heading(doc: Doc, id: u64) -> bool {
+    let node = doc.nodes[id]
+    node.kind == HEADING && node.b == 0 && is_tab(doc, id)
+}
+
+priv fn encoded(d: [u8]) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.with_capacity(d.len() + 1)
+    out.push_byte('#')
+    for b in d {
+        if std.text.is_ascii_alnum(b) || b == '-' || b == '_' || b == '.' || b == '!' || b == '~' || b == '*'
+            || b == '\'' || b == '(' || b == ')' {
+            out.push_byte(b)
+        } else {
+            out.push_byte('%')
+            out.push_hex(b.to_u64(), 2, .Upper)
+        }
+    }
+    out
+}
+
+priv fn heading_fragment(doc: Doc, id: u64) -> str {
+    let text = doc.text
+    let plain = std.bytes.Bytes.new()
+    let at = id + 1
+    while at < doc.nodes.len() && holds(doc.nodes[at].above, HEADING) {
+        let node = doc.nodes[at]
+        at += 1
+        if holds(node.above, IMAGE) { continue }
+        if node.kind == TEXT {
+            plain.push_bytes(unescaped(text, node.start, node.end).view_of())
+        } else if holds(SPANS, node.kind) && node.end > node.start {
+            let from = skip_byte(text, node.start, node.end, text[node.start])
+            let ticks = from - node.start
+            if node.end >= from + ticks { plain.push_bytes(text[from..node.end - ticks]) }
+        }
+    }
+    let lower = lowered(plain.view_of())
+    let d = lower.view_of()
+    let kept = std.bytes.Bytes.with_capacity(d.len())
+    let from = 0u64
+    while from < d.len() {
+        let b = d[from]
+        let width = char_width(b)
+        if b == ' ' {
+            kept.push_byte('-')
+        } else if is_word_byte(b) || b == '-' || (b >= 0x80 && listed(doc.letters, char_at(d, from))) {
+            kept.push_bytes(d[from..from + width])
+        }
+        from += width
+    }
+    encoded(kept.view_of()).into_str_lossy()
+}
+
+priv fn anchor_part(doc: Doc, at: u64) -> u64 {
+    let b = doc.text[at]
+    if b < 0x80 {
+        if std.text.is_ascii_lower(b) || std.text.is_ascii_digit(b) { 1 } else { 0 }
+    } else if listed(doc.digits, char_at(doc.text, at)) {
+        char_width(b)
+    } else {
+        0
+    }
+}
+
+priv fn anchors(doc: Doc, from: u64, to: u64, mut fragments: Map<str, u64>) {
+    let text = doc.text
+    let at = std.bytes.find(text, from, to, "{#")
+    while at < to {
+        let end = at + 2
+        let closed = false
+        while end < to {
+            let width = anchor_part(doc, end)
+            if width > 0 {
+                closed = true
+                end += width
+            } else if end > at + 2 && (text[end] == '-' || text[end] == '_') {
+                closed = false
+                end += 1
+            } else {
+                break
+            }
+        }
+        if closed && end < to && text[end] == '}' {
+            let key = copied(text, at + 1, end).into_str_lossy()
+            if !fragments.contains_str(key) { let _ = fragments.put(move key, 1) }
+        }
+        at = std.bytes.find(text, end, to, "{#")
+    }
+}
+
+priv fn known_fragments(doc: Doc) -> Map<str, u64> {
+    let fragments: Map<str, u64> = Map.new()
+    let _ = fragments.put("#top", 0)
+    for heading in doc.headings {
+        let fragment = heading_fragment(doc, heading.id)
+        if fragment.len() == 1 { continue }
+        let count = fragments.lookup_str(fragment) ?? 0
+        if count > 0 { let _ = fragments.put("$fragment-$count", 0) }
+        let _ = fragments.put(move fragment, count + 1)
+        let node = doc.nodes[heading.id]
+        let end = std.num.min(doc.line_end(heading.last), std.num.max(node.end, node.start))
+        if end > node.start { anchors(doc, node.start, end, mut fragments) }
+    }
+    named_elements(doc, mut fragments)
+    fragments
+}
+
+priv fn line_point(d: [u8], from: u64) -> u64 {
+    if from >= d.len() || d[from] != 'L' { return from }
+    let line = from + 1
+    while line < d.len() && std.text.is_ascii_digit(d[line]) { line += 1 }
+    if line == from + 1 { return from }
+    line
+}
+
+priv fn column_point(d: [u8], from: u64) -> u64 {
+    if from >= d.len() || d[from] != 'C' { return from }
+    let column = from + 1
+    while column < d.len() && std.text.is_ascii_digit(d[column]) { column += 1 }
+    if column == from + 1 { from } else { column }
+}
+
+priv fn is_line_fragment(d: [u8]) -> bool {
+    let line = line_point(d, 1)
+    if line == 1 { return false }
+    if line == d.len() { return true }
+    let dash = column_point(d, line)
+    if dash >= d.len() || d[dash] != '-' { return false }
+    let second = line_point(d, dash + 1)
+    second > dash + 1 && column_point(d, second) == d.len()
+}
+
+priv fn unknown_fragments(doc: Doc, math: [Range], ignore_case: bool, mut report: Report) {
+    let targets = fragment_targets(doc, math)
+    if targets.len() == 0 { return }
+    let fragments = known_fragments(doc)
+    for target in targets {
+        let wanted = target.text.view_of()
+        let fragment = encoded(wanted[1..])
+        if fragments.contains_bytes(fragment.view_of()) || is_line_fragment(fragment.view_of()) { continue }
+        let line = doc.line_of(target.start)
+        let single = doc.line_of(std.num.max(target.end, target.start + 1) - 1) == line
+        let lower = lowered(wanted)
+        let f = found(line)
+        let known = NONE
+        for at in 0..fragments.len() {
+            let key: [u8] = fragments.keys_view()[at]
+            if key.len() != lower.len() && !holds_wide(key) { continue }
+            if lowered(key).view_of().eq(lower.view_of()) {
+                known = at
+                break
+            }
+        }
+        if known != NONE {
+            let key: [u8] = fragments.keys_view()[known]
+            if ignore_case || key.eq(wanted) { continue }
+            let detail = written("Expected: ")
+            detail.push_bytes(key)
+            detail.push_str("; Actual: ")
+            detail.push_bytes(wanted)
+            f.detailed(move detail)
+            if single { f.replacing(target.raw.start, target.raw.end, copied(key, 0, key.len())) }
+        }
+        if single {
+            f.in_context(copied(doc.text, target.start, target.end))
+            f.over(doc.column_of(target.start), units(doc.text, target.start, target.end))
+        }
+        report.push(f)
+    }
+}
+
+priv fn holds_wide(d: [u8]) -> bool {
+    for b in d {
+        if b >= 0x80 { return true }
+    }
+    false
+}

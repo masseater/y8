@@ -1,0 +1,244 @@
+namespace y8_rules
+
+@derive(Copy)
+pub struct Row {
+    line: u64
+    start: u64
+    end: u64
+    leading: bool
+    trailing: bool
+    cells: u64
+}
+
+@derive(Copy)
+pub struct Table {
+    first: u64
+    last: u64
+    rows: Range
+}
+
+pub struct Tables {
+    all: Vec<Table>
+    rows: Vec<Row>
+}
+
+priv fn columns(d: [u8], from: u64, to: u64, before: u64) -> u64 {
+    let count = before
+    for b in d[from..to] {
+        if b == '\t' { count += 4 - count % 4 } else if (b & 0xC0) != 0x80 { count += 1 }
+    }
+    count
+}
+
+priv fn item_content(doc: Doc, item: u64) -> u64 {
+    let text = doc.text
+    let line = doc.line_of(item)
+    let end = doc.line_end(line)
+    let marker = item
+    while marker < end && std.text.is_ascii_digit(text[marker]) { marker += 1 }
+    marker = std.num.min(marker + 1, end)
+    let content = skip_blanks(text, marker, end)
+    let before = columns(text, doc.line_start(line), marker, 0)
+    if content < end && columns(text, marker, content, before) - before <= 4 { return content }
+    std.num.min(content, marker + 1)
+}
+
+priv fn content_start(doc: Doc, id: u64, line: u64) -> u64 {
+    let start = doc.line_start(line)
+    let ancestor = doc.nodes[id].parent
+    while ancestor != NONE {
+        let node = doc.nodes[ancestor]
+        if node.kind == BLOCK_QUOTE {
+            let end = doc.line_end(line)
+            let at = after_quotes(doc.text, start, end)
+            while at > start && doc.text[at - 1] != '>' { at -= 1 }
+            return if at > start && at < doc.size && is_blank_byte(doc.text[at]) { at + 1 } else { at }
+        }
+        if node.kind == LIST_ITEM {
+            let own = doc.line_of(node.start)
+            let offset = item_content(doc, node.start)
+            if own == line { return offset }
+            return std.num.min(start + offset - doc.line_start(own), doc.nodes[id].start)
+        }
+        ancestor = node.parent
+    }
+    start
+}
+
+priv fn cell_end(text: [u8], from: u64, end: u64) -> u64 {
+    let at = from
+    while at < end && text[at] != '|' {
+        if text[at] == '\\' && at + 1 < end { at += 1 }
+        at += 1
+    }
+    at
+}
+
+priv fn read_row(doc: Doc, line: u64, from: u64, delimiter: bool) -> Row {
+    let text = doc.text
+    let end = doc.line_end(line)
+    let at = skip_blanks(text, from, end)
+    let row = Row { line, start: if delimiter { from } else { at }, end, leading: false, trailing: false, cells: 0 }
+    let parts = 0u64
+    let dividers = 0u64
+    while at < end {
+        let divides = text[at] == '|'
+        if parts == 0 { row.leading = divides }
+        row.trailing = divides && parts > 0
+        parts += 1
+        if divides {
+            dividers += 1
+            at += 1
+        } else {
+            at = cell_end(text, at, end)
+        }
+        at = skip_blanks(text, at, end)
+    }
+    row.cells = dividers
+    if !row.leading { row.cells += 1 }
+    if row.trailing { row.cells -= 1 }
+    row
+}
+
+priv fn cell_start(doc: Doc, row: Row, index: u64) -> u64 {
+    let text = doc.text
+    let left = index
+    if !row.leading {
+        if left == 0 { return row.start }
+        left -= 1
+    }
+    let at = skip_blanks(text, row.start, row.end)
+    while at < row.end {
+        if text[at] == '|' {
+            if left == 0 { return at }
+            left -= 1
+            at += 1
+        } else {
+            at = cell_end(text, at, row.end)
+        }
+        at = skip_blanks(text, at, row.end)
+    }
+    row.end
+}
+
+priv fn read_tables(doc: Doc) -> Tables {
+    let tables = Tables { all: [], rows: [] }
+    for id in 0..doc.nodes.len() {
+        let node = doc.nodes[id]
+        if node.kind != TABLE { continue }
+        let first = doc.line_of(node.start)
+        let written_end = trim_end(doc.text, node.start, node.end)
+        let last = line_near(doc.starts, if written_end > node.start { written_end - 1 } else { node.start }, first)
+        for line in first + 2..last + 1 {
+            let end = doc.line_end(line)
+            if starts_with(doc.text, after_quotes(doc.text, doc.line_start(line), end), end, ":::") {
+                last = line - 1
+                break
+            }
+        }
+        let from = tables.rows.len()
+        for line in first..=last {
+            let left = if line == first { node.start } else { content_start(doc, id, line) }
+            let within_line = std.num.min(std.num.max(left, doc.line_start(line)), doc.line_end(line))
+            tables.rows.push(read_row(doc, line, within_line, line == first + 1))
+        }
+        tables.all.push(Table { first, last, rows: Range { start: from, end: tables.rows.len() } })
+    }
+    tables
+}
+
+priv fn pipe_style(leading: bool, trailing: bool) -> str {
+    if leading {
+        if trailing { "leading_and_trailing" } else { "leading_only" }
+    } else if trailing {
+        "trailing_only"
+    } else {
+        "no_leading_or_trailing"
+    }
+}
+
+priv fn pipe_detail(expected: str, row: Row, wanted: bool, side: str) -> std.bytes.Bytes {
+    let detail = std.bytes.Bytes.with_capacity(96)
+    detail.push_str("Expected: ")
+    detail.push_str(expected)
+    detail.push_str("; Actual: ")
+    detail.push_str(pipe_style(row.leading, row.trailing))
+    detail.push_str(if wanted { "; Missing " } else { "; Unexpected " })
+    detail.push_str(side)
+    detail.push_str(" pipe")
+    detail
+}
+
+priv fn pipe_styles(doc: Doc, tables: Tables, style: str, mut report: Report) {
+    let expected = if style.len() == 0 { "consistent".clone() } else { style.clone() }
+    let per_table = expected == "per_table"
+    let leading = expected != "no_leading_or_trailing" && expected != "trailing_only"
+    let trailing = expected != "no_leading_or_trailing" && expected != "leading_only"
+    for table in tables.all {
+        if per_table { expected = "consistent" }
+        for at in table.rows.start..table.rows.end {
+            let row = tables.rows[at]
+            if expected == "consistent" {
+                expected = pipe_style(row.leading, row.trailing)
+                leading = row.leading
+                trailing = row.trailing
+            }
+            if row.leading != leading {
+                let f = found(row.line)
+                f.detailed(pipe_detail(expected, row, leading, "leading"))
+                f.over(doc.column_of(row.start), 1)
+                report.push(f)
+            }
+            if row.trailing != trailing {
+                let f = found(row.line)
+                f.detailed(pipe_detail(expected, row, trailing, "trailing"))
+                f.over(doc.column_of(row.end) - 1, 1)
+                report.push(f)
+            }
+        }
+    }
+}
+
+priv fn column_counts(doc: Doc, tables: Tables, mut report: Report) {
+    for table in tables.all {
+        let expected = 0u64
+        for at in table.rows.start..table.rows.end {
+            let row = tables.rows[at]
+            if expected == 0 { expected = row.cells }
+            if row.cells == expected { continue }
+            let end = doc.column_of(row.end) - 1
+            let f = found(row.line)
+            let detail = counted(expected, row.cells)
+            if row.cells < expected {
+                detail.push_str("; Too few cells, row will be missing data")
+                f.over(end, 1)
+            } else {
+                detail.push_str("; Too many cells, extra data will be missing")
+                let start = doc.column_of(cell_start(doc, row, expected))
+                f.over(start, end - start + 1)
+            }
+            f.detailed(move detail)
+            report.push(f)
+        }
+    }
+}
+
+priv fn blanks_around_tables(doc: Doc, tables: Tables, mut report: Report) {
+    for table in tables.all {
+        if table.first > doc.body_line && !blank_at(doc, table.first - 1) {
+            beside_table(doc, table.first, table.first, mut report)
+        }
+        if table.last + 1 >= doc.body_line && !blank_at(doc, table.last + 1) {
+            beside_table(doc, table.last, table.last + 1, mut report)
+        }
+    }
+}
+
+priv fn beside_table(doc: Doc, line: u64, before: u64, mut report: Report) {
+    let end = doc.line_end(line)
+    let start = trim_start(doc.clean, doc.line_start(line), end)
+    let f = found(line)
+    f.in_context(shortened(doc.clean, start, trim_end(doc.clean, start, end), false, false))
+    insert_blank_lines(doc, mut f, before, 1)
+    report.push(f)
+}

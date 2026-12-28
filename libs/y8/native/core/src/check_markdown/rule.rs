@@ -46,37 +46,67 @@ pub struct Context<'a> {
     pub cache: &'a Cache<'a>,
 }
 
-impl Context<'_> {
+#[derive(Clone, Copy)]
+pub struct Options<'a>(pub &'a Value);
+
+impl<'a> Options<'a> {
     #[must_use]
-    pub fn option(&self, key: &str) -> Option<&Value> {
-        self.options.get(key).filter(|v| !v.is_null())
+    pub fn get(self, key: &str) -> Option<&'a Value> {
+        self.0.get(key).filter(|v| !v.is_null())
     }
 
     #[must_use]
-    pub fn str_option<'b>(&'b self, key: &str, default: &'b str) -> &'b str {
-        self.option(key).and_then(Value::as_str).unwrap_or(default)
+    pub fn text(self, key: &str, default: &'a str) -> &'a str {
+        self.get(key).and_then(Value::as_str).unwrap_or(default)
     }
 
     #[must_use]
-    pub fn uint_option(&self, key: &str, default: u64) -> u64 {
-        self.option(key)
+    pub fn number(self, key: &str, default: u64) -> u64 {
+        self.get(key)
             .and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f as u64)))
             .unwrap_or(default)
     }
 
     #[must_use]
-    pub fn bool_option(&self, key: &str, default: bool) -> bool {
-        self.option(key).and_then(Value::as_bool).unwrap_or(default)
+    pub fn flag(self, key: &str, default: bool) -> bool {
+        self.get(key).and_then(Value::as_bool).unwrap_or(default)
     }
 
     #[must_use]
-    pub fn strings_option(&self, key: &str) -> Option<Vec<String>> {
-        self.option(key).and_then(Value::as_array).map(|items| {
+    pub fn texts(self, key: &str) -> Option<Vec<String>> {
+        self.get(key).and_then(Value::as_array).map(|items| {
             items
                 .iter()
                 .filter_map(|item| item.as_str().map(str::to_owned))
                 .collect()
         })
+    }
+}
+
+impl Context<'_> {
+    #[must_use]
+    pub fn option(&self, key: &str) -> Option<&Value> {
+        Options(self.options).get(key)
+    }
+
+    #[must_use]
+    pub fn str_option<'b>(&'b self, key: &str, default: &'b str) -> &'b str {
+        Options(self.options).text(key, default)
+    }
+
+    #[must_use]
+    pub fn uint_option(&self, key: &str, default: u64) -> u64 {
+        Options(self.options).number(key, default)
+    }
+
+    #[must_use]
+    pub fn bool_option(&self, key: &str, default: bool) -> bool {
+        Options(self.options).flag(key, default)
+    }
+
+    #[must_use]
+    pub fn strings_option(&self, key: &str) -> Option<Vec<String>> {
+        Options(self.options).texts(key)
     }
 
     #[must_use]
