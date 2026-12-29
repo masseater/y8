@@ -197,7 +197,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
-    fn agnix_has_only_the_rules_compared_with_mdlct() {
+    fn agnix_has_only_the_rules_compared_with_agent_md_rules() {
         let compared: Vec<&str> =
             serde_json::from_str(include_str!("../../tests/fixtures/agnix-ids.json"))
                 .expect("the ids decode");
