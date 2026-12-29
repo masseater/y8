@@ -41,7 +41,7 @@ const placesOf = (findings: readonly Finding[]): readonly string[] =>
 
 test.each([
   {
-    name: "a skill name that mdlct reports",
+    name: "a skill name that agent-md-rules reports",
     files: {
       "skills/read-files/SKILL.md": skillOf({
         frontmatter: ["name: Read_Files", "description: Reads files."],
@@ -97,7 +97,7 @@ test.each([
     files: { "AGENTS.md": "# A\n\n@docs/none.md\n" },
     found: ["AGENTS.md:3:1 agnix/REF-001"],
   },
-])("agnix reports only what mdlct does not look at: $name", ({ files, found }) =>
+])("agnix reports only what agent-md-rules does not look at: $name", ({ files, found }) =>
   Effect.gen(function* kept() {
     const findings = yield* lintFiles(y8(), { files, settings: agnix() });
 
@@ -203,7 +203,7 @@ test("a rule of agnix can be turned off by its id", () =>
   }).pipe(services.runPromise));
 
 test.each(["error", "off"] as const)(
-  "a rule of agnix that mdlct already covers does not exist, even to set it to %s",
+  "a rule of agnix that agent-md-rules already covers does not exist, even to set it to %s",
   (level) =>
     Effect.gen(function* removed() {
       const failure = yield* lintFiles(y8(), {

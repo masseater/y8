@@ -85,7 +85,7 @@ const FAILING: Readonly<Record<string, string>> = {
     "---\nname: other-skill\ndescription: Another skill.\n---\n\n# other-skill\n\n## Purpose\n\nAnother.\n",
 };
 
-test("each file kind gets its own rules, and agent documents are left to mdlct", () =>
+test("each file kind gets its own rules, and agent documents are left to agent-md-rules", () =>
   Effect.gen(function* failing() {
     const diagnostics = yield* lintRepository(FAILING);
 
