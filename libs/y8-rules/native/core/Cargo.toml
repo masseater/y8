@@ -8,8 +8,8 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-agnix-core = "=0.67.1"
-agnix-rules = "=0.67.1"
+agnix-core = "=0.68.0"
+agnix-rules = "=0.68.0"
 indexmap = "=2.15.0"
 memchr = "=2.8.4"
 rayon = "=1.12.0"
