@@ -77,7 +77,15 @@ fn text_before<'text>(text: &'text str, diagnostic: &Diagnostic) -> &'text str {
         .take(diagnostic.line.saturating_sub(1))
         .map(str::len)
         .sum();
-    &text[..line_start + diagnostic.column.saturating_sub(1)]
+    let counted = match text.strip_prefix(MARK) {
+        Some(unmarked) if line_start == 0 => unmarked,
+        _ => &text[line_start..],
+    };
+    let after = counted
+        .char_indices()
+        .nth(diagnostic.column.saturating_sub(1))
+        .map_or(0, |(place, _)| counted.len() - place);
+    &text[..text.len() - after]
 }
 
 fn place_after(file: String, before: &str) -> Place {
