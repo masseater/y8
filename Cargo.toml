@@ -8,9 +8,31 @@ members = [
 ]
 
 [workspace.package]
+version = "0.0.0"
 edition = "2024"
+license = "MIT"
 repository = "https://github.com/masseater/y8"
 rust-version = "1.100"
+
+[workspace.dependencies]
+agnix-core = "=0.69.0"
+agnix-rules = "=0.69.0"
+indexmap = "=2.15.0"
+memchr = "=2.8.4"
+mimalloc = "=3.7.3"
+napi = { version = "=3.18.0", default-features = false, features = ["napi6"] }
+napi-build = "=2.8.0"
+napi-derive = "=3.9.0"
+pulldown-cmark = { version = "=0.13.6", default-features = false }
+rayon = "=1.12.0"
+regex = "=1.13.2"
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = { version = "=1.0.158", features = ["preserve_order"] }
+tracing = "=0.1.45"
+unicode-width = "=0.2.3"
+vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.15.3" }
+y8-core = { path = "libs/y8/native/core" }
+y8-rules-core = { path = "libs/y8-rules/native/core" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

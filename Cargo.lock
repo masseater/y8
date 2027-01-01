@@ -1865,7 +1865,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "y8-core"
-version = "0.27.0"
+version = "0.0.0"
 dependencies = [
  "indexmap",
  "memchr",
@@ -1877,7 +1877,7 @@ dependencies = [
 
 [[package]]
 name = "y8-node"
-version = "0.27.0"
+version = "0.0.0"
 dependencies = [
  "mimalloc",
  "napi",
@@ -1891,7 +1891,7 @@ dependencies = [
 
 [[package]]
 name = "y8-rules-core"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "agnix-core",
  "agnix-rules",
@@ -1909,7 +1909,7 @@ dependencies = [
 
 [[package]]
 name = "y8-rules-node"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "mimalloc",
  "napi-build",
