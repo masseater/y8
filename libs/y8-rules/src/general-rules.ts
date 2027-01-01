@@ -7,11 +7,12 @@ import {
   internalDestinationOf,
   linksOf,
   localTargetOf,
+  matchesAny,
   proseNodes,
   stringsOption,
   tag,
 } from "@r_masseater/y8";
-import { Array as Arr, Option, String as Str, pipe } from "effect";
+import { Array as Arr, Option, Predicate, String as Str, pipe } from "effect";
 
 import { referenceProblem } from "./source-reference.ts";
 
@@ -65,6 +66,43 @@ const DOMAIN_SYMBOLS = "-.";
 
 /** @hime5 y8-rules.general-rules.top-level-minimum */
 const TOP_LEVEL_MINIMUM = 2;
+
+/** @hime5 y8-rules.general-rules.file-extensions */
+const FILE_EXTENSIONS: ReadonlySet<string> = new Set([
+  "avif",
+  "bmp",
+  "cjs",
+  "css",
+  "csv",
+  "cts",
+  "gif",
+  "htm",
+  "html",
+  "ico",
+  "jpeg",
+  "jpg",
+  "js",
+  "json",
+  "jsonc",
+  "jsx",
+  "lock",
+  "mjs",
+  "mts",
+  "pdf",
+  "png",
+  "scss",
+  "svg",
+  "toml",
+  "ts",
+  "tsx",
+  "txt",
+  "wasm",
+  "webp",
+  "woff",
+  "xml",
+  "yaml",
+  "yml",
+]);
 
 /** @hime5 y8-rules.general-rules.placeholder-words */
 const PLACEHOLDER_WORDS: ReadonlySet<string> = new Set(["TODO", "FIXME", "TBD", "WIP"]);
@@ -197,6 +235,14 @@ const linesOpeningHome = (context: RuleContext): ReadonlySet<number> => {
 const topLevelOf = (label: string): string =>
   Str.slice(FIRST, endOfRun(label, FIRST, isAsciiLetter))(label);
 
+const isFileExtension = (domain: string): boolean =>
+  pipe(
+    Str.split(domain, DOT),
+    Arr.last,
+    Option.map(Str.toLowerCase),
+    Option.exists((label) => FILE_EXTENSIONS.has(label)),
+  );
+
 const domainAtStart = (text: string): Option.Option<string> => {
   const labels = Str.split(Str.slice(FIRST, endOfRun(text, FIRST, isDomainCharacter))(text), DOT);
   return pipe(
@@ -204,6 +250,7 @@ const domainAtStart = (text: string): Option.Option<string> => {
     Arr.takeWhile(Str.isNonEmpty),
     Arr.findLastIndex((label, at) => at > FIRST && topLevelOf(label).length >= TOP_LEVEL_MINIMUM),
     Option.map((at) => Arr.join([...Arr.take(labels, at), topLevelOf(itemAt(labels, at))], DOT)),
+    Option.filter(Predicate.not(isFileExtension)),
   );
 };
 
@@ -358,12 +405,9 @@ export const noEmail: Rule = defineRule({
   meta: { description: "No email addresses" },
   create: (context) => ({
     document: (): void => {
-      const allowed = allowedEmails(context);
+      const isAllowed = matchesAny(allowedEmails(context));
       for (const [index, line] of context.lines.entries()) {
-        const found = pipe(
-          emailsIn(line),
-          Arr.filter((email) => !Arr.contains(allowed, Str.toLowerCase(email))),
-        );
+        const found = pipe(emailsIn(line), Arr.filter(Predicate.not(isAllowed)));
         for (const email of found) {
           context.report({
             line: index + NEXT_LINE,

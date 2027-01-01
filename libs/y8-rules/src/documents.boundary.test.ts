@@ -24,6 +24,43 @@ const messagesIn = (text: string, settings: Settings = documents()): Texts =>
     Effect.map(Arr.map(({ rule, message }) => `${rule} ${message}`)),
   );
 
+const emailFinding = (email: string): string =>
+  `docs/no-email Email address ${email}; refer to the person another way`;
+
+test.each([
+  "![l](https://example.com/logo@2x.png)",
+  "<https://example.com/LOGO@2X.PNG>",
+  "`pnpm add react@next.js`",
+])("a file name with an at sign is not an email address: %s", (text) =>
+  Effect.gen(function* fileName() {
+    const found = yield* messagesIn(text);
+
+    expect(found).toStrictEqual([]);
+  }).pipe(services.runPromise),
+);
+
+test.each([
+  { text: "Ask alice@example.sh.", email: "alice@example.sh" },
+  { text: "[a](https://example.com/?email=alice@example.com)", email: "alice@example.com" },
+  { text: "[a](mailto:alice@example.com)", email: "alice@example.com" },
+])("an email address is reported wherever it is written: $text", ({ text, email }) =>
+  Effect.gen(function* address() {
+    const found = yield* messagesIn(text);
+
+    expect(found).toStrictEqual([emailFinding(email)]);
+  }).pipe(services.runPromise),
+);
+
+test("the emails option replaces the allowed addresses, in any letter case", () =>
+  Effect.gen(function* allowed() {
+    const found = yield* messagesIn(
+      "Foo@Bar.com foo@bar.com git@github.com",
+      documents({ emails: ["Foo@Bar.com"] }),
+    );
+
+    expect(found).toStrictEqual([emailFinding("git@github.com")]);
+  }).pipe(services.runPromise));
+
 /** @hime5 y8-rules.test.documents.local-path */
 const LOCAL_PATH =
   "docs/no-local-path Absolute path from a personal machine; use a path relative to the repository";
