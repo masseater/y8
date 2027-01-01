@@ -3,6 +3,8 @@ import { Array as Arr, Effect, Option, pipe } from "effect";
 import { TAG, descendants, parseDocuments } from "#/native/index.ts";
 import type { ReadDocument, SourceFile, ToolError } from "#/native/index.ts";
 
+import { destinationIn } from "./destinations.ts";
+
 /** @hime5 y8.links.link-at */
 export interface LinkAt {
   readonly path: string;
@@ -20,7 +22,7 @@ const linksOfDocument = ({ path, document }: ReadDocument): readonly LinkAt[] =>
         Arr.map(({ start, data }): LinkAt => ({
           path,
           line: positionOf(start).line,
-          destination: data.destination,
+          destination: destinationIn(data),
         })),
       ),
     ),

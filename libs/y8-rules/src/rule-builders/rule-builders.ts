@@ -1,4 +1,4 @@
-import { defineRule, numberOption, proseNodes, subHeadingsOf, titleOf } from "@r_masseater/y8";
+import { defineRule, proseNodes, subHeadingsOf, titleOf } from "@r_masseater/y8";
 import { Array as Arr, Number as Num, Option, String as Str, pipe } from "effect";
 
 import { FIRST_LINE } from "#/first-line.ts";
@@ -36,16 +36,15 @@ export const bannedHeading = ({ pattern, description, message }: BannedHeading):
 
 /** @hime5 y8-rules.rule-builders.max-lines */
 interface MaxLines {
-  readonly fallback: number;
+  readonly max: number;
   readonly description: string;
 }
 
-export const maxLines = ({ fallback, description }: MaxLines): Rule =>
+export const maxLines = ({ max, description }: MaxLines): Rule =>
   defineRule({
     meta: { description },
     create: (context) => ({
       document: (): void => {
-        const max = numberOption({ key: "max", fallback })(context);
         const count = pipe(context.lines, Arr.reverse, Arr.dropWhile(Str.isEmpty)).length;
         if (count > max) {
           context.report({

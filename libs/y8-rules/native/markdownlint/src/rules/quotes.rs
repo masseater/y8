@@ -5,13 +5,15 @@ use y8_core::{Kind, Tag};
 
 use super::move_block::move_block;
 use crate::facts::{Facts, LineSet, Spans, is_list_marker};
-use crate::rule::{Options, Report, Rule, RuleMeta, rule};
+use crate::rule::{Builtin, Report, Rule, rule};
 
-rule!(Md027, "MD027", "Multiple spaces after blockquote symbol");
+rule!(Md027, "MD027", "Multiple spaces after blockquote symbol", {
+    list_items: bool = true,
+});
 
 rule!(Md028, "MD028", "Blank line inside blockquote");
 
-pub const RULES: &[&dyn Rule] = &[&Md027, &Md028];
+pub const RULES: &[Builtin] = &[Builtin::of::<Md027>(), Builtin::of::<Md028>()];
 
 fn verbatim_lines(facts: &Facts<'_>) -> LineSet {
     let mut lines = facts.no_lines();
@@ -43,16 +45,12 @@ fn blocks_by_place(facts: &Facts<'_>) -> HashMap<usize, (u32, usize)> {
 }
 
 impl Rule for Md027 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         if facts.tree.of(Tag::BlockQuote).next().is_none() {
             return;
         }
-        let include_lists = options.bool("list_items", true);
         let verbatim = verbatim_lines(facts);
-        let list_lines = (!include_lists).then(|| facts.block_lines(Tag::List));
+        let list_lines = (!self.list_items).then(|| facts.block_lines(Tag::List));
         let blocks = LazyCell::new(|| blocks_by_place(facts));
         let bytes = facts.source.text.as_bytes();
         let mut items: HashMap<u32, Vec<(usize, usize)>> = HashMap::new();
@@ -93,7 +91,7 @@ impl Rule for Md027 {
                 if at == ws_start {
                     continue;
                 }
-                if !include_lists
+                if !self.list_items
                     && at < line_end
                     && is_list_marker(&facts.source.text[at..line_end])
                 {
@@ -113,10 +111,7 @@ impl Rule for Md027 {
 }
 
 impl Rule for Md028 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         for (id, quote) in facts.tree.of(Tag::BlockQuote) {
             let next = facts.tree.next_sibling(id);
             let Some((_, next)) = next.filter(|(_, next)| matches!(next.kind, Kind::BlockQuote))

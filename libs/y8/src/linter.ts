@@ -2,7 +2,7 @@ import { MARKDOWN_EXTENSION } from "@r_masseater/glossary";
 import { defineTool } from "@r_masseater/vpa";
 import { defineLinter } from "@r_masseater/vpa-lintframe";
 
-import type { Rule } from "#/run-rules/index.ts";
+import type { DefinedRule, OptionFields, Rule } from "#/run-rules/index.ts";
 import manifest from "#package.json" with { type: "json" };
 
 import { lint } from "./lint.ts";
@@ -24,6 +24,8 @@ const Y8: ReturnType<typeof defineTool<"y8", Frame["settings"]["Type"], unknown>
   manifest,
   module: import.meta.url,
   settings: linter.settings,
+  takes: "pathspecs",
+  fixes: true,
   check: linter.check,
   rules: linter.rules,
 });
@@ -31,7 +33,9 @@ const Y8: ReturnType<typeof defineTool<"y8", Frame["settings"]["Type"], unknown>
 /** @stability experimental */
 export const y8 = (): typeof Y8 => Y8;
 
-export const defineRule: Frame["defineRule"] = linter.defineRule;
+export const defineRule = <Fields extends OptionFields>(
+  rule: DefinedRule<Fields>,
+): DefinedRule<Fields> => linter.defineRule(rule);
 
 export const definePlugin: Frame["definePlugin"] = linter.definePlugin;
 

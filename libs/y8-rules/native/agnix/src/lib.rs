@@ -8,7 +8,7 @@ use agnix_core::{
     Diagnostic, FileType, LintConfig, ValidatorRegistry, normalize_line_endings, validate_content,
 };
 use tracing::info_span;
-use vpa_lintframe::{Call, File, Finding, Meta};
+use vpa_lintframe::{Call, File, Finding, Meta, NoOptions, Options};
 
 static RULES: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("rule-ids.json")).expect("rule-ids.json lists rule ids")
@@ -37,6 +37,7 @@ pub fn described() -> Vec<Meta> {
             name: Cow::Borrowed(id),
             description: Cow::Borrowed(name),
             reads_other_files: true,
+            options: Options::of::<NoOptions>(),
         })
         .collect()
 }

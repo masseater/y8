@@ -51,7 +51,7 @@ export const readmeApiSection: Rule = bannedHeading({
 
 /** @hime5 y8-rules.readme.length */
 export const readmeLength: Rule = maxLines({
-  fallback: README_LINES,
+  max: README_LINES,
   description: "A README stays short: the code and the docs hold the details",
 });
 

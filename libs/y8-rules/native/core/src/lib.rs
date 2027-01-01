@@ -19,7 +19,7 @@ pub fn run(input: &Input<IgnoredAny>, calls: &[Call]) -> Result<Vec<Vec<Finding>
     {
         return Err(format!("no rule {}", unknown.name));
     }
-    let markdownlint = Markdownlint::new(calls);
+    let markdownlint = Markdownlint::new(calls)?;
     let agents = Agents::new(calls, &input.root)?;
     let check = |file: &File| {
         let mut found = markdownlint.check(file);

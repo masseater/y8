@@ -63,6 +63,7 @@ layer(nodeServices)("docs/no-email", (it) => {
     { text: "Ask alice@example.sh.", email: "alice@example.sh" },
     { text: "[a](https://example.com/?email=alice@example.com)", email: "alice@example.com" },
     { text: "[a](mailto:alice@example.com)", email: "alice@example.com" },
+    { text: "Ask <alice@example.com>.", email: "alice@example.com" },
   ])("an email address is reported wherever it is written: $text", ({ text, email }) =>
     Effect.gen(function* address() {
       const found = yield* messagesIn(text);
@@ -71,14 +72,13 @@ layer(nodeServices)("docs/no-email", (it) => {
     }),
   );
 
-  it.effect("the emails option replaces the allowed addresses, in any letter case", () =>
-    Effect.gen(function* allowed() {
+  it.effect("the address of a service is not reported, in any letter case", () =>
+    Effect.gen(function* service() {
       const found = yield* messagesIn(
-        "Foo@Bar.com foo@bar.com git@github.com",
-        documents({ emails: ["Foo@Bar.com"] }),
+        "git@github.com Git@GitHub.com noreply@anthropic.com alice@github.com",
       );
 
-      expect(found).toStrictEqual([emailFinding("git@github.com")]);
+      expect(found).toStrictEqual([emailFinding("alice@github.com")]);
     }),
   );
 });

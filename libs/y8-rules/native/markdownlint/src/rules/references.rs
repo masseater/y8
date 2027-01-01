@@ -3,34 +3,33 @@ use std::cell::LazyCell;
 use y8_core::Tag;
 
 use crate::facts::{Facts, definition_label, utf16_len};
-use crate::rule::{Options, Report, Rule, RuleMeta, ellipsify, rule};
+use crate::rule::{Builtin, Report, Rule, ellipsify, rule};
 
 rule!(
     Md052,
     "MD052",
-    "Reference links and images should use a label that is defined"
+    "Reference links and images should use a label that is defined",
+    {
+        ignored_labels: Vec<String> = vec!["x".to_owned()],
+        shortcut_syntax: bool = false,
+    }
 );
 
 rule!(
     Md053,
     "MD053",
-    "Link and image reference definitions should be needed"
+    "Link and image reference definitions should be needed",
+    { ignored_definitions: Vec<String> = vec!["//".to_owned()] }
 );
 
-pub const RULES: &[&dyn Rule] = &[&Md052, &Md053];
+pub const RULES: &[Builtin] = &[Builtin::of::<Md052>(), Builtin::of::<Md053>()];
 
 impl Rule for Md052 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        let shortcut_syntax = options.bool("shortcut_syntax", false);
-        let ignored = options
-            .strings("ignored_labels")
-            .unwrap_or_else(|| vec!["x".to_owned()]);
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
+        let ignored = &self.ignored_labels;
         let data = facts.references();
         let shortcuts = data.shortcuts.iter().filter(|(label, _)| {
-            shortcut_syntax || data.undefined_footnotes.contains(label.as_str())
+            self.shortcut_syntax || data.undefined_footnotes.contains(label.as_str())
         });
         let mut missing: Vec<_> = data
             .references
@@ -56,13 +55,8 @@ impl Rule for Md052 {
 }
 
 impl Rule for Md053 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        let ignored = options
-            .strings("ignored_definitions")
-            .unwrap_or_else(|| vec!["//".to_owned()]);
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
+        let ignored = &self.ignored_definitions;
         let data = facts.references();
         let kept = LazyCell::new(|| {
             let mut kept = facts.no_lines();
@@ -112,6 +106,29 @@ impl Rule for Md053 {
                     format!("Duplicate link or image reference definition: \"{label}\""),
                 );
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::apply_fixes::{defaults, found};
+
+    #[test]
+    fn a_second_definition_is_found_in_any_container() {
+        for again in [
+            "[a]: c",
+            "> [a]: c",
+            "- [a]: c",
+            "1. [a]: c",
+            "- > [a]: c",
+            "> - [a]: c",
+            "- - [a]: c",
+        ] {
+            let text = format!("[a]: b\n\n{again}\n\n[a]\n");
+            let found = found(&defaults(&["MD053"]), &text);
+            let lines: Vec<_> = found[0].iter().filter_map(|one| one.line).collect();
+            assert_eq!(lines, [3], "{again:?}");
         }
     }
 }

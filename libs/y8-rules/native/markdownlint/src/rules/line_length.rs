@@ -1,14 +1,26 @@
+use std::num::NonZeroUsize;
 use std::sync::LazyLock;
 
 use regex::Regex;
 use y8_core::{Kind, Tag};
 
 use crate::facts::{Facts, LineSet, bare_urls, utf16_len};
-use crate::rule::{Options, Report, Rule, RuleMeta, rule};
+use crate::rule::{Builtin, Report, Rule, rule};
 
-rule!(Md013, "MD013", "Line length");
+rule!(Md013, "MD013", "Line length", {
+    line_length: NonZeroUsize = DEFAULT_LENGTH,
+    heading_line_length: Option<NonZeroUsize> = None,
+    code_block_line_length: Option<NonZeroUsize> = None,
+    code_blocks: bool = true,
+    tables: bool = true,
+    headings: bool = true,
+    strict: bool = false,
+    stern: bool = false,
+});
 
-pub const RULES: &[&dyn Rule] = &[&Md013];
+pub const RULES: &[Builtin] = &[Builtin::of::<Md013>()];
+
+const DEFAULT_LENGTH: NonZeroUsize = NonZeroUsize::new(80).expect("80 is not zero");
 
 static NOT_WRAPPABLE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(?:[#>\s]*\s)?\S*$").expect("md013"));
@@ -22,29 +34,31 @@ fn lines_of_links_only(facts: &Facts<'_>, touches_long: impl Fn(usize, usize) ->
     let add = |lines: &mut LineSet, start: usize, end: usize| {
         lines.add(facts.source.line_of(start), facts.source.line_of(end - 1));
     };
-    for (id, node) in facts.tree.of(Tag::Text) {
-        if !touches_long(node.start, node.end)
-            || facts
-                .tree
-                .inside(id, [Tag::Link, Tag::Image, Tag::CodeBlock, Tag::HtmlBlock])
+    for run in facts.text_runs() {
+        if !touches_long(run.start, run.end)
+            || facts.tree.inside(
+                run.id,
+                [Tag::Link, Tag::Image, Tag::CodeBlock, Tag::HtmlBlock],
+            )
         {
             continue;
         }
-        let urls = bare_urls(&facts.source.text[node.start..node.end]);
+        let urls = bare_urls(&facts.source.text[run.start..run.end]);
         for &(start, end) in &urls {
-            add(&mut links, node.start + start, node.start + end);
+            add(&mut links, run.start + start, run.start + end);
         }
-        let paragraph = node
-            .parent
-            .is_some_and(|p| matches!(facts.tree.node(p).kind, Kind::Paragraph | Kind::ListItem));
+        let mut around = facts.tree.ancestors(run.id).map(|(_, node)| &node.kind);
+        let paragraph = around
+            .find(|kind| **kind != Kind::Strikethrough)
+            .is_some_and(|kind| matches!(kind, Kind::Paragraph | Kind::ListItem));
         if !paragraph {
             continue;
         }
-        let mut at = node.start;
+        let mut at = run.start;
         for (start, end) in urls
             .iter()
-            .map(|&(start, end)| (node.start + start, node.start + end))
-            .chain([(node.end, node.end)])
+            .map(|&(start, end)| (run.start + start, run.start + end))
+            .chain([(run.end, run.end)])
         {
             if start > at {
                 add(&mut data, at, start);
@@ -59,25 +73,16 @@ fn lines_of_links_only(facts: &Facts<'_>, touches_long: impl Fn(usize, usize) ->
 }
 
 impl Rule for Md013 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        let line_length = options.uint("line_length", 80) as usize;
-        let heading_length = options.uint("heading_line_length", line_length as u64) as usize;
-        let code_length = options.uint("code_block_line_length", line_length as u64) as usize;
-        let strict = options.bool("strict", false);
-        let stern = options.bool("stern", false);
-        let include_code = options.bool("code_blocks", true);
-        let include_tables = options.bool("tables", true);
-        let include_headings = options.bool("headings", true);
-        let shortest = [line_length, heading_length, code_length]
-            .into_iter()
-            .filter(|&m| m > 0)
-            .min()
-            .unwrap_or(0);
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
+        let line_length = self.line_length.get();
+        let heading_length = self.heading_line_length.unwrap_or(self.line_length).get();
+        let code_length = self
+            .code_block_line_length
+            .unwrap_or(self.line_length)
+            .get();
+        let shortest = line_length.min(heading_length).min(code_length);
         let long: Vec<bool> = (0..facts.source.line_count())
-            .map(|index| shortest > 0 && facts.masked_line(index).len() >= shortest)
+            .map(|index| facts.masked_line(index).len() >= shortest)
             .collect();
         if !facts.source.body_lines().any(|index| long[index]) {
             return;
@@ -106,25 +111,49 @@ impl Rule for Md013 {
             } else {
                 line_length
             };
-            let text_len = if strict || stern {
+            let text_len = if self.strict || self.stern {
                 utf16_len(line)
             } else {
                 utf16_len(&LAST_RUN.replace(line, "#"))
             };
             let length = utf16_len(line);
-            if max > 0
-                && (include_code || !in_code)
-                && (include_tables || !in_table)
-                && (include_headings || !is_heading)
+            if (self.code_blocks || !in_code)
+                && (self.tables || !in_table)
+                && (self.headings || !is_heading)
                 && !definitions.has(index)
                 && !footnotes.has(index)
-                && (strict || ((!stern || !NOT_WRAPPABLE.is_match(line)) && !links.has(index)))
+                && (self.strict
+                    || ((!self.stern || !NOT_WRAPPABLE.is_match(line)) && !links.has(index)))
                 && text_len > max
             {
                 report
                     .expected(index, &max, &length)
                     .map(|f| f.range(max + 1, length - max));
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::apply_fixes::{calls, found};
+
+    #[test]
+    fn only_a_line_of_nothing_but_a_link_may_be_long() {
+        for (text, is_long) in [
+            ("- http://a.b/long/long/long\n", false),
+            ("- http://a.b/~long/long/long\n", false),
+            (r"- http://a.b/long\_/long\_/long", false),
+            ("[long long](http://a.b/long)\n", false),
+            ("~~long long long~~ [a](b)\n", true),
+            ("~~long long long [a](b)~~\n", true),
+            ("long long long [a](b)\n", true),
+        ] {
+            let options = json!({ "line_length": 10, "stern": true });
+            let found = found(&calls(&[("MD013", options)]), text);
+            assert_eq!(!found[0].is_empty(), is_long, "{text:?}");
         }
     }
 }

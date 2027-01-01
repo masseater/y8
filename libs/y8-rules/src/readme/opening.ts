@@ -4,7 +4,6 @@ import {
   externalDestinationOf,
   isImageBlock,
   leadingBlocks,
-  numberOption,
   plainText,
   sentenceCount,
   tag,
@@ -59,7 +58,6 @@ export const readmeSummary: Rule = defineRule({
       if (Option.isNone(titleOf(context))) {
         return;
       }
-      const max = numberOption({ key: "sentences", fallback: SUMMARY_SENTENCES })(context);
       const next = pipe(
         leadingBlocks(context),
         Arr.tail,
@@ -71,13 +69,15 @@ export const readmeSummary: Rule = defineRule({
       const isSummary = pipe(
         next,
         Option.exists(
-          (node) => node.type === tag().paragraph && sentenceCount(plainText(context)(node)) <= max,
+          (node) =>
+            node.type === tag().paragraph &&
+            sentenceCount(plainText(context)(node)) <= SUMMARY_SENTENCES,
         ),
       );
       if (!isSummary) {
         context.report({
           line: FIRST_LINE,
-          message: `Put a summary of at most ${String(max)} sentences right after the title`,
+          message: `Put a summary of at most ${String(SUMMARY_SENTENCES)} sentences right after the title`,
         });
       }
     },

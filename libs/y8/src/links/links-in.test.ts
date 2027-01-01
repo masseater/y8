@@ -40,6 +40,7 @@ const BLOCKS: readonly (readonly Line[])[] = [
   [plain("- 日本語"), { text: "- [site](https://example.com)", links: ["https://example.com"] }],
   [{ text: "> 😀 [quoted](b.md#top)", links: ["b.md#top"] }],
   [plain("1. text"), plain(""), { text: "   - [deep](<c d.md>)", links: ["c d.md"] }],
+  [{ text: "Write to <a@b.example>.", links: ["mailto:a@b.example"] }],
   [plain("```md"), plain("[no](github:o/r)"), plain("```")],
   [plain("`[no](a.md)`")],
   [plain("![logo](logo.svg)")],

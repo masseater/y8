@@ -2,7 +2,7 @@ mod facts;
 mod finding;
 mod linter;
 mod meaning;
-mod patterns;
+mod options;
 mod rule;
 mod rules;
 

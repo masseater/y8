@@ -1,5 +1,6 @@
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::cell::LazyCell;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use indexmap::IndexMap;
@@ -236,12 +237,23 @@ fn collect_definitions(facts: &Facts<'_>, data: &mut ReferenceData) {
         }
     }
     let defined = facts.definition_lines();
+    let after_marks = LazyCell::new(|| {
+        let items = facts.lists().iter().flat_map(|list| &list.items);
+        let mut ends: HashMap<usize, usize> = HashMap::new();
+        for item in items {
+            let end = ends.entry(item.line).or_default();
+            *end = item.value.1.max(*end);
+        }
+        ends
+    });
     let unread = facts
         .source
         .body_lines()
         .filter(|&line| defined.has(line) && !known.has(line));
     definitions.extend(unread.filter_map(|line| {
-        let (label, _) = definition_label(after_quotes(facts.source.line(line)))?;
+        let (start, end) = facts.source.line_range(line);
+        let start = after_marks.get(&line).map_or(start, |value| value + 1);
+        let (label, _) = definition_label(after_quotes(&facts.source.text[start..end]))?;
         Some((line, normalize_label(label)))
     }));
     definitions.sort_by_key(|&(line, _)| line);

@@ -48,8 +48,8 @@ Every rule id is `<plugin>/<rule>`, and a plugin is a key of `plugins` in the sa
 | `readme/`       | the README rules that `recommended()` registers            |
 | your own key    | rules of a plugin under `plugins` in the same config       |
 
-A `rules` id whose plugin has no such rule stops the run before any file is read.
-When a finding of a `docs/*` or `readme/*` rule needs explaining, or you need its options, read <skill:@r_masseater/y8-rules#choose-markdown-rules>, which lists them.
+A `rules` id whose plugin has no such rule stops the run before any file is read, and so does a setting that changes nothing: a glob of your own `ignores` or `overrides` that matches no file, or an `"off"` that an override of an extended config undoes.
+When a finding of a `docs/*` or `readme/*` rule needs explaining, read <skill:@r_masseater/y8-rules#choose-markdown-rules>, which lists them.
 
 ### Set options
 
@@ -72,7 +72,8 @@ export default defineConfig({
 });
 ```
 
-The rules of markdownlint take markdownlint's option names and values.
+The rules of markdownlint take markdownlint's option names and values, and their patterns are those of the Rust crate regex, which has no lookaround.
+An option that the rule does not have, or a value of another type, stops the run and is named with the options the rule takes.
 `"error"` alone keeps the options an extended config gave the rule.
 A tuple with options replaces those options as a whole; they are not merged.
 `recommended()` gives `MD033` the option `allowed_elements: ["img"]`, so to allow one more element list `img` again.
@@ -90,7 +91,7 @@ export default defineConfig({
     extends: [recommended()],
     overrides: [
       { files: ["docs/**", "!docs/api/**"], rules: { "markdownlint/MD041": "off" } },
-      { files: ["**/README.md"], rules: { "readme/length": ["error", { max: 250 }] } },
+      { files: ["docs/**"], rules: { "markdownlint/MD013": ["error", { line_length: 80 }] } },
     ],
   },
 });
@@ -111,9 +112,9 @@ No comment in a document stops a finding, not even `<!-- markdownlint-disable --
 ### Run the command
 
 `y8` with no arguments lints the files `git ls-files -co --exclude-standard` lists that end in `.md`: tracked and untracked files that `.gitignore` does not exclude, in every directory.
-Arguments narrow the files: `vp run y8 docs/`.
+Arguments narrow the files: `vp run y8 docs/`. An argument that matches none of them fails the run.
 The directory must be inside a git work tree.
-The findings of each file are remembered in `node_modules/.cache/y8` until the file, the rules that apply to it or the versions change, and there is no setting to turn that off.
+The findings of each file are remembered in `node_modules/.cache/y8` until the file, the rules that apply to it, the versions or what those rules looked at in other files change, and there is no setting to turn that off.
 
 ### Check agent files with agnix
 
@@ -157,18 +158,12 @@ export const y8 = {
 };
 ```
 
-The override for `**/README.md` in `recommended()` is applied after the top-level rules, so the top-level `"off"` never reaches `README.md`.
+The override for `**/README.md` in `recommended()` is applied after the top-level rules, so the top-level `"off"` never reaches `README.md`, and the run fails and names the override that undoes it.
 
 ### HIGH: listing only the new HTML element in MD033
 
 `["error", { allowed_elements: ["details"] }]` replaces the `["img"]` of `recommended()`, and every `<img>` in the documents becomes an error.
 Write `allowed_elements: ["img", "details"]`.
-
-### HIGH: passing only your own address to `emails`
-
-`recommended({ emails: [maintainer] })`, where `maintainer` holds your address, sets the `allow` option of `docs/no-email`, which replaces its defaults `git@github.com` and `noreply@anthropic.com`.
-A clone URL such as `git@github.com:owner/repo.git` is then reported.
-Include the defaults you still need, in lower case: `emails: [maintainer, "git@github.com"]`.
 
 ### MEDIUM: writing `"warn"` or `cache`
 

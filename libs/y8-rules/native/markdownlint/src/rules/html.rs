@@ -1,9 +1,13 @@
 use y8_core::Kind;
 
 use crate::facts::{Facts, attribute, utf16_len};
-use crate::rule::{Options, Report, Rule, RuleMeta, rule};
+use crate::options::AnyCase;
+use crate::rule::{Builtin, Report, Rule, rule};
 
-rule!(Md033, "MD033", "Inline HTML");
+rule!(Md033, "MD033", "Inline HTML", {
+    allowed_elements: AnyCase = AnyCase::default(),
+    table_allowed_elements: Option<AnyCase> = None,
+});
 
 rule!(
     Md045,
@@ -11,35 +15,19 @@ rule!(
     "Images should have alternate text (alt text)"
 );
 
-pub const RULES: &[&dyn Rule] = &[&Md033, &Md045];
+pub const RULES: &[Builtin] = &[Builtin::of::<Md033>(), Builtin::of::<Md045>()];
 
 fn first_line_len(text: &str) -> usize {
     utf16_len(text.split(['\n', '\r']).next().unwrap_or(""))
 }
 
 impl Rule for Md033 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        let lower = |key: &str| -> Option<Vec<String>> {
-            options
-                .get(key)
-                .and_then(serde_json::Value::as_array)
-                .map(|items| {
-                    items
-                        .iter()
-                        .map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_lowercase))
-                        .collect()
-                })
-        };
-        let allowed = lower("allowed_elements").unwrap_or_default();
-        let table_allowed = lower("table_allowed_elements").unwrap_or_else(|| allowed.clone());
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
+        let allowed = &self.allowed_elements;
+        let in_tables = self.table_allowed_elements.as_ref().unwrap_or(allowed);
         for tag in facts.html_tags().iter().filter(|t| !t.close) {
-            let name = tag.name.to_lowercase();
-            if (tag.in_table || !allowed.contains(&name))
-                && (!tag.in_table || !table_allowed.contains(&name))
-            {
+            let allowed = if tag.in_table { in_tables } else { allowed };
+            if !allowed.has(tag.name) {
                 let line = facts.source.line_of(tag.start);
                 report
                     .add(line)
@@ -51,10 +39,7 @@ impl Rule for Md033 {
 }
 
 impl Rule for Md045 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         for link in facts.links() {
             let node = link.node;
             if matches!(node.kind, Kind::Image { .. }) && link.label.0 == link.label.1 {

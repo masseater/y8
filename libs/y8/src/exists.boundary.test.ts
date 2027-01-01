@@ -49,7 +49,7 @@ layer(nodeServices)((it) => {
           findings,
           Arr.map(({ message }) => message),
         ),
-      ).toStrictEqual(["docs/v2", "docs/v2/guide.md", "docs/latest"]);
+      ).toStrictEqual(["docs/latest", "docs/v2", "docs/v2/guide.md"]);
     }),
   );
 });

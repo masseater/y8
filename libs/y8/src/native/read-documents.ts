@@ -26,10 +26,7 @@ const documentsFrom = (
   files: number,
   call: (addon: Native) => readonly ReadOutput[],
 ): Effect.Effect<readonly ReadDocument[], ToolError> =>
-  pipe(
-    callAddon({ addon: native, name: "y8", files, call, failWith: toolFailed }),
-    Effect.map(Arr.map(readDocumentOf)),
-  );
+  pipe(callAddon({ addon: native, name: "y8", files, call }), Effect.map(Arr.map(readDocumentOf)));
 
 /** @stability experimental */
 export const readDocuments = (

@@ -1,4 +1,3 @@
-import { toolFailed } from "@r_masseater/vpa";
 import type { defineTool, installAll } from "@r_masseater/vpa";
 import { exposes, loadAddon } from "@r_masseater/vpa-lintframe/addon";
 import type { Effect } from "effect";
@@ -80,5 +79,4 @@ export const native: Effect.Effect<Native, ToolError> = loadAddon({
   binary: "y8",
   from: import.meta.url,
   isAddon: isNative,
-  failWith: toolFailed,
 });

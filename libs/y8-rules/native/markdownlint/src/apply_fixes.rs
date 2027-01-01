@@ -34,7 +34,8 @@ pub fn file(text: &str) -> File {
 
 pub fn found(calls: &[Call], text: &str) -> Vec<Vec<Finding>> {
     let mut findings: Vec<Vec<Finding>> = calls.iter().map(|_| Vec::new()).collect();
-    for (call, finding) in Markdownlint::new(calls).check(&file(text)) {
+    let markdownlint = Markdownlint::new(calls).expect("the rules take their options");
+    for (call, finding) in markdownlint.check(&file(text)) {
         findings[call].push(finding);
     }
     findings

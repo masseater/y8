@@ -19,15 +19,18 @@ Write the rules in their own module and import it from `vite.config.ts`.
 
 ```ts
 // markdown-rules.ts
-import { definePlugin, defineRule, headingOf, numberOption } from "@r_masseater/y8";
+import { definePlugin, defineRule, headingOf } from "@r_masseater/y8";
+import { Effect, Schema } from "effect";
 
-const maxLength = numberOption({ key: "max", fallback: 40 });
 const segmenter = new Intl.Segmenter();
 
 const headingLength = defineRule({
   meta: { description: "Headings stay short" },
+  options: Schema.Struct({
+    max: Schema.Finite.pipe(Schema.withDecodingDefaultKey(Effect.succeed(40))),
+  }),
   create: (context) => {
-    const max = maxLength(context);
+    const { max } = context.options;
     return {
       heading: (node) => {
         const length = Array.from(segmenter.segment(headingOf(context)(node).text)).length;
@@ -105,16 +108,19 @@ In `plainText` a line break inside a paragraph is a space.
 
 `detail` adds text that the command prints in brackets after the message.
 A rule has no severity: it is on as `"error"` or off.
+A rule that throws ends the check with its id, the file and the error.
 
 When only one correction is possible, add `fix: { start, end, text }`, and `vp run y8 --fix` replaces that part of the file with `text`.
 `start` and `end` are byte offsets like those of a node, and equal offsets insert.
 Write `\n` for a line break; y8 keeps the line breaks and the byte order mark of the file.
 
-### Read options
+### Declare options
 
-Options are the second element of the rule's tuple in the config, on `context.options`.
-Helpers of `@r_masseater/y8` read one key and ignore a value of the wrong type: `numberOption({ key, fallback })` and `stringsOption({ key, fallback })` return the value or the fallback, `stringOption(key)` returns an Effect `Option`, and `stringListsOption(key)` returns the lists of strings in an array of arrays.
-Each helper returns a function of the context, so call it inside `create`.
+Options are the second element of the rule's tuple in the config.
+A rule declares them next to `meta` as `options: Schema.Struct({ ... })` with `Schema` of Effect, and `create` gets the decoded values, with their types, on `context.options`.
+Write a default with `Schema.withDecodingDefaultKey`, and an option that may be left out with `Schema.optionalKey`.
+A rule without `options` takes none.
+A name that the struct does not have, a value of another type or a missing option fails the check before y8 reads a file, so `create` has nothing to check.
 
 ### Look at the repository
 
@@ -128,6 +134,7 @@ Each helper returns a function of the context, so call it inside `create`.
 
 Paths are relative to the repository root.
 `proseNodes`, `linksOf`, `localTargetOf`, `headingsOf`, `sectionsOf` and `titleOf` of `@r_masseater/y8` give the prose, links, link targets, headings and sections the built-in presets use.
+`sectionNamed(names)(context)` gives the first section with a level-2 heading of one of these names in any case, and `ownPackage(context)` the `package.json` in the file's own directory as `{ directory, data }`, where `manifest` may come from a directory above.
 
 ```ts
 import { defineRule, linksOf, localTargetOf } from "@r_masseater/y8";
@@ -213,9 +220,16 @@ A rule runs when `rules` or an extended config gives it `"error"`.
 
 ### MEDIUM: reading other files without `readsOtherFiles`
 
-y8 remembers the findings of a file until the file or its rules change.
-A rule that reads `manifest` or calls `exists`, `filesUnder`, `readText` or `manifestOf` must set `meta: { description, readsOtherFiles: true }`, so that y8 runs it again when those files change.
+A rule that reads `manifest` or calls `exists`, `filesUnder`, `readText` or `manifestOf` must set `meta: { description, readsOtherFiles: true }`.
 Without it, y8 fails and names the rule.
+
+y8 remembers the findings of a file until the file, its rules or what the rules looked at through these members change.
+`filesUnder(dir)` looks at the whole directory, so a rule that calls `filesUnder("")` runs again after any file appears or goes away.
+
+### HIGH: reading a file without the context
+
+A rule that takes a file from `node:fs`, or an answer from the environment or the clock, gets its old findings back after that changes, because y8 only sees what goes through the context.
+Use `readText`, `exists`, `filesUnder` and `manifestOf`.
 
 ## Completion
 

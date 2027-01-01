@@ -1,0 +1,28 @@
+# MD004 has no style "invalid". markdownlint checks for dashes then.
+input#139 MD004
+test/invalid-ul-style-style.md#0 MD004
+# A line length below 1 is not a length. markdownlint finds no line longer than -1.
+input#186 MD013
+# The document sets 0, 1 or "1" where the rules take a string, a number, a list or true and false. markdownlint converts them.
+input#285 MD003
+input#285 MD004
+input#285 MD007
+input#285 MD009
+input#285 MD010
+input#285 MD012
+input#285 MD013
+input#285 MD022
+input#285 MD024
+input#285 MD025
+input#285 MD026
+input#285 MD029
+input#285 MD030
+input#285 MD031
+input#285 MD033
+input#285 MD035
+input#285 MD036
+input#285 MD041
+input#285 MD043
+input#285 MD044
+input#285 MD046
+input#285 MD048

@@ -313,7 +313,7 @@ layer(nodeServices)((it) => {
           findings,
           Arr.map(({ file, rule }) => `${file} ${rule}`),
         ),
-      ).toStrictEqual(["ok.md local/no-todo", "bad.md y8/utf8"]);
+      ).toStrictEqual(["bad.md y8/utf8", "ok.md local/no-todo"]);
     }),
   );
 });

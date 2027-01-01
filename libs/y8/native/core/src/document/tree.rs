@@ -363,16 +363,23 @@ impl<'body> Reading<'body> {
         }
     }
 
+    fn marked(&self, range: Range<usize>) -> Range<usize> {
+        let written = self.body[range.clone()].trim_end_matches([' ', '\t']);
+        range.start..range.start + written.len()
+    }
+
     fn event(&mut self, event: Event<'_>, range: Range<usize>) {
         match event {
             Event::Start(tag) => {
                 let range = match tag {
                     Start::List(_) | Start::Item => marker_at(self.body, range.start)..range.end,
+                    Start::Emphasis | Start::Strong | Start::Strikethrough => self.marked(range),
                     _ => range,
                 };
                 self.open(container(tag, self.body, &range), range);
             }
             Event::End(_) => self.close(),
+            code @ Event::Code(_) => self.leaf(code, self.marked(range)),
             leaf => self.leaf(leaf, range),
         }
     }
@@ -641,6 +648,22 @@ mod tests {
                 .map(|(id, _)| tree.parsed_text(id))
                 .collect();
             assert_eq!(found, parsed, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_marked_text_ends_at_its_mark() {
+        for written in ["*a*", "**a**", "~~a~~", "`a`", "**`a`**"] {
+            for text in [
+                format!("# {written}\t\n"),
+                format!("# {written} \t \n"),
+                format!("{written}\t\n"),
+            ] {
+                let tree = Tree::parse(&text, 0);
+                let marked = [Tag::Emphasis, Tag::Strong, Tag::Strikethrough, Tag::Code];
+                let (_, first) = tree.of(marked).next().expect("a marked text");
+                assert_eq!(&text[first.start..first.end], written, "{text:?}");
+            }
         }
     }
 

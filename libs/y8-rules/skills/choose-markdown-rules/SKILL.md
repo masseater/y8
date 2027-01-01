@@ -1,6 +1,6 @@
 ---
 name: choose-markdown-rules
-description: Use when deciding which Markdown rules a repository's y8 config turns on with @r_masseater/y8-rules, such as starting from recommended(), adding the agnix rules for agent files, turning on only the documents or readme rules, or changing the options and the files of one rule. Covers recommended(), documents(), readme(), markdownlint(), markdownStyle(), agnix(), the rule ids and options of the docs and readme rules, and the factories bannedHeading, maxLines, noShouting, noTimeSensitive and titleRule that build custom rules. For the y8 key and overrides, use the lint-markdown skill of @r_masseater/y8.
+description: Use when deciding which Markdown rules a repository's y8 config turns on with @r_masseater/y8-rules, such as starting from recommended(), adding the agnix rules for agent files, turning on only the documents or readme rules, or changing the options and the files of one rule. Covers recommended(), documents(), readme(), markdownlint(), markdownStyle(), agnix(), the rule ids of the docs and readme rules, and the factories bannedHeading, maxLines, noShouting, noTimeSensitive and titleRule that build custom rules. For the y8 key and overrides, use the lint-markdown skill of @r_masseater/y8.
 ---
 
 # choose-markdown-rules
@@ -29,19 +29,19 @@ Check: `vp run y8` exits 0, or prints each finding with its rule id, message and
 
 ### Pick the functions
 
-- `recommended(options)` extends `markdownlint()`, `markdownStyle()`, `documents(options)` and `readme()`; this is the usual start.
+- `recommended()` extends `markdownlint()`, `markdownStyle()`, `documents()` and `readme()`; this is the usual start.
 - `markdownlint()` turns on every markdownlint rule as `markdownlint/MD001` and so on, with markdownlint's defaults.
-- `markdownStyle()` adjusts them for prose that keeps one sentence per line: it turns off `MD013`, `MD034` and `MD060` and sets options for `MD024`, `MD026` and `MD033`.
-- `documents(options)` turns on the `docs/*` rules for every file; `options.emails` replaces the addresses `docs/no-email` allows.
+- `markdownStyle()` adjusts them for prose that keeps one sentence per line: it turns off `MD013` and sets options for `MD024` and `MD033`.
+- `documents()` turns on the `docs/*` rules for every file.
 - `readme()` registers the `readme/*` rules, off at the top level and on for `**/README.md`.
-- `agnix()` turns on these rules of agnix for agent files such as `SKILL.md` and `AGENTS.md`; the package has no other rule of agnix. agnix looks at the other files to tell what a file is, so its rules run on every file at each check.
+- `agnix()` turns on these rules of agnix for agent files such as `SKILL.md` and `AGENTS.md`; the package has no other rule of agnix. agnix looks at other files and at environment variables such as `HOME` to tell what a file is. y8 cannot tell when those variables change, so on a file with a rule of agnix, every rule that reads other files runs at each check.
   - `agnix/AS-028`: nothing closes a fenced code block of a skill, so the rest of the file is code.
   - `agnix/CC-MEM-022`: an instruction file such as `CLAUDE.md`, a file in `.claude/rules/` or a file that one of them imports has more than 40,000 characters, and Claude Code may load only its start.
   - `agnix/CC-SK-008`: `allowed-tools` or `disallowed-tools` of a skill names a tool that Claude Code does not have.
   - `agnix/CC-SK-035`: a code block or code span of a skill shows the placeholder that injects the output of a command, and Claude Code runs the command when it loads the skill.
   - `agnix/REF-001`: an `@path` import names a file that does not exist.
 
-[The rules of recommended()](references/preset-rules.md) lists every `docs/*` and `readme/*` rule with its options.
+[The rules of recommended()](references/preset-rules.md) lists every `docs/*` and `readme/*` rule. They take no options.
 
 ### Change one rule
 
@@ -76,7 +76,7 @@ export const local = definePlugin({
       description: "No FAQ heading",
       message: "put the answer in the text",
     }),
-    "short-file": maxLines({ fallback: 200, description: "A file stays short" }),
+    "short-file": maxLines({ max: 200, description: "A file stays short" }),
   },
 });
 ```

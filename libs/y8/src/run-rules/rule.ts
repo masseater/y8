@@ -1,14 +1,12 @@
 import type { defineLinter } from "@r_masseater/vpa-lintframe";
-import type { Effect } from "effect";
+import type { Schema } from "effect";
 
 import type { Fix, MarkdownNode, NodeOf, NodeType, Position, VisitKey } from "#/native/index.ts";
 import type { PackageManifest } from "#/read-project/index.ts";
 
 type RuleMeta = Parameters<ReturnType<typeof defineLinter>["defineRule"]>[0];
 
-type RuleOptions = Effect.Success<
-  ReturnType<ReturnType<typeof defineLinter>["resolve"]>
->[number]["options"];
+export type OptionFields = NonNullable<RuleMeta["options"]>["fields"];
 
 /** @hime5 y8.rule.report */
 export interface Report {
@@ -24,8 +22,7 @@ export interface Report {
 /** @hime5 y8.rule.frontmatter */
 export type Frontmatter = Readonly<Record<string, unknown>>;
 
-/** @hime5 y8.rule.rule-context */
-export interface RuleContext {
+export interface RuleContext<Options = unknown> {
   readonly filename: string;
   readonly frontmatter: Frontmatter | undefined;
   readonly exists: (path: string) => boolean;
@@ -35,7 +32,7 @@ export interface RuleContext {
   readonly readText: (path: string) => string | undefined;
   readonly text: string;
   readonly lines: readonly string[];
-  readonly options: RuleOptions;
+  readonly options: Options;
   readonly root: MarkdownNode;
   readonly textOf: (node: MarkdownNode) => string;
   readonly positionOf: (offset: number) => Position;
@@ -51,12 +48,20 @@ export type Visitors = {
   readonly [Key in VisitKey]?: (node: VisitedBy<Key>) => void;
 };
 
-/** @hime5 y8.rule.rule */
-export interface Rule extends RuleMeta {
+interface RuleTaking<Options> extends RuleMeta {
   readonly meta: {
     readonly description: string;
     readonly readsOtherFiles?: boolean;
     readonly tags?: readonly string[];
   };
-  readonly create: (context: RuleContext) => Visitors;
+  readonly create: (context: RuleContext<Options>) => Visitors;
+}
+
+/** @hime5 y8.rule.rule */
+export type Rule = RuleTaking<never>;
+
+export interface DefinedRule<Fields extends OptionFields> extends RuleTaking<
+  Schema.Struct.Type<Fields>
+> {
+  readonly options?: Schema.Struct<Fields>;
 }

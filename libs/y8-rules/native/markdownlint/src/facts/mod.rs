@@ -11,13 +11,14 @@ mod lists;
 mod references;
 mod spans;
 mod tables;
+mod text_runs;
 
 pub use autolinks::{bare_urls, holds_autolink, literal_autolinks};
 pub use code::{CodeBlock, CodeSpan, code_spans};
 pub use columns::{columns_after, utf16_len};
 pub use comments::is_comment;
 pub use containers::{is_indented_with_tab, is_list_marker};
-pub use headings::{AtxLine, Heading, HeadingStyle};
+pub use headings::{AtxLine, Heading, HeadingStyle, TitleLine};
 pub use html::{HtmlTag, attribute, html_text_runs, without_markup};
 pub use lines::{LineCursor, LineSet, is_blank_line};
 pub use links::{Link, Resource, defined_destination, unescape};

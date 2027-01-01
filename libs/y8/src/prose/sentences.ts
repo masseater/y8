@@ -12,7 +12,7 @@ const SENTENCE_GOES_ON = /^[\p{Close_Punctuation}。！？]/u;
 /** @hime5 y8.sentences.one */
 const ONE = 1;
 
-export const characterAt = (text: string, at: number): string =>
+const characterAt = (text: string, at: number): string =>
   pipe(
     text,
     Str.charAt(at),

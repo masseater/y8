@@ -20,14 +20,14 @@ export const skillNameFromPath = (path: string): Option.Option<string> => {
 };
 
 /** @hime5 y8.shipped-skills.names-by */
-const skillNamesBy = new WeakMap<RuleContext["filesUnder"], readonly string[]>();
+const skillNamesBy = new WeakMap<readonly string[], readonly string[]>();
 
-const skillNamesOf = (filesUnder: RuleContext["filesUnder"]): readonly string[] =>
+const skillNamesAmong = (files: readonly string[]): readonly string[] =>
   pipe(
-    filesUnder(""),
+    files,
     Arr.flatMap((path) => Option.toArray(skillNameFromPath(path))),
     Arr.dedupe,
   );
 
 export const skillNamesIn = ({ filesUnder }: RuleContext): readonly string[] =>
-  skillNamesBy.getOrInsertComputed(filesUnder, () => skillNamesOf(filesUnder));
+  skillNamesBy.getOrInsertComputed(filesUnder(""), skillNamesAmong);

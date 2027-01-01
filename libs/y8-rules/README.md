@@ -24,7 +24,7 @@ import { agnix, recommended } from "@r_masseater/y8-rules";
 
 export default defineConfig({
   y8: {
-    extends: [recommended({ emails: ["git@github.com"] }), agnix()],
+    extends: [recommended(), agnix()],
     rules: { "docs/no-placeholder": "off" },
   },
   run: { tasks: { y8: y8().task } },

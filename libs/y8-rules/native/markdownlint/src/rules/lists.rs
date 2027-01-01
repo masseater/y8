@@ -1,11 +1,33 @@
+use serde::Deserialize;
 use y8_core::{Kind, Tag};
 
 use super::blank_lines::{blank_line_above, blank_line_below};
 use super::move_block::move_block;
 use crate::facts::{Facts, Item};
-use crate::rule::{Finding, Options, Report, Rule, RuleMeta, rule};
+use crate::rule::{Builtin, Finding, Report, Rule, rule};
 
-rule!(Md004, "MD004", "Unordered list style");
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum BulletStyle {
+    Consistent,
+    Asterisk,
+    Plus,
+    Dash,
+    Sublist,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Numbering {
+    One,
+    Ordered,
+    OneOrOrdered,
+    Zero,
+}
+
+rule!(Md004, "MD004", "Unordered list style", {
+    style: BulletStyle = BulletStyle::Consistent,
+});
 
 rule!(
     Md005,
@@ -13,15 +35,33 @@ rule!(
     "Inconsistent indentation for list items at the same level"
 );
 
-rule!(Md007, "MD007", "Unordered list indentation");
+rule!(Md007, "MD007", "Unordered list indentation", {
+    indent: usize = 2,
+    start_indented: bool = false,
+    start_indent: Option<usize> = None,
+});
 
-rule!(Md029, "MD029", "Ordered list item prefix");
+rule!(Md029, "MD029", "Ordered list item prefix", {
+    style: Numbering = Numbering::OneOrOrdered,
+});
 
-rule!(Md030, "MD030", "Spaces after list markers");
+rule!(Md030, "MD030", "Spaces after list markers", {
+    ul_single: usize = 1,
+    ol_single: usize = 1,
+    ul_multi: usize = 1,
+    ol_multi: usize = 1,
+});
 
 rule!(Md032, "MD032", "Lists should be surrounded by blank lines");
 
-pub const RULES: &[&dyn Rule] = &[&Md004, &Md005, &Md007, &Md029, &Md030, &Md032];
+pub const RULES: &[Builtin] = &[
+    Builtin::of::<Md004>(),
+    Builtin::of::<Md005>(),
+    Builtin::of::<Md007>(),
+    Builtin::of::<Md029>(),
+    Builtin::of::<Md030>(),
+    Builtin::of::<Md032>(),
+];
 
 const fn style_of(marker: u8) -> &'static str {
     match marker {
@@ -81,21 +121,12 @@ fn different_style(style: &str) -> &'static str {
 }
 
 impl Rule for Md004 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        let style = options.str("style", "consistent");
-        let style = if style.is_empty() {
-            "consistent"
-        } else {
-            style
-        };
-        let mut expected = if ["asterisk", "consistent", "dash", "plus", "sublist"].contains(&style)
-        {
-            style
-        } else {
-            "dash"
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
+        let mut everywhere = match self.style {
+            BulletStyle::Consistent | BulletStyle::Sublist => None,
+            BulletStyle::Asterisk => Some("asterisk"),
+            BulletStyle::Plus => Some("plus"),
+            BulletStyle::Dash => Some("dash"),
         };
         let mut nesting_styles: Vec<Option<&'static str>> = Vec::new();
         for list in facts.lists().iter().filter(|l| !l.ordered) {
@@ -106,7 +137,7 @@ impl Rule for Md004 {
                 .count();
             for item in &list.items {
                 let actual = style_of(facts.source.text.as_bytes()[item.marker]);
-                if style == "sublist" {
+                let expected = if matches!(self.style, BulletStyle::Sublist) {
                     if nesting_styles.len() <= nesting {
                         nesting_styles.resize(nesting + 1, None);
                     }
@@ -118,10 +149,10 @@ impl Rule for Md004 {
                             actual
                         });
                     }
-                    expected = nesting_styles[nesting].unwrap_or(actual);
-                } else if expected == "consistent" {
-                    expected = actual;
-                }
+                    nesting_styles[nesting].unwrap_or(actual)
+                } else {
+                    *everywhere.get_or_insert(actual)
+                };
                 if let Some(finding) = report.expected(item.line, expected, actual) {
                     finding
                         .range(facts.column_of(item.marker), 1)
@@ -134,10 +165,7 @@ impl Rule for Md004 {
 }
 
 impl Rule for Md005 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         for list in facts.lists() {
             let Some(first) = list.items.first() else {
                 continue;
@@ -187,14 +215,12 @@ impl Rule for Md005 {
 }
 
 impl Rule for Md007 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        let indent = usize::try_from(options.uint("indent", 2)).unwrap_or(2);
-        let start_indented = options.bool("start_indented", false);
-        let start_indent =
-            usize::try_from(options.uint("start_indent", indent as u64)).unwrap_or(indent);
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
+        let outermost = if self.start_indented {
+            self.start_indent.unwrap_or(self.indent)
+        } else {
+            0
+        };
         for list in facts.lists().iter().filter(|l| !l.ordered) {
             let mut nesting = 0;
             let mut skip = false;
@@ -214,7 +240,7 @@ impl Rule for Md007 {
             }
             let in_footnote = facts.tree.inside(list.id, Tag::FootnoteDefinition);
             let base = if in_footnote { 4 } else { 0 };
-            let expected = base + if start_indented { start_indent } else { 0 } + nesting * indent;
+            let expected = base + outermost + nesting * self.indent;
             for item in &list.items {
                 let Some(start) = facts.inside_quotes(item.id, item.line) else {
                     continue;
@@ -230,14 +256,7 @@ impl Rule for Md007 {
 }
 
 impl Rule for Md029 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        let style = options
-            .get("style")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("");
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         for list in facts.lists().iter().filter(|l| l.ordered) {
             let value = |item: &Item| &facts.source.text[item.value.0..item.value.1];
             let number = |item: &Item| value(item).parse::<u64>().unwrap_or(0);
@@ -258,20 +277,21 @@ impl Rule for Md029 {
                     }
                 }
             }
-            let list_style = match style {
-                "one" | "ordered" | "zero" => style,
-                _ if incrementing => "ordered",
-                _ => "one",
+            let style = match self.style {
+                Numbering::OneOrOrdered if incrementing => Numbering::Ordered,
+                Numbering::OneOrOrdered => Numbering::One,
+                style => style,
             };
-            match list_style {
-                "zero" => expected = 0,
-                "one" => expected = 1,
-                _ => {}
-            }
-            let example = match list_style {
-                "one" => "1/1/1",
-                "zero" => "0/0/0",
-                _ => "1/2/3",
+            let (example, step) = match style {
+                Numbering::Zero => {
+                    expected = 0;
+                    ("0/0/0", 0)
+                }
+                Numbering::One => {
+                    expected = 1;
+                    ("1/1/1", 0)
+                }
+                Numbering::Ordered | Numbering::OneOrOrdered => ("1/2/3", 1),
             };
             for item in &list.items {
                 let actual = number(item);
@@ -293,42 +313,33 @@ impl Rule for Md029 {
                         );
                     move_item(facts, finding, item, item.value, &text);
                 }
-                if list_style == "ordered" {
-                    expected += 1;
-                }
+                expected += step;
             }
         }
     }
 }
 
 impl Rule for Md030 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        let ul_single = options.uint("ul_single", 1);
-        let ol_single = options.uint("ol_single", 1);
-        let ul_multi = options.uint("ul_multi", 1);
-        let ol_multi = options.uint("ol_multi", 1);
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         for list in facts.lists() {
             let single = list.last - list.first + 1 == list.items.len();
             let expected = match (list.ordered, single) {
-                (true, true) => ol_single,
-                (true, false) => ol_multi,
-                (false, true) => ul_single,
-                (false, false) => ul_multi,
+                (true, true) => self.ol_single,
+                (true, false) => self.ol_multi,
+                (false, true) => self.ul_single,
+                (false, false) => self.ul_multi,
             };
             for item in &list.items {
                 let Some((start, end)) = item.whitespace else {
                     continue;
                 };
-                let actual = (end - start) as u64;
+                let actual = end - start;
                 if let Some(finding) = report.expected(item.line, &expected, &actual) {
                     finding.range(
                         facts.column_of(item.marker),
                         facts.column_of(item.prefix_end) - facts.column_of(item.marker),
                     );
-                    let gap = " ".repeat(usize::try_from(expected).unwrap_or(1));
+                    let gap = " ".repeat(expected);
                     move_item(facts, finding, item, (start, end), &gap);
                 }
             }
@@ -337,10 +348,7 @@ impl Rule for Md030 {
 }
 
 impl Rule for Md032 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         for list in facts.lists() {
             if facts.tree.inside(list.id, Tag::List) {
                 continue;
