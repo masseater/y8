@@ -1,4 +1,5 @@
 mod layout_fixes;
+mod strays;
 
 pub use layout_fixes::keep_the_meaning;
 
@@ -6,7 +7,7 @@ use y8_core::{Document, Kind, LinkKind, Source, Tag, Tree, after_quotes};
 
 const VERBATIM_TAGS: [&str; 4] = ["<pre", "<script", "<style", "<textarea"];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct Shape {
     tag: Tag,
     level: u8,
@@ -34,19 +35,27 @@ impl Shape {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Part {
     Open(Shape),
     Close(Shape),
     Name(usize),
-    Words(usize),
+    Word(usize),
+    EndWords,
     Line(usize),
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug)]
 struct Meaning {
     parts: Vec<Part>,
+    places: Vec<usize>,
     text: String,
+}
+
+impl PartialEq for Meaning {
+    fn eq(&self, other: &Self) -> bool {
+        self.parts == other.parts && self.text == other.text
+    }
 }
 
 impl Meaning {
@@ -55,9 +64,11 @@ impl Meaning {
         let mut reader = Reader {
             source,
             tree,
-            parts: Vec::with_capacity(tree.nodes.len()),
-            text: String::with_capacity(source.text.len()),
-            words_start: 0,
+            said: Self {
+                parts: Vec::with_capacity(tree.nodes.len()),
+                places: Vec::with_capacity(tree.nodes.len()),
+                text: String::with_capacity(source.text.len()),
+            },
             is_apart: false,
             steps: vec![Step::Read(0, tree.node(0).after)],
         };
@@ -65,13 +76,10 @@ impl Meaning {
             match step {
                 Step::Read(id, end) => reader.read(id, end),
                 Step::EndWords => reader.end_words(),
-                Step::Close(shape) => reader.close(shape),
+                Step::Close(shape, end) => reader.close(shape, end),
             }
         }
-        Self {
-            parts: reader.parts,
-            text: reader.text,
-        }
+        reader.said
     }
 
     fn of_text(text: &str) -> Self {
@@ -82,15 +90,13 @@ impl Meaning {
 enum Step {
     Read(u32, u32),
     EndWords,
-    Close(Shape),
+    Close(Shape, usize),
 }
 
 struct Reader<'a> {
     source: &'a Source,
     tree: &'a Tree,
-    parts: Vec<Part>,
-    text: String,
-    words_start: usize,
+    said: Meaning,
     is_apart: bool,
     steps: Vec<Step>,
 }
@@ -105,74 +111,77 @@ fn is_verbatim(written: &str) -> bool {
 }
 
 impl Reader<'_> {
-    fn say(&mut self, written: &str) {
+    fn add(&mut self, part: Part, place: usize) {
+        self.said.parts.push(part);
+        self.said.places.push(place);
+    }
+
+    fn say(&mut self, written: &str, place_of: impl Fn(usize) -> usize) {
         let mut rest = written;
         while !rest.is_empty() {
             let words = rest.trim_start();
             self.is_apart |= words.len() < rest.len();
             let end = words.find(char::is_whitespace).unwrap_or(words.len());
             if end > 0 {
-                if self.is_apart && self.text.len() > self.words_start {
-                    self.text.push(' ');
+                self.said.text.push_str(&words[..end]);
+                let word = Part::Word(self.said.text.len());
+                match self.said.parts.last_mut() {
+                    Some(last @ Part::Word(_)) if !self.is_apart => *last = word,
+                    _ => self.add(word, place_of(written.len() - words.len())),
                 }
                 self.is_apart = false;
-                self.text.push_str(&words[..end]);
             }
             rest = &words[end..];
         }
     }
 
-    fn end(&mut self, part: fn(usize) -> Part) {
-        self.words_start = self.text.len();
-        self.is_apart = false;
-        self.parts.push(part(self.words_start));
-    }
-
     fn end_words(&mut self) {
-        if self.text.len() > self.words_start {
-            self.end(Part::Words);
+        if let Some(Part::Word(_)) = self.said.parts.last() {
+            let place = self.said.places[self.said.places.len() - 1];
+            self.add(Part::EndWords, place);
         }
         self.is_apart = false;
     }
 
-    fn name(&mut self, name: &str) {
-        self.text.push_str(name);
-        self.end(Part::Name);
+    fn name(&mut self, name: &str, place: usize) {
+        self.said.text.push_str(name);
+        self.add(Part::Name(self.said.text.len()), place);
     }
 
-    fn open(&mut self, shape: Shape) {
+    fn open(&mut self, shape: Shape, place: usize) {
         self.end_words();
-        let goes_on = shape.tag == Tag::List && self.parts.last() == Some(&Part::Close(shape));
+        let goes_on = shape.tag == Tag::List && self.said.parts.last() == Some(&Part::Close(shape));
         if goes_on {
-            self.parts.pop();
+            self.said.parts.pop();
+            self.said.places.pop();
         } else {
-            self.parts.push(Part::Open(shape));
+            self.add(Part::Open(shape), place);
         }
     }
 
-    fn open_named(&mut self, kind: &Kind) {
-        self.open(Shape::of(kind));
+    fn open_named(&mut self, kind: &Kind, place: usize) {
+        self.open(Shape::of(kind), place);
         match kind {
             Kind::CodeBlock { info: name, .. }
             | Kind::FootnoteDefinition { label: name }
-            | Kind::FootnoteReference { label: name } => self.name(name),
+            | Kind::FootnoteReference { label: name } => self.name(name, place),
             Kind::Link {
                 destination, title, ..
             }
             | Kind::Image {
                 destination, title, ..
             } => {
-                self.name(destination);
-                self.say(title);
-                self.end(Part::Name);
+                self.name(destination, place);
+                self.say(title, |_| place);
+                self.end_words();
             }
             _ => {}
         }
     }
 
-    fn close(&mut self, shape: Shape) {
+    fn close(&mut self, shape: Shape, place: usize) {
         self.end_words();
-        self.parts.push(Part::Close(shape));
+        self.add(Part::Close(shape), place);
     }
 
     fn read_children(&mut self, id: u32) {
@@ -184,17 +193,24 @@ impl Reader<'_> {
 
     fn read_lines(&mut self, id: u32) {
         let node = self.tree.node(id);
-        let written: String = self
-            .tree
-            .children(id)
-            .map(|(_, part)| &self.source.text[part.start..part.end])
-            .collect();
-        self.open_named(&node.kind);
-        for line in written.trim_end().split('\n') {
-            self.text.push_str(line.trim_end());
-            self.end(Part::Line);
+        let mut written = String::with_capacity(node.end - node.start);
+        let mut pieces = Vec::new();
+        for (_, piece) in self.tree.children(id) {
+            pieces.push((written.len(), piece.start));
+            written.push_str(&self.source.text[piece.start..piece.end]);
         }
-        self.close(Shape::of(&node.kind));
+        self.open_named(&node.kind, node.start);
+        let mut from = 0;
+        for line in written.trim_end().split('\n') {
+            let piece = pieces.partition_point(|&(at, _)| at <= from);
+            let place = pieces[..piece]
+                .last()
+                .map_or(node.start, |(at, start)| start + from - at);
+            self.said.text.push_str(line.trim_end());
+            self.add(Part::Line(self.said.text.len()), place);
+            from += line.len() + 1;
+        }
+        self.close(Shape::of(&node.kind), node.end);
     }
 
     fn read(&mut self, id: u32, end: u32) {
@@ -204,7 +220,7 @@ impl Reader<'_> {
         }
         let written = &self.source.text[node.start..node.end];
         match &node.kind {
-            Kind::Text | Kind::Html => self.say(written),
+            Kind::Text | Kind::Html => self.say(written, |at| node.start + at),
             Kind::SoftBreak => self.is_apart = true,
             Kind::Paragraph => {
                 self.end_words();
@@ -215,35 +231,36 @@ impl Reader<'_> {
             Kind::HtmlBlock if is_verbatim(written) => self.read_lines(id),
             Kind::Code | Kind::Math { .. } | Kind::InlineHtml => {
                 let shape = Shape::of(&node.kind);
-                self.open(shape);
-                self.say(self.tree.parsed_text(id).unwrap_or(written));
-                self.close(shape);
+                self.open(shape, node.start);
+                let said = self.tree.parsed_text(id).unwrap_or(written);
+                self.say(said, |_| node.start);
+                self.close(shape, node.end);
             }
             Kind::MathBlock => {
                 let shape = Shape::of(&node.kind);
-                self.open(shape);
+                self.open(shape, node.start);
                 let mut lines = written.split('\n');
-                self.say(lines.next().unwrap_or_default());
+                self.say(lines.next().unwrap_or_default(), |_| node.start);
                 for line in lines {
                     self.is_apart = true;
-                    self.say(after_quotes(line));
+                    self.say(after_quotes(line), |_| node.start);
                 }
-                self.close(shape);
+                self.close(shape, node.end);
             }
             Kind::Strong
                 if let Some((only, emphasis)) = self.tree.only_child(id)
                     && emphasis.kind == Kind::Emphasis =>
             {
                 let [outer, inner] = [Shape::of(&Kind::Emphasis), Shape::of(&Kind::Strong)];
-                self.open(outer);
-                self.open(inner);
-                self.steps.push(Step::Close(outer));
-                self.steps.push(Step::Close(inner));
+                self.open(outer, node.start);
+                self.open(inner, node.start);
+                self.steps.push(Step::Close(outer, node.end));
+                self.steps.push(Step::Close(inner, node.end));
                 self.read_children(only);
             }
             kind => {
-                self.open_named(kind);
-                self.steps.push(Step::Close(Shape::of(kind)));
+                self.open_named(kind, node.start);
+                self.steps.push(Step::Close(Shape::of(kind), node.end));
                 self.read_children(id);
             }
         }
