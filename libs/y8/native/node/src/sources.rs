@@ -1,3 +1,4 @@
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use napi::bindgen_prelude::{Buffer, Result};
@@ -32,13 +33,39 @@ fn output_of(path: String, text: String, tree: bool) -> FileOutput {
 fn read_one(root: &Path, path: String, tree: bool) -> Result<Option<FileOutput>> {
     match std::fs::read_to_string(root.join(&path)) {
         Ok(text) => Ok(Some(output_of(path, text, tree))),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) if error.kind() == std::io::ErrorKind::InvalidData => Ok(Some(FileOutput {
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) if error.kind() == ErrorKind::InvalidData => Ok(Some(FileOutput {
             path,
             text: None,
             source: None,
         })),
-        Err(error) => Err(napi::Error::from_reason(format!("{path}: {error}"))),
+        Err(error) => Err(unreadable(path, &error)),
+    }
+}
+
+fn unreadable(path: String, error: &std::io::Error) -> napi::Error {
+    napi::Error::from_reason(path + ": " + &error.to_string())
+}
+
+const fn names_no_text(kind: ErrorKind) -> bool {
+    matches!(
+        kind,
+        ErrorKind::NotFound
+            | ErrorKind::NotADirectory
+            | ErrorKind::IsADirectory
+            | ErrorKind::InvalidData
+            | ErrorKind::InvalidFilename
+            | ErrorKind::InvalidInput
+    )
+}
+
+#[napi]
+pub fn read_text(root: String, path: String) -> Result<Option<String>> {
+    let _span = info_span!("y8.read_text", "code.file.path" = path).entered();
+    match std::fs::read_to_string(PathBuf::from(root).join(&path)) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if names_no_text(error.kind()) => Ok(None),
+        Err(error) => Err(unreadable(path, &error)),
     }
 }
 

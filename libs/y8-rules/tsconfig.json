@@ -1,6 +1,6 @@
 {
   "extends": "../../tsconfig.json",
-  "include": ["native", "src", "*.ts"],
+  "include": ["bin", "native", "src", "*.ts"],
   "compilerOptions": {
     "declaration": true
   }

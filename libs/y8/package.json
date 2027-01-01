@@ -66,7 +66,6 @@
     "@r_masseater/quinvaro": "catalog:",
     "@r_masseater/vpa": "catalog:",
     "@r_masseater/vpa-lintframe": "catalog:",
-    "@r_masseater/y8-rules": "workspace:*",
     "@tanstack/oracles": "catalog:",
     "@types/node": "catalog:",
     "effect": "catalog:stack",

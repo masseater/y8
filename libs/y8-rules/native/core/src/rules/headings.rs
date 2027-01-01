@@ -13,13 +13,12 @@ use y8_core::utf16_len;
 use y8_core::{Context, Kind, Report, Rule, RuleMeta, Tree, after_quotes};
 
 macro_rules! rule {
-    ($ty:ident, [$($name:literal),+], $description:literal, [$($tag:literal),*]) => {
+    ($ty:ident, $id:literal, $description:literal) => {
         pub struct $ty;
         impl $ty {
             const META: RuleMeta = RuleMeta {
-                names: &[$($name),+],
+                id: $id,
                 description: $description,
-                tags: &[$($tag),*],
             };
         }
     };
@@ -28,82 +27,49 @@ pub(crate) use rule;
 
 rule!(
     Md001,
-    ["MD001", "heading-increment"],
-    "Heading levels should only increment by one level at a time",
-    ["headings"]
+    "MD001",
+    "Heading levels should only increment by one level at a time"
 );
-rule!(
-    Md003,
-    ["MD003", "heading-style"],
-    "Heading style",
-    ["headings"]
-);
-rule!(
-    Md018,
-    ["MD018", "no-missing-space-atx"],
-    "No space after hash on atx style heading",
-    ["headings", "atx", "spaces"]
-);
+rule!(Md003, "MD003", "Heading style");
+rule!(Md018, "MD018", "No space after hash on atx style heading");
 rule!(
     Md019,
-    ["MD019", "no-multiple-space-atx"],
-    "Multiple spaces after hash on atx style heading",
-    ["headings", "atx", "spaces"]
+    "MD019",
+    "Multiple spaces after hash on atx style heading"
 );
 rule!(
     Md020,
-    ["MD020", "no-missing-space-closed-atx"],
-    "No space inside hashes on closed atx style heading",
-    ["headings", "atx_closed", "spaces"]
+    "MD020",
+    "No space inside hashes on closed atx style heading"
 );
 rule!(
     Md021,
-    ["MD021", "no-multiple-space-closed-atx"],
-    "Multiple spaces inside hashes on closed atx style heading",
-    ["headings", "atx_closed", "spaces"]
+    "MD021",
+    "Multiple spaces inside hashes on closed atx style heading"
 );
 rule!(
     Md022,
-    ["MD022", "blanks-around-headings"],
-    "Headings should be surrounded by blank lines",
-    ["headings", "blank_lines"]
+    "MD022",
+    "Headings should be surrounded by blank lines"
 );
 rule!(
     Md023,
-    ["MD023", "heading-start-left"],
-    "Headings must start at the beginning of the line",
-    ["headings", "spaces"]
+    "MD023",
+    "Headings must start at the beginning of the line"
 );
-rule!(
-    Md024,
-    ["MD024", "no-duplicate-heading"],
-    "Multiple headings with the same content",
-    ["headings"]
-);
+rule!(Md024, "MD024", "Multiple headings with the same content");
 rule!(
     Md025,
-    ["MD025", "single-title", "single-h1"],
-    "Multiple top-level headings in the same document",
-    ["headings"]
+    "MD025",
+    "Multiple top-level headings in the same document"
 );
-rule!(
-    Md026,
-    ["MD026", "no-trailing-punctuation"],
-    "Trailing punctuation in heading",
-    ["headings"]
-);
+rule!(Md026, "MD026", "Trailing punctuation in heading");
 rule!(
     Md041,
-    ["MD041", "first-line-heading", "first-line-h1"],
-    "First line in a file should be a top-level heading",
-    ["headings"]
+    "MD041",
+    "First line in a file should be a top-level heading"
 );
-rule!(
-    Md043,
-    ["MD043", "required-headings"],
-    "Required heading structure",
-    ["headings"]
-);
+rule!(Md043, "MD043", "Required heading structure");
 
 impl Rule for Md001 {
     fn meta(&self) -> &'static RuleMeta {
@@ -793,5 +759,16 @@ impl Rule for Md043 {
         if !failed && let Some(first) = remaining.first() {
             report.expected(ctx.source.line_count() - 1, first.as_str(), "[End of file]");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::apply_fixes::{defaults, found};
+
+    #[test]
+    fn a_tab_after_a_marker_is_read_as_spaces() {
+        let found = found(&defaults(&["MD023"]), "+\t# a\n");
+        assert!(found[0].is_empty(), "{found:?}");
     }
 }

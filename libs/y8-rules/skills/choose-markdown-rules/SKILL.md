@@ -23,7 +23,7 @@ export default defineConfig({
 });
 ```
 
-Check: `vp run y8` exits 0, or prints each finding with its rule id, message and place. `vp run y8 --fix` corrects the findings whose message ends with `(y8 --fix で直る)`; they are those that markdownlint corrects, except an unused footnote definition and a layout whose correction would change the structure of the document, and `docs/link-forward-slash`.
+Check: `vp run y8` exits 0, or prints each finding with its rule id, message and place. `vp run y8 --fix` corrects the findings whose message ends with `(y8 --fix で直る)`; they are those that markdownlint corrects, except an unused footnote definition and a layout whose correction would change the structure of the document, and `docs/link-forward-slash`, except for a reference link such as `[text][label]` and a destination with an escaped character.
 
 ## Core Patterns
 

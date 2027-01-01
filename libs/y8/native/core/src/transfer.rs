@@ -98,7 +98,10 @@ pub fn encode(tree: &Tree, source: &Source) -> Vec<u8> {
     let mut strings = Strings::default();
     let mut records = Vec::with_capacity(nodes.len() * NODE_WORDS);
     for (id, node) in tree.iter() {
-        let (first, second) = fields(&node.kind, &mut strings);
+        let (first, second) = match tree.parsed_text(id) {
+            Some(text) => (strings.add(text) + 1, NONE),
+            None => fields(&node.kind, &mut strings),
+        };
         records.extend_from_slice(&[
             node.kind.tag() as u32,
             word(node.start),
@@ -170,6 +173,20 @@ mod tests {
             .find(|&id| node(id)[0] == Tag::Link as u32)
             .expect("link");
         assert_eq!(node(link)[6], 0);
+    }
+
+    #[test]
+    fn writes_the_text_of_a_node_only_where_it_differs_from_the_source() {
+        let source = Source::new("a `b`\n");
+        let tree = Tree::parse(&source.text, source.body_start);
+        let bytes = encode(&tree, &source);
+        let all = words(&bytes);
+        let firsts: Vec<u32> = (0..tree.nodes.len())
+            .map(|id| all[HEADER_WORDS + id * NODE_WORDS + 6])
+            .collect();
+        assert_eq!(firsts, [0, 0, 0, 1]);
+        assert_eq!(all[1], 1);
+        assert!(bytes.ends_with(b"b"));
     }
 
     #[test]

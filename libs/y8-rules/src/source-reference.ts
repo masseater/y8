@@ -1,5 +1,5 @@
 import { groupOf } from "@r_masseater/quinvaro";
-import { Array as Arr, Match, Option, Predicate, Result, String as Str, pipe } from "effect";
+import { Array as Arr, Match, Option, Predicate, Result, String as Str, flow, pipe } from "effect";
 
 /** @hime5 y8-rules.source-reference.github-reference-type */
 interface GithubReference {
@@ -84,6 +84,17 @@ const NO_PATH = "";
 export const GRAMMAR =
   "`github:<owner>/<repo>[/<path>][#<symbol>]` or `npm:<package>[@<version>]`, where the path names a file or directory of the default branch and the symbol is a declared name such as `Config` or `Config.validate`, and the version is an exact version such as `1.2.3` or a dist-tag such as `latest`";
 
+const isOneSegment = Predicate.not(Str.includes(SEPARATOR));
+
+const decodedName = flow(Option.liftThrowable(decodeURIComponent), Option.filter(isOneSegment));
+
+const decodedPath = (written: string): string =>
+  pipe(
+    Str.split(written, SEPARATOR),
+    Arr.map((segment) => Option.getOrElse(decodedName(segment), () => segment)),
+    Arr.join(SEPARATOR),
+  );
+
 const isUsable = (segment: string): boolean => !UNUSABLE_SEGMENTS.has(segment);
 
 const pathProblem = (path: string): Option.Option<string> => {
@@ -117,7 +128,7 @@ const pathlessSymbol = (
 
 const githubReference = (destination: string): Result.Result<Reference, string> => {
   const found = GITHUB_REFERENCE.exec(destination);
-  const path = groupOf("path")(found);
+  const path = pipe(groupOf("path")(found), Option.map(decodedPath));
   const symbol = groupOf("symbol")(found);
   const problem = pipe(
     path,
@@ -258,9 +269,9 @@ const branchReferenceOf = (url: URL): Option.Option<Reference> => {
     kind: "github",
     owner,
     repo,
-    path: pathOf(rest),
+    path: decodedPath(pathOf(rest)),
     symbol: Option.none(),
-    ref: Option.some(ref),
+    ref: Option.orElseSome(decodedName(ref), () => ref),
   });
 };
 

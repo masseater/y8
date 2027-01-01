@@ -1,4 +1,4 @@
-import { Array as Arr, Option, Predicate, String as Str, pipe } from "effect";
+import { Array as Arr, Match, Option, Predicate, String as Str, pipe } from "effect";
 import { parseFragment } from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 
@@ -14,8 +14,8 @@ const SEPARATOR = "/";
 /** @hime5 y8.markdown.protocol-relative */
 const PROTOCOL_RELATIVE = "//";
 
-/** @hime5 y8.markdown.backticks */
-const BACKTICK = "`";
+/** @hime5 y8.markdown.break-text */
+const BREAK_TEXT = " ";
 
 /** @hime5 y8.markdown.sentence-ends */
 const SENTENCE_ENDS = ".!?";
@@ -34,18 +34,6 @@ const SECTION_LEVEL = 2;
 
 /** @hime5 y8.markdown.one */
 const ONE = 1;
-
-const stripEdgeBackticks = (text: string): string => {
-  let start = 0;
-  let end = text.length;
-  while (start < end && text[start] === BACKTICK) {
-    start += ONE;
-  }
-  while (end > start && text[end - ONE] === BACKTICK) {
-    end -= ONE;
-  }
-  return Str.slice(start, end)(text);
-};
 
 /** @hime5 y8.markdown.heading */
 export interface Heading {
@@ -90,23 +78,28 @@ export const descendants: (node: MarkdownNode) => readonly MarkdownNode[] = reme
   nodesBelow(() => true),
 );
 
-const isTextual = (node: MarkdownNode): boolean => node.type === TAG.text || node.type === TAG.code;
-
 export const codeTextOf =
   (context: RuleContext) =>
   (node: MarkdownNode): string =>
-    stripEdgeBackticks(context.textOf(node));
+    pipe(
+      Option.fromNullishOr(node.data["text"]),
+      Option.filter(Predicate.isString),
+      Option.getOrElse(() => context.textOf(node)),
+    );
+
+const plainPartOf =
+  (context: RuleContext) =>
+  (node: MarkdownNode): string =>
+    Match.value(node.type).pipe(
+      Match.whenOr(TAG.text, TAG.code, () => codeTextOf(context)(node)),
+      Match.whenOr(TAG.softBreak, TAG.hardBreak, () => BREAK_TEXT),
+      Match.orElse(() => ""),
+    );
 
 export const plainText =
   (context: RuleContext) =>
   (node: MarkdownNode): string =>
-    pipe(
-      descendants(node),
-      Arr.filter(isTextual),
-      Arr.map(codeTextOf(context)),
-      Arr.join(""),
-      Str.trim,
-    );
+    pipe(descendants(node), Arr.map(plainPartOf(context)), Arr.join(""), Str.trim);
 
 const levelOf = (node: MarkdownNode): number =>
   pipe(

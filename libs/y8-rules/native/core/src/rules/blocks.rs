@@ -4,34 +4,21 @@ use y8_core::{CodeBlock, Context, Kind, Report, Rule, RuleMeta, Tag, after_quote
 
 rule!(
     Md014,
-    ["MD014", "commands-show-output"],
-    "Dollar signs used before commands without showing output",
-    ["code"]
+    "MD014",
+    "Dollar signs used before commands without showing output"
 );
 rule!(
     Md031,
-    ["MD031", "blanks-around-fences"],
-    "Fenced code blocks should be surrounded by blank lines",
-    ["code", "blank_lines"]
+    "MD031",
+    "Fenced code blocks should be surrounded by blank lines"
 );
 rule!(
     Md040,
-    ["MD040", "fenced-code-language"],
-    "Fenced code blocks should have a language specified",
-    ["code", "language"]
+    "MD040",
+    "Fenced code blocks should have a language specified"
 );
-rule!(
-    Md046,
-    ["MD046", "code-block-style"],
-    "Code block style",
-    ["code"]
-);
-rule!(
-    Md048,
-    ["MD048", "code-fence-style"],
-    "Code fence style",
-    ["code"]
-);
+rule!(Md046, "MD046", "Code block style");
+rule!(Md048, "MD048", "Code fence style");
 
 #[must_use]
 pub fn code_blocks<'c>(ctx: &Context<'c>) -> &'c [CodeBlock<'c>] {
