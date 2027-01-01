@@ -43,14 +43,14 @@ export interface Native {
   ) => readonly ReadOutput[];
   readonly startSpans: () => void;
   readonly takeSpans: () => string;
-  readonly readTexts: (root: string, paths: readonly string[]) => readonly (string | null)[];
+  readonly readText: (root: string, path: string) => string | null;
 }
 
 /** @hime5 y8.native.native-functions */
 const NATIVE_FUNCTIONS = [
   "readSources",
   "parseTexts",
-  "readTexts",
+  "readText",
   "startSpans",
   "takeSpans",
 ] as const;

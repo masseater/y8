@@ -121,7 +121,7 @@ Each helper returns a function of the context, so call it inside `create`.
 | `filename`                        | the file's path from the repository root, with `/`                               |
 | `frontmatter`                     | the parsed YAML frontmatter, or `undefined`                                      |
 | `exists(path)`, `filesUnder(dir)` | whether git lists a file or directory, and the files git lists under a directory |
-| `readText(path)`                  | a file's text, or `undefined`                                                    |
+| `readText(path)`                  | a file's text, or `undefined` when no text file has that path                    |
 | `manifest`, `manifestOf(file)`    | the nearest `package.json` above the file, as `{ directory, data }`              |
 
 Paths are relative to the repository root.

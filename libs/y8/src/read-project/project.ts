@@ -1,6 +1,7 @@
 import { ancestors } from "@r_masseater/quinvaro";
+import { toolFailed } from "@r_masseater/vpa";
 import type { defineTool, installAll } from "@r_masseater/vpa";
-import { Array as Arr, Effect, Option, Predicate, Schema, pipe } from "effect";
+import { Array as Arr, Effect, Option, Predicate, Result, Schema, identity, pipe } from "effect";
 
 import type { PackageManifest, Project } from "#/config/index.ts";
 import { native } from "#/native/index.ts";
@@ -43,7 +44,11 @@ export const readProject: (input: ProjectInput) => Effect.Effect<Project, ToolEr
     const listed = listedFiles([...names, ...files]);
     const manifests = new Map<string, Option.Option<PackageManifest>>();
     const textOf = (path: string): Option.Option<string> =>
-      pipe(Arr.head(addon.readTexts(root, [path])), Option.flatMap(Option.fromNullishOr));
+      pipe(
+        Result.try({ try: () => addon.readText(root, path), catch: toolFailed("y8") }),
+        Result.getOrThrowWith(identity),
+        Option.fromNullishOr,
+      );
     const manifestIn = (directory: string): Option.Option<PackageManifest> =>
       manifests.getOrInsertComputed(directory, () =>
         pipe(
