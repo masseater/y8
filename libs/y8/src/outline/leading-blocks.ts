@@ -54,10 +54,18 @@ export const isImageBlock =
     holdsImage(context)(node) &&
     !holdsWord(context)(node);
 
+const isHtml = (node: MarkdownNode): boolean =>
+  node.type === TAG.htmlBlock ||
+  (node.type === TAG.paragraph &&
+    pipe(
+      node.children,
+      Arr.some(({ type }) => type === TAG.inlineHtml),
+    ));
+
 const isBlankHtml =
   (context: RuleContext) =>
   (node: MarkdownNode): boolean =>
-    node.type === TAG.htmlBlock && !holdsImage(context)(node) && !holdsWord(context)(node);
+    isHtml(node) && !holdsImage(context)(node) && !holdsWord(context)(node);
 
 export const leadingBlocks = (context: RuleContext): readonly MarkdownNode[] => {
   const isShown = Predicate.not(isBlankHtml(context));
