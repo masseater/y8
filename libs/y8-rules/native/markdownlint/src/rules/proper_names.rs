@@ -1,6 +1,6 @@
 use y8_core::{Kind, LinkKind, Tag};
 
-use crate::facts::{Facts, Spans, bare_urls, html_text_runs, utf16_len};
+use crate::facts::{CodeSpan, Facts, Spans, bare_urls, html_text_runs, utf16_len};
 use crate::patterns::cached_regex;
 use crate::rule::{Options, Report, Rule, RuleMeta, rule};
 
@@ -47,9 +47,8 @@ fn segments(facts: &Facts<'_>, code: bool, html: bool) -> Vec<(usize, usize, boo
                 }
             }
             Kind::Code if code => {
-                let full = &facts.source.text[node.start..node.end];
-                let ticks = full.len() - full.trim_start_matches('`').len();
-                push_lines(facts, &mut segments, node.start + ticks, node.end - ticks);
+                let (start, end) = CodeSpan::read(&facts.source.text, node).content;
+                push_lines(facts, &mut segments, start, end);
             }
             Kind::InlineHtml if html => push_lines(facts, &mut segments, node.start, node.end),
             Kind::HtmlBlock if !html => {

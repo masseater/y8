@@ -13,7 +13,7 @@ mod spans;
 mod tables;
 
 pub use autolinks::{bare_urls, holds_autolink, literal_autolinks};
-pub use code::{CodeBlock, code_spans};
+pub use code::{CodeBlock, CodeSpan, code_spans};
 pub use columns::{columns_after, utf16_len};
 pub use comments::is_comment;
 pub use containers::{first_column, is_indented_with_tab, offset_after_quotes};

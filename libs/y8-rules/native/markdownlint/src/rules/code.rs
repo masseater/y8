@@ -1,7 +1,7 @@
 use y8_core::Tag;
 
 use super::blank_lines::{blank_line_above, blank_line_below};
-use crate::facts::{Facts, utf16_len};
+use crate::facts::{CodeSpan, Facts, utf16_len};
 use crate::rule::{Options, Report, Rule, RuleMeta, rule};
 
 rule!(
@@ -118,24 +118,13 @@ impl Rule for Md038 {
     fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
         for (_, node) in facts.tree.of(Tag::Code) {
             let full = &facts.source.text[node.start..node.end];
-            let ticks = full.len() - full.trim_start_matches('`').len();
-            let inner_start = node.start + ticks;
-            let inner_end = node.end - ticks;
-            let inner = &facts.source.text[inner_start..inner_end];
-            let is_space = |c: char| c == ' ' || c == '\n';
-            let padded = inner.len() >= 2
-                && inner.starts_with(is_space)
-                && inner.ends_with(is_space)
-                && !inner.chars().all(is_space);
-            let (data_start, data_end) = if padded {
-                (inner_start + 1, inner_end - 1)
-            } else {
-                (inner_start, inner_end)
-            };
-            if data_start >= data_end || inner.trim().is_empty() && !padded {
+            let span = CodeSpan::read(&facts.source.text, node);
+            let padded = span.is_padded();
+            let (data_start, data_end) = span.content;
+            let data = &facts.source.text[data_start..data_end];
+            if data.trim().is_empty() && !padded {
                 continue;
             }
-            let data = &facts.source.text[data_start..data_end];
             let start_data = data.split('\n').next().unwrap_or("");
             let end_data = data.rsplit('\n').next().unwrap_or("");
             let start_ws = start_data.len() - start_data.trim_start().len();

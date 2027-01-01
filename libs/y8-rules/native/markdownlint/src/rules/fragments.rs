@@ -8,7 +8,7 @@ use memchr::{memchr, memmem};
 use regex::Regex;
 use y8_core::Kind;
 
-use crate::facts::{Facts, attribute, defined_destination, unescape, utf16_len};
+use crate::facts::{CodeSpan, Facts, attribute, defined_destination, unescape, utf16_len};
 use crate::patterns::cached_regex;
 use crate::rule::{Options, Report, Rule, RuleMeta, rule};
 
@@ -41,13 +41,14 @@ fn encode_uri_component(text: &str) -> String {
 fn heading_inline_text(facts: &Facts<'_>, id: u32, out: &mut String) {
     for (child, node) in facts.tree.children(id) {
         match node.kind {
+            Kind::Text if facts.tree.parsed_text(child).is_some() => {}
             Kind::Text => out.push_str(&unescape(&facts.source.text[node.start..node.end])),
-            Kind::Code | Kind::Math { .. } => {
-                let raw = &facts.source.text[node.start..node.end];
-                let marker = raw.chars().next().unwrap_or('`');
-                let ticks = raw.len() - raw.trim_start_matches(marker).len();
-                let inner = &raw[ticks..raw.len().saturating_sub(ticks).max(ticks)];
-                out.push_str(inner);
+            Kind::Code => {
+                let (start, end) = CodeSpan::read(&facts.source.text, node).content;
+                out.push_str(&facts.source.text[start..end]);
+            }
+            Kind::Math { .. } => {
+                out.push_str(facts.source.text[node.start..node.end].trim_matches('$'));
             }
             Kind::Image { .. } | Kind::InlineHtml => {}
             _ => heading_inline_text(facts, child, out),
@@ -203,6 +204,33 @@ impl Rule for Md051 {
                     .context(context)
                     .range(facts.column_of(start), utf16_len(context));
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::apply_fixes::{defaults, found};
+
+    #[test]
+    fn the_fragment_of_a_heading_leaves_out_what_markdownlint_leaves_out() {
+        for (heading, fragment) in [
+            ("`` `x ``", "x"),
+            ("` a`", "-a"),
+            ("a ` b ` c", "a-b-c"),
+            ("A &amp; B", "a--b"),
+            ("A &#38; B", "a--b"),
+            ("A \\&amp; B", "a-amp-b"),
+            ("A &nothing; B", "a-nothing-b"),
+            ("A \\_ B", "a-_-b"),
+            ("A $b$ C", "a-b-c"),
+        ] {
+            let text = format!("# {heading}\n\n[a](#{fragment})\n\n[a](#{fragment}-)\n");
+            let lines: Vec<Option<u32>> = found(&defaults(&["MD051"]), &text)[0]
+                .iter()
+                .map(|one| one.line)
+                .collect();
+            assert_eq!(lines, [Some(5)], "{text:?}");
         }
     }
 }
