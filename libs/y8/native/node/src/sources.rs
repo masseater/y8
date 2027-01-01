@@ -15,26 +15,26 @@ pub struct ReadOptions {
 }
 
 #[napi(object)]
-pub struct FileOutput {
+pub struct ReadOutput {
     pub path: String,
     pub text: Option<String>,
     pub source: Option<Buffer>,
 }
 
-fn output_of(path: String, text: String, tree: bool) -> FileOutput {
+fn output_of(path: String, text: String, tree: bool) -> ReadOutput {
     let source = tree.then(|| Buffer::from(read(&path, &text)));
-    FileOutput {
+    ReadOutput {
         path,
         text: Some(text),
         source,
     }
 }
 
-fn read_one(root: &Path, path: String, tree: bool) -> Result<Option<FileOutput>> {
+fn read_one(root: &Path, path: String, tree: bool) -> Result<Option<ReadOutput>> {
     match std::fs::read_to_string(root.join(&path)) {
         Ok(text) => Ok(Some(output_of(path, text, tree))),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(error) if error.kind() == ErrorKind::InvalidData => Ok(Some(FileOutput {
+        Err(error) if error.kind() == ErrorKind::InvalidData => Ok(Some(ReadOutput {
             path,
             text: None,
             source: None,
@@ -70,20 +70,20 @@ pub fn read_text(root: String, path: String) -> Result<Option<String>> {
 }
 
 #[napi(object)]
-pub struct TextInput {
+pub struct SourceFile {
     pub path: String,
     pub text: String,
 }
 
 #[napi]
 #[must_use]
-pub fn parse_texts(files: Vec<TextInput>) -> Vec<FileOutput> {
+pub fn parse_texts(files: Vec<SourceFile>) -> Vec<ReadOutput> {
     let span = info_span!("y8.parse_texts", "y8.files" = files.len());
     files
         .into_par_iter()
-        .map(|TextInput { path, text }| {
+        .map(|SourceFile { path, text }| {
             let _entered = span.enter();
-            FileOutput {
+            ReadOutput {
                 text: None,
                 ..output_of(path, text, true)
             }
@@ -96,7 +96,7 @@ pub fn read_sources(
     root: String,
     paths: Vec<String>,
     options: ReadOptions,
-) -> Result<Vec<FileOutput>> {
+) -> Result<Vec<ReadOutput>> {
     let span = info_span!("y8.read_sources", "y8.files" = paths.len());
     let base = PathBuf::from(root);
     paths

@@ -6,16 +6,22 @@ import { TAG, descendants } from "#/native/index.ts";
 import type { MarkdownNode } from "#/native/index.ts";
 import type { RuleContext } from "#/run-rules/index.ts";
 
+/** @hime5 y8.leading-blocks.word */
+const WORD = /[\p{Letter}\p{Number}]/u;
+
 const isImage = (node: MarkdownNode): boolean => node.type === TAG.image;
 
 const isInBadge = (node: MarkdownNode): boolean => {
   if (node.type === TAG.text) {
-    return (
-      Str.isEmpty(Str.trim(node.data.text)) ||
-      Option.exists(Option.fromNullishOr(node.parent), isImage)
-    );
+    return !WORD.test(node.data.text) || Option.exists(Option.fromNullishOr(node.parent), isImage);
   }
-  return isImage(node) || node.type === TAG.link || node.type === TAG.softBreak;
+  return (
+    isImage(node) ||
+    pipe(
+      [TAG.link, TAG.softBreak, TAG.hardBreak],
+      Arr.some((type) => type === node.type),
+    )
+  );
 };
 
 const isBadge = (node: MarkdownNode): boolean => {
