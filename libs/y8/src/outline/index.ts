@@ -3,6 +3,7 @@ export {
   headingsOf,
   matchesAny,
   sectionLevel,
+  sectionNamed,
   sectionsOf,
   subHeadingsOf,
 } from "./headings.ts";

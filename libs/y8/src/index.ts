@@ -29,9 +29,10 @@ export {
   leadingBlocks,
   matchesAny,
   sectionLevel,
+  sectionNamed,
   sectionsOf,
   subHeadingsOf,
   titleOf,
 } from "#/outline/index.ts";
-export { isPublished, skillNameFromPath, skillNamesIn } from "#/packages/index.ts";
-export { characterAt, codeTextOf, plainText, proseNodes, sentenceCount } from "#/prose/index.ts";
+export { isPublished, ownPackage, skillNameFromPath, skillNamesIn } from "#/packages/index.ts";
+export { codeTextOf, plainText, proseNodes, sentenceCount } from "#/prose/index.ts";

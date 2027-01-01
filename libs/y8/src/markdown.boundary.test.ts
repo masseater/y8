@@ -16,8 +16,10 @@ import {
   joinPath,
   matchesAny,
   normalized,
+  ownPackage,
   plainText,
   sectionLevel,
+  sectionNamed,
   sectionsOf,
   sentenceCount,
   skillNameFromPath,
@@ -34,6 +36,7 @@ type RuleContext = Parameters<Parameters<typeof defineRule>[0]["create"]>[0];
 const readIn = <Value>(
   files: Readonly<Record<string, string>>,
   read: (context: RuleContext) => Value,
+  file = "a.md",
 ): Linted<readonly Value[]> =>
   Effect.gen(function* readRule() {
     const values: Value[] = [];
@@ -51,7 +54,7 @@ const readIn = <Value>(
         plugins: { local: definePlugin({ rules: { read: rule } }) },
         rules: { "local/read": "error" },
       },
-      selected: ["a.md"],
+      selected: [file],
     });
     return values;
   });
@@ -311,6 +314,54 @@ layer(nodeServices)((it) => {
       );
 
       expect(told).toStrictEqual([true, true, false, false, false]);
+    }),
+  );
+});
+
+layer(nodeServices)((it) => {
+  it.effect.each([
+    { given: "the first of two sections", names: ["B", "A"], blocks: ["a", "A1", "a1"] },
+    { given: "a name in another case", names: ["b"], blocks: [] },
+    { given: "the name of a title", names: ["Title"], blocks: "none" },
+    { given: "the name of a part of a section", names: ["A1"], blocks: "none" },
+    { given: "the name of a quoted section", names: ["Quoted"], blocks: "none" },
+  ])("sectionNamed by $given", ({ names, blocks }) =>
+    Effect.gen(function* named() {
+      const found = yield* readIn({ "a.md": SECTIONS }, (context) =>
+        pipe(
+          sectionNamed(names)(context),
+          Option.map((section) => pipe(section.blocks, Arr.map(plainText(context)))),
+          orNone,
+        ),
+      );
+
+      expect(found).toStrictEqual([blocks]);
+    }),
+  );
+
+  it.effect.each([
+    { holds: "a package.json", file: "package.json", found: { directory: "", data: {} } },
+    { holds: "a package.json without an object", file: "package.json", text: "[]", found: "none" },
+    { holds: "no package.json", file: "b/package.json", found: "none" },
+  ])("ownPackage beside $holds", ({ file, text = "{}", found }) =>
+    Effect.gen(function* own() {
+      const told = yield* readIn({ "a.md": "# A\n", [file]: text }, (context) =>
+        pipe(ownPackage(context), orNone),
+      );
+
+      expect(told).toStrictEqual([found]);
+    }),
+  );
+
+  it.effect("ownPackage is not the package of a directory above", () =>
+    Effect.gen(function* above() {
+      const told = yield* readIn(
+        { "a/b.md": "# B\n", "package.json": "{}" },
+        (context) => Option.isSome(ownPackage(context)),
+        "a/b.md",
+      );
+
+      expect(told).toStrictEqual([false]);
     }),
   );
 });

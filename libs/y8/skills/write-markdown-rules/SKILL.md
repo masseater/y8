@@ -134,6 +134,7 @@ A name that the struct does not have, a value of another type or a missing optio
 
 Paths are relative to the repository root.
 `proseNodes`, `linksOf`, `localTargetOf`, `headingsOf`, `sectionsOf` and `titleOf` of `@r_masseater/y8` give the prose, links, link targets, headings and sections the built-in presets use.
+`sectionNamed(names)(context)` gives the first section with a level-2 heading of one of these names in any case, and `ownPackage(context)` the `package.json` in the file's own directory as `{ directory, data }`, where `manifest` may come from a directory above.
 
 ```ts
 import { defineRule, linksOf, localTargetOf } from "@r_masseater/y8";

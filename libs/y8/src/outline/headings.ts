@@ -79,3 +79,13 @@ export const matchesAny =
       names,
       Arr.some((name) => Str.toLowerCase(name) === Str.toLowerCase(text)),
     );
+
+export const sectionNamed =
+  (names: readonly string[]) =>
+  (context: RuleContext): Option.Option<Section> =>
+    pipe(
+      sectionsOf(context),
+      Arr.findFirst(
+        ({ heading }) => heading.level === SECTION_LEVEL && matchesAny(names)(heading.text),
+      ),
+    );
