@@ -1,4 +1,4 @@
-import { Array as Arr, Predicate, String as Str, pipe } from "effect";
+import { Array as Arr, Predicate, pipe } from "effect";
 import { parseFragment } from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 
@@ -54,26 +54,12 @@ export const isImageBlock =
     holdsImage(context)(node) &&
     !holdsWord(context)(node);
 
-const isHtmlComment =
+const isBlankHtml =
   (context: RuleContext) =>
-  (node: MarkdownNode): boolean => {
-    if (node.type !== TAG.htmlBlock) {
-      return false;
-    }
-    const written = pipe(
-      parseFragment(context.textOf(node)).childNodes,
-      Arr.filter((child) => !("value" in child) || Str.isNonEmpty(Str.trim(child.value))),
-    );
-    return (
-      Arr.isArrayNonEmpty(written) &&
-      pipe(
-        written,
-        Arr.every(({ nodeName }) => nodeName === "#comment"),
-      )
-    );
-  };
+  (node: MarkdownNode): boolean =>
+    node.type === TAG.htmlBlock && !holdsImage(context)(node) && !holdsWord(context)(node);
 
 export const leadingBlocks = (context: RuleContext): readonly MarkdownNode[] => {
-  const isShown = Predicate.not(isHtmlComment(context));
+  const isShown = Predicate.not(isBlankHtml(context));
   return pipe(context.root.children, Arr.filter(isShown), Arr.dropWhile(isImageBlock(context)));
 };
