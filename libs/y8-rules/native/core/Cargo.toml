@@ -8,18 +8,14 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-agnix-core.workspace = true
-agnix-rules.workspace = true
-indexmap.workspace = true
-memchr.workspace = true
 rayon.workspace = true
-tracing.workspace = true
-regex.workspace = true
 serde.workspace = true
-serde_json.workspace = true
-unicode-width.workspace = true
-y8-core.workspace = true
 vpa-lintframe.workspace = true
+y8-rules-agnix.workspace = true
+y8-rules-markdownlint.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
 
 [lints]
 workspace = true

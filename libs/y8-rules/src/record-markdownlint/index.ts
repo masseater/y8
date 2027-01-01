@@ -19,7 +19,7 @@ import { Finding, Fix, findingsOf, fixesOf, importMarkdownlint } from "./markdow
 const REPOSITORY = "https://github.com/DavidAnson/markdownlint";
 
 /** @hime5 y8-rules.record-markdownlint.fixtures */
-const FIXTURES = `${import.meta.dirname}/../../native/core/tests/fixtures/markdownlint`;
+const FIXTURES = `${import.meta.dirname}/../../native/markdownlint/tests/fixtures`;
 
 /** @hime5 y8-rules.record-markdownlint.lint-call */
 const LintCall = Schema.Struct({

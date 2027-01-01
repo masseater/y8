@@ -401,8 +401,7 @@ fn extend_collapsed(nodes: &mut [Node], text: &str) {
 const BYTES_PER_NODE: usize = 16;
 
 impl Tree {
-    #[must_use]
-    pub fn parse(text: &str, base: usize) -> Self {
+    pub(crate) fn parse(text: &str, base: usize) -> Self {
         let mut ends = BTreeMap::new();
         loop {
             let (masked, math) = mask_math(&text[base..], &ends);

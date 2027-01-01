@@ -1867,11 +1867,9 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 name = "y8-core"
 version = "0.0.0"
 dependencies = [
- "indexmap",
  "memchr",
  "pulldown-cmark",
  "regex",
- "serde_json",
  "tracing",
 ]
 
@@ -1890,11 +1888,32 @@ dependencies = [
 ]
 
 [[package]]
-name = "y8-rules-core"
+name = "y8-rules-agnix"
 version = "0.0.0"
 dependencies = [
  "agnix-core",
  "agnix-rules",
+ "serde_json",
+ "tracing",
+ "vpa-lintframe",
+]
+
+[[package]]
+name = "y8-rules-core"
+version = "0.0.0"
+dependencies = [
+ "rayon",
+ "serde",
+ "serde_json",
+ "vpa-lintframe",
+ "y8-rules-agnix",
+ "y8-rules-markdownlint",
+]
+
+[[package]]
+name = "y8-rules-markdownlint"
+version = "0.0.0"
+dependencies = [
  "indexmap",
  "memchr",
  "rayon",

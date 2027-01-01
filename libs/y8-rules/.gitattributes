@@ -1,1 +1,1 @@
-native/core/tests/fixtures/markdownlint/** linguist-vendored
+native/markdownlint/tests/fixtures/** linguist-vendored

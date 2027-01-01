@@ -3,7 +3,9 @@ resolver = "3"
 members = [
   "libs/y8/native/core",
   "libs/y8/native/node",
+  "libs/y8-rules/native/agnix",
   "libs/y8-rules/native/core",
+  "libs/y8-rules/native/markdownlint",
   "libs/y8-rules/native/node",
 ]
 
@@ -32,7 +34,9 @@ tracing = "=0.1.45"
 unicode-width = "=0.2.3"
 vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.15.3" }
 y8-core = { path = "libs/y8/native/core" }
+y8-rules-agnix = { path = "libs/y8-rules/native/agnix" }
 y8-rules-core = { path = "libs/y8-rules/native/core" }
+y8-rules-markdownlint = { path = "libs/y8-rules/native/markdownlint" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
