@@ -1,4 +1,4 @@
-import { turnedByName, withOptions } from "#/preset.ts";
+import { turnedByName } from "#/preset.ts";
 import type { Y8Settings } from "#/y8-types.ts";
 import AGNIX_IDS from "#agnix-rule-ids" with { type: "json" };
 import { native } from "#native";
@@ -13,8 +13,6 @@ const AGNIX = "agnix";
 
 const turnedOn = turnedByName("error");
 
-const adjusted = withOptions(MARKDOWNLINT);
-
 export const markdownlint = (): Y8Settings => ({
   plugins: { [MARKDOWNLINT]: native },
   rules: turnedOn(MARKDOWNLINT, MARKDOWNLINT_IDS),
@@ -27,8 +25,8 @@ export const agnix = (): Y8Settings => ({
 
 export const markdownStyle = (): Y8Settings => ({
   rules: {
-    ...turnedByName("off")(MARKDOWNLINT, ["MD013"]),
-    ...adjusted("MD024", { siblings_only: true }),
-    ...adjusted("MD033", { allowed_elements: ["img"] }),
+    [`${MARKDOWNLINT}/MD013`]: "off",
+    [`${MARKDOWNLINT}/MD024`]: ["error", { siblings_only: true }],
+    [`${MARKDOWNLINT}/MD033`]: ["error", { allowed_elements: ["img"] }],
   },
 });

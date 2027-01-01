@@ -30,20 +30,20 @@ The version is an exact one such as `1.2.3` or a dist-tag such as `latest`, not 
 
 "Published" means the `package.json` in the README's own directory has a string `name` and no `"private": true`.
 
-| Rule                            | Reports                                                                                                             |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `readme/title`                  | no level 1 title first, or, when published, a title other than the package name                                     |
-| `readme/summary`                | the first block after the title, past badges, images and quotes, is not a paragraph of at most 2 sentences          |
-| `readme/usage`                  | a published README with no code block and no link whose text or URL has a word such as docs, documentation or guide |
-| `readme/agent-skills`           | a published package with `skills/**/SKILL.md` whose README has no code that turns its `skills` on in `permissions`  |
-| `readme/api-section`            | a heading such as API, Options, Configuration, Reference                                                            |
-| `readme/length`                 | more than 150 lines                                                                                                 |
-| `readme/no-toc`                 | a table of contents heading                                                                                         |
-| `readme/no-feature-list`        | a Features, Why, Motivation or Benefits heading                                                                     |
-| `readme/no-requirements`        | a Requirements, Prerequisites or Compatibility heading                                                              |
-| `readme/no-migration`           | a Migration, Upgrading or Breaking changes heading                                                                  |
-| `readme/no-inline-project-docs` | a Contributing, Changelog or Security section with more than one block or link                                      |
-| `readme/no-unshipped-links`     | in a published README, a link to a file that `npm pack` leaves out because of `files` in `package.json`             |
+| Rule                            | Reports                                                                                                                        |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `readme/title`                  | no level 1 title first, or, when published, a title other than the package name                                                |
+| `readme/summary`                | the first block after the title, past badges, images and quotes, is not a paragraph of at most 2 sentences                     |
+| `readme/usage`                  | a published README with no code block and no link whose text or URL has a word such as docs, documentation or guide            |
+| `readme/agent-skills`           | a published package that ships a `skills/**/SKILL.md` and whose README has no code that turns its `skills` on in `permissions` |
+| `readme/api-section`            | a heading such as API, Options, Configuration, Reference                                                                       |
+| `readme/length`                 | more than 150 lines                                                                                                            |
+| `readme/no-toc`                 | a table of contents heading                                                                                                    |
+| `readme/no-feature-list`        | a Features, Why, Motivation or Benefits heading                                                                                |
+| `readme/no-requirements`        | a Requirements, Prerequisites or Compatibility heading                                                                         |
+| `readme/no-migration`           | a Migration, Upgrading or Breaking changes heading                                                                             |
+| `readme/no-inline-project-docs` | a Contributing, Changelog or Security section with more than one block or link                                                 |
+| `readme/no-unshipped-links`     | in a published README, a link to a file that `npm pack` leaves out because of `files` in `package.json`                        |
 
 Change any of them in an `overrides` entry for `**/README.md`, as the skill explains.
 

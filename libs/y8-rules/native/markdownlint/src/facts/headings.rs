@@ -56,22 +56,25 @@ impl AtxLine {
     }
 }
 
-fn heading_content(
-    source: &Source,
-    node: &Node,
-    lines: (usize, usize),
-    setext: bool,
-) -> (usize, usize) {
-    if setext {
-        let last = lines.1.saturating_sub(1).max(lines.0);
-        let (_, line_end) = source.line_range(last);
-        let text = source.text[node.start..line_end].trim_end_matches([' ', '\t']);
-        (node.start, node.start + text.len())
+fn setext_content(source: &Source, node: &Node, (first, last): (usize, usize)) -> (usize, usize) {
+    let (_, line_end) = source.line_range(last.saturating_sub(1).max(first));
+    let text = source.text[node.start..line_end].trim_end_matches([' ', '\t']);
+    (node.start, node.start + text.len())
+}
+
+fn atx_content(source: &Source, node: &Node, line: usize) -> (HeadingStyle, (usize, usize)) {
+    let (_, line_end) = source.line_range(line);
+    let AtxLine {
+        content: (start, end),
+        closing_gap,
+        ..
+    } = AtxLine::read(&source.text[node.start..line_end]);
+    let style = if closing_gap.is_some() {
+        HeadingStyle::AtxClosed
     } else {
-        let (_, line_end) = source.line_range(lines.0);
-        let (start, end) = AtxLine::read(&source.text[node.start..line_end]).content;
-        (node.start + start, node.start + end)
-    }
+        HeadingStyle::Atx
+    };
+    (style, (node.start + start, node.start + end))
 }
 
 fn heading_text(tree: &Tree, source: &Source, id: u32, (start, end): (usize, usize)) -> String {
@@ -95,19 +98,12 @@ fn read_headings(facts: &Facts<'_>) -> Vec<Heading> {
         .filter_map(|(id, node)| match node.kind {
             Kind::Heading { level, setext } => {
                 let (first, last) = facts.lines_of(node);
-                let style = if setext {
-                    HeadingStyle::Setext
-                } else if AtxLine::read(
-                    &facts.source.text[node.start..facts.source.line_range(first).1],
-                )
-                .closing_gap
-                .is_some()
-                {
-                    HeadingStyle::AtxClosed
+                let (style, content) = if setext {
+                    let content = setext_content(facts.source, node, (first, last));
+                    (HeadingStyle::Setext, content)
                 } else {
-                    HeadingStyle::Atx
+                    atx_content(facts.source, node, first)
                 };
-                let content = heading_content(facts.source, node, (first, last), setext);
                 Some(Heading {
                     id,
                     first,

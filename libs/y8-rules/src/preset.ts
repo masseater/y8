@@ -34,9 +34,3 @@ export const turned =
   (entry: RuleEntry) =>
   ({ plugin, rules }: RuleSet): Rules =>
     turnedByName(entry)(plugin, Rec.keys(rules));
-
-export const withOptions =
-  (plugin: string) =>
-  (name: string, options: Readonly<Record<string, unknown>>): Rules => ({
-    [idOf(plugin, name)]: ["error", options],
-  });

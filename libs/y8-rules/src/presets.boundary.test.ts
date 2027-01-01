@@ -22,7 +22,7 @@ const lintRepository = (files: Readonly<Record<string, string>>): ReturnType<typ
   lintFiles(y8(), { files, settings: RECOMMENDED });
 
 /** @hime5 y8-rules.test.presets.package-manifest */
-const PACKAGE = `{ "name": "@scope/demo", "files": ["dist"] }`;
+const PACKAGE = `{ "name": "@scope/demo", "files": ["dist", "skills"] }`;
 
 /** @hime5 y8-rules.test.presets.readme */
 const README =
@@ -147,6 +147,7 @@ layer(nodeServices)("rules of the preset for each file", (it) => {
               "AGENTS.md:1 markdownlint/MD041",
               "README.md:1 readme/summary",
               "README.md:1 readme/usage",
+              "README.md:1 readme/agent-skills",
               "README.md:1 readme/title",
               "README.md:5 readme/no-feature-list",
               "README.md:7 readme/no-unshipped-links",
@@ -179,6 +180,8 @@ layer(nodeServices)("images above and in the opening of a README", (it) => {
     HTML_LOGO,
     MARKDOWN_LOGO,
     `[${MARKDOWN_LOGO}](https://example.com) ${MARKDOWN_LOGO}`,
+    `${MARKDOWN_LOGO} | ${MARKDOWN_LOGO}`,
+    `${MARKDOWN_LOGO}\\\n${MARKDOWN_LOGO}`,
   ])("images above the title leave the title and the summary in place: %s", (images) =>
     Effect.gen(function* imagesAboveTitle() {
       const errors = yield* titleAndSummaryErrors(`${images}\n\n# @scope/demo\n\n${BODY}`);
