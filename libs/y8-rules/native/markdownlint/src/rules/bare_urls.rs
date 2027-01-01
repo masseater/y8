@@ -40,27 +40,6 @@ fn closed_tags(facts: &Facts<'_>, children: &[(u32, u32)], closed: &mut Vec<(usi
     }
 }
 
-fn plain_segments(
-    facts: &Facts<'_>,
-    children: &[(u32, u32)],
-    closed: &Spans,
-) -> Vec<(usize, usize)> {
-    let mut segments: Vec<(usize, usize)> = Vec::new();
-    for &(_, child) in children {
-        let node = facts.tree.node(child);
-        if matches!(node.kind, Kind::InlineHtml) || closed.hold(node.start) {
-            continue;
-        }
-        match segments.last_mut() {
-            Some(last) if matches!(&facts.source.text[last.1..node.start], "" | "\\") => {
-                last.1 = node.end;
-            }
-            _ => segments.push((node.start, node.end)),
-        }
-    }
-    segments
-}
-
 struct Labels {
     leaf: (usize, usize),
     code: Spans,
@@ -136,21 +115,24 @@ impl Rule for Md034 {
         if !holds_autolink(text.as_bytes()) {
             return;
         }
-        let mut children: Vec<(u32, u32)> = facts
+        let mut tags: Vec<(u32, u32)> = facts
             .tree
-            .of([Tag::Text, Tag::InlineHtml])
-            .filter(|(_, node)| !node.above.meets(LINKED))
+            .of(Tag::InlineHtml)
             .filter_map(|(id, node)| Some((node.parent?, id)))
             .collect();
-        children.sort_by_key(|&(parent, _)| parent);
+        tags.sort_by_key(|&(parent, _)| parent);
         let mut closed = Vec::new();
-        for children in children.chunk_by(|a, b| a.0 == b.0) {
+        for children in tags.chunk_by(|a, b| a.0 == b.0) {
             closed_tags(facts, children, &mut closed);
         }
         let closed = Spans::new(closed);
         let mut labels = HashMap::new();
-        for children in children.chunk_by(|a, b| a.0 == b.0) {
-            let parent = children[0].0;
+        let runs = facts
+            .text_runs()
+            .into_iter()
+            .filter(|run| !facts.tree.inside(run.id, LINKED) && !closed.hold(run.start));
+        for run in runs {
+            let parent = run.parent;
             let leaf = LazyCell::new(|| {
                 let leaf = std::iter::once((parent, facts.tree.node(parent)))
                     .chain(facts.tree.ancestors(parent))
@@ -158,23 +140,21 @@ impl Rule for Md034 {
                 let (_, leaf) = leaf.unwrap_or_else(|| (parent, facts.tree.node(parent)));
                 (leaf.start, leaf.end)
             });
-            for (start, end) in plain_segments(facts, children, &closed) {
-                for (s, e) in literal_autolinks(text, start, end, |at| {
-                    labels
-                        .entry(*leaf)
-                        .or_insert_with(|| Labels::new(facts, *leaf))
-                        .is_open_at(facts, at)
-                }) {
-                    let is_marked = text[..s].ends_with('<') && text[e..].starts_with('>');
-                    if is_marked || facts.math().hold(s) {
-                        continue;
-                    }
-                    let url = &text[s..e];
-                    let finding = report.context(facts.source.line_of(s), url, false, false);
-                    finding.range(facts.column_of(s), utf16_len(url));
-                    if !url.to_lowercase().starts_with("www.") {
-                        finding.replace(s, e, format!("<{url}>"));
-                    }
+            for (s, e) in literal_autolinks(text, run.start, run.end, |at| {
+                labels
+                    .entry(*leaf)
+                    .or_insert_with(|| Labels::new(facts, *leaf))
+                    .is_open_at(facts, at)
+            }) {
+                let is_marked = text[..s].ends_with('<') && text[e..].starts_with('>');
+                if is_marked || facts.math().hold(s) {
+                    continue;
+                }
+                let url = &text[s..e];
+                let finding = report.context(facts.source.line_of(s), url, false, false);
+                finding.range(facts.column_of(s), utf16_len(url));
+                if !url.to_lowercase().starts_with("www.") {
+                    finding.replace(s, e, format!("<{url}>"));
                 }
             }
         }

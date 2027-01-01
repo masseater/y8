@@ -11,6 +11,7 @@ mod lists;
 mod references;
 mod spans;
 mod tables;
+mod text_runs;
 
 pub use autolinks::{bare_urls, holds_autolink, literal_autolinks};
 pub use code::{CodeBlock, CodeSpan, code_spans};

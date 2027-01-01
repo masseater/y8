@@ -22,29 +22,31 @@ fn lines_of_links_only(facts: &Facts<'_>, touches_long: impl Fn(usize, usize) ->
     let add = |lines: &mut LineSet, start: usize, end: usize| {
         lines.add(facts.source.line_of(start), facts.source.line_of(end - 1));
     };
-    for (id, node) in facts.tree.of(Tag::Text) {
-        if !touches_long(node.start, node.end)
-            || facts
-                .tree
-                .inside(id, [Tag::Link, Tag::Image, Tag::CodeBlock, Tag::HtmlBlock])
+    for run in facts.text_runs() {
+        if !touches_long(run.start, run.end)
+            || facts.tree.inside(
+                run.id,
+                [Tag::Link, Tag::Image, Tag::CodeBlock, Tag::HtmlBlock],
+            )
         {
             continue;
         }
-        let urls = bare_urls(&facts.source.text[node.start..node.end]);
+        let urls = bare_urls(&facts.source.text[run.start..run.end]);
         for &(start, end) in &urls {
-            add(&mut links, node.start + start, node.start + end);
+            add(&mut links, run.start + start, run.start + end);
         }
-        let paragraph = node
-            .parent
-            .is_some_and(|p| matches!(facts.tree.node(p).kind, Kind::Paragraph | Kind::ListItem));
+        let mut around = facts.tree.ancestors(run.id).map(|(_, node)| &node.kind);
+        let paragraph = around
+            .find(|kind| **kind != Kind::Strikethrough)
+            .is_some_and(|kind| matches!(kind, Kind::Paragraph | Kind::ListItem));
         if !paragraph {
             continue;
         }
-        let mut at = node.start;
+        let mut at = run.start;
         for (start, end) in urls
             .iter()
-            .map(|&(start, end)| (node.start + start, node.start + end))
-            .chain([(node.end, node.end)])
+            .map(|&(start, end)| (run.start + start, run.start + end))
+            .chain([(run.end, run.end)])
         {
             if start > at {
                 add(&mut data, at, start);
@@ -125,6 +127,30 @@ impl Rule for Md013 {
                     .expected(index, &max, &length)
                     .map(|f| f.range(max + 1, length - max));
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::apply_fixes::{calls, found};
+
+    #[test]
+    fn only_a_line_of_nothing_but_a_link_may_be_long() {
+        for (text, is_long) in [
+            ("- http://a.b/long/long/long\n", false),
+            ("- http://a.b/~long/long/long\n", false),
+            (r"- http://a.b/long\_/long\_/long", false),
+            ("[long long](http://a.b/long)\n", false),
+            ("~~long long long~~ [a](b)\n", true),
+            ("~~long long long [a](b)~~\n", true),
+            ("long long long [a](b)\n", true),
+        ] {
+            let options = json!({ "line_length": 10, "stern": true });
+            let found = found(&calls(&[("MD013", options)]), text);
+            assert_eq!(!found[0].is_empty(), is_long, "{text:?}");
         }
     }
 }
