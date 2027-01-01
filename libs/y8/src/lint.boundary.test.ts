@@ -26,6 +26,16 @@ const noTodo = defineRule({
   }),
 });
 
+/** @hime5 y8.test.lint.link-at-top-rule */
+const linkAtTop = defineRule({
+  meta: { description: "Reports each link at the first line" },
+  create: (context) => ({
+    link: (node): void => {
+      context.report({ node, line: 1, message: "A link" });
+    },
+  }),
+});
+
 /** @hime5 y8.test.lint.title-rule */
 const frontmatterTitle = defineRule({
   meta: { description: "Reads the title of the frontmatter" },
@@ -477,6 +487,22 @@ layer(nodeServices)((it) => {
           Arr.sortBy(Str.Order),
         ),
       ).toStrictEqual(["1 links and 2 texts", "TODO is left"]);
+    }),
+  );
+});
+
+layer(nodeServices)("the place of a finding", (it) => {
+  it.effect("a line given with a node is the place, without the column of the node", () =>
+    Effect.gen(function* givenLine() {
+      const found = yield* checkLines(
+        { "a.md": "# A\n\nSee [b](b.md)\n" },
+        {
+          plugins: { top: definePlugin({ rules: { links: linkAtTop } }) },
+          rules: { "top/links": "error" },
+        },
+      );
+
+      expect(found).toStrictEqual(["a.md:1:undefined top/links"]);
     }),
   );
 });

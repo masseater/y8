@@ -8,7 +8,7 @@ use y8_core::Kind;
 use super::blank_lines::insert_blank_lines;
 use crate::facts::{AtxLine, Facts, Heading, HeadingStyle, TitleLine, is_comment, utf16_len};
 use crate::options::compiled;
-use crate::rule::{Builtin, Described, Report, Rule, rule};
+use crate::rule::{Builtin, Kept, Report, Rule, rule};
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -174,7 +174,7 @@ impl Rule for Md018 {
             let hashes = line.len() - text.len();
             let place = facts.source.line_range(index).0 + hashes;
             report
-                .context(index, line.trim(), false, false)
+                .context(index, line.trim())
                 .range(1, hashes + 1)
                 .replace(place, place, " ");
         }
@@ -186,7 +186,7 @@ fn multiple_space(
     report: &mut Report,
     heading: &Heading,
     gap: impl Fn(&AtxLine) -> Option<(usize, usize)>,
-    (start, end): (bool, bool),
+    kept: Kept,
 ) {
     let place = facts.tree.node(heading.id).start;
     let line_end = facts.source.line_range(heading.first).1;
@@ -195,13 +195,10 @@ fn multiple_space(
         return;
     };
     report
-        .context(heading.first, text.trim(), start, end)
+        .context_keeping(heading.first, text.trim(), kept)
         .range(facts.column_of(place + from + 1), to - from - 1)
         .replace(place + from + 1, place + to, "");
 }
-
-const BEFORE_CONTENT: (bool, bool) = (true, false);
-const AFTER_CONTENT: (bool, bool) = (false, true);
 
 impl Rule for Md019 {
     fn check(&self, facts: &Facts<'_>, report: &mut Report) {
@@ -215,7 +212,7 @@ impl Rule for Md019 {
                 report,
                 heading,
                 |line| Some(line.opening_gap),
-                BEFORE_CONTENT,
+                Kept::Head,
             );
         }
     }
@@ -233,15 +230,9 @@ impl Rule for Md021 {
                 report,
                 heading,
                 |line| Some(line.opening_gap),
-                BEFORE_CONTENT,
+                Kept::Head,
             );
-            multiple_space(
-                facts,
-                report,
-                heading,
-                |line| line.closing_gap,
-                AFTER_CONTENT,
-            );
+            multiple_space(facts, report, heading, |line| line.closing_gap, Kept::Tail);
         }
     }
 }
@@ -295,6 +286,11 @@ impl Rule for Md020 {
             if !left && !right {
                 continue;
             }
+            let kept = match (left, right) {
+                (true, true) => Kept::Both,
+                (true, false) => Kept::Head,
+                _ => Kept::Tail,
+            };
             let range = if left {
                 (1, opened + 1)
             } else {
@@ -310,7 +306,7 @@ impl Rule for Md020 {
             );
             let (line_start, line_end) = facts.source.line_range(index);
             report
-                .context(index, line.trim(), left, right)
+                .context_keeping(index, line.trim(), kept)
                 .range(range.0, range.1)
                 .replace(line_start, line_end, spaced);
         }
@@ -390,7 +386,7 @@ impl Rule for Md023 {
                 let indent = &facts.source.text[content..node.start];
                 if indent.chars().all(|c| c == ' ' || c == '\t') {
                     report
-                        .context(heading.first, facts.masked_line(heading.first), true, false)
+                        .context(heading.first, facts.masked_line(heading.first))
                         .range(facts.column_of(content), utf16_len(indent))
                         .replace(content, node.start, "")
                         .keeping_meaning();
@@ -420,7 +416,7 @@ impl Rule for Md024 {
                 1
             };
             if !known[slot].insert(&heading.text) {
-                report.context(heading.first, heading.text.trim(), false, false);
+                report.context(heading.first, heading.text.trim());
             }
         }
     }
@@ -451,7 +447,7 @@ impl Rule for Md025 {
         let top = title || first_content(facts) == Some(first.id);
         if top {
             for heading in matching.iter().skip(usize::from(!title)) {
-                report.context(heading.first, &heading.text, false, false);
+                report.context(heading.first, &heading.text);
             }
         }
     }
@@ -469,37 +465,15 @@ static GEMOJI_END: LazyLock<Regex> = LazyLock::new(|| {
         .expect("gemoji")
 });
 
-fn heading_content_end<'a>(facts: &'a Facts<'_>, heading: &Heading) -> (usize, &'a str, usize) {
-    let node = facts.tree.node(heading.id);
-    let (line, start, end) = if heading.style == HeadingStyle::Setext {
-        let line = if heading.last > heading.first {
-            heading.last - 1
-        } else {
-            heading.first
-        };
-        let (line_start, line_end) = facts.source.line_range(line);
-        let start = if line == heading.first {
-            node.start
-        } else {
-            line_start
-        };
-        let text = facts.source.text[start..line_end].trim_end_matches([' ', '\t']);
-        (line, start, start + text.len())
-    } else {
-        let (_, line_end) = facts.source.line_range(heading.first);
-        let (s, e) = AtxLine::read(&facts.source.text[node.start..line_end]).content;
-        (heading.first, node.start + s, node.start + e)
-    };
-    (line, &facts.source.text[start..end], end)
-}
-
 impl Rule for Md026 {
     fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         if self.punctuation.is_empty() {
             return;
         }
         for heading in facts.headings() {
-            let (line, text, end) = heading_content_end(facts, heading);
+            let (start, end) = heading.content;
+            let line = facts.source.line_of(end);
+            let text = &facts.source.text[start.max(facts.source.line_range(line).0)..end];
             let kept = text.trim_end_matches(|c| self.punctuation.contains(c));
             if kept.len() == text.len() || ENTITY_END.is_match(text) || GEMOJI_END.is_match(text) {
                 continue;
@@ -535,7 +509,7 @@ impl Rule for Md041 {
         let preamble = self.allow_preamble;
         let mut untitled = |start: usize| {
             let line = facts.source.line_of(start);
-            report.context(line, facts.masked_line(line), false, false);
+            report.context(line, facts.masked_line(line));
         };
         let definitions = facts.tree.definitions.iter().map(|d| d.start);
         let first_definition = definitions.min().filter(|_| !preamble);
@@ -570,24 +544,25 @@ static HEADING_ITEM: LazyLock<Regex> =
 static PREFIXED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([#%]{1,6})\s+(\S.*)$").expect("md043"));
 
-static LOOP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\^+$").expect("md043"));
-
-static NOTHING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:\*|\^+)$").expect("md043"));
-
 const MAX_LOOPS: i64 = 1000;
 
 struct TextPattern {
     level: usize,
-    text: Regex,
+    exact: Regex,
+    any_case: Regex,
 }
 
+#[derive(Deserialize)]
+#[serde(try_from = "String")]
 struct Required {
     written: String,
     pattern: Option<TextPattern>,
 }
 
-impl Required {
-    fn read(written: String, match_case: bool) -> Result<Self, String> {
+impl TryFrom<String> for Required {
+    type Error = String;
+
+    fn try_from(written: String) -> Result<Self, String> {
         if !HEADING_ITEM.is_match(&written) {
             return Ok(Self {
                 written: "[Invalid syntax]".to_owned(),
@@ -595,65 +570,45 @@ impl Required {
             });
         }
         let pattern = match PREFIXED.captures(&written) {
-            Some(heading) if written.starts_with('%') => Some(TextPattern {
-                level: heading[1].len(),
-                text: compiled(&format!("^(?:{})$", &heading[2]), !match_case)?,
-            }),
+            Some(heading) if written.starts_with('%') => {
+                let text = format!("^(?:{})$", &heading[2]);
+                Some(TextPattern {
+                    level: heading[1].len(),
+                    exact: compiled(&text, false)?,
+                    any_case: compiled(&text, true)?,
+                })
+            }
             _ => None,
         };
         Ok(Self { written, pattern })
     }
+}
 
+impl Required {
     fn fits(&self, actual: &str, match_case: bool) -> bool {
         match &self.pattern {
-            Some(TextPattern { level, text }) => PREFIXED
-                .captures(actual)
-                .is_some_and(|heading| heading[1].len() == *level && text.is_match(&heading[2])),
+            Some(TextPattern {
+                level,
+                exact,
+                any_case,
+            }) => PREFIXED.captures(actual).is_some_and(|heading| {
+                let text = if match_case { exact } else { any_case };
+                heading[1].len() == *level && text.is_match(&heading[2])
+            }),
             None if match_case => actual == self.written,
             None => actual.to_lowercase() == self.written.to_lowercase(),
         }
     }
 }
 
-#[derive(Default, Deserialize)]
-#[serde(deny_unknown_fields, default)]
-struct Structure {
-    headings: Option<Vec<String>>,
-    match_case: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(try_from = "Structure")]
-pub struct Md043 {
-    required: Option<Vec<Required>>,
-    match_case: bool,
-}
-
-impl TryFrom<Structure> for Md043 {
-    type Error = String;
-
-    fn try_from(written: Structure) -> Result<Self, String> {
-        let match_case = written.match_case;
-        let read = |heading| Required::read(heading, match_case);
-        let required = written
-            .headings
-            .map(|headings| headings.into_iter().map(read).collect())
-            .transpose()?;
-        Ok(Self {
-            required,
-            match_case,
-        })
-    }
-}
-
-impl Described for Md043 {
-    const ID: &'static str = "MD043";
-    const DESCRIPTION: &'static str = "Required heading structure";
-}
+rule!(Md043, "MD043", "Required heading structure", {
+    headings: Option<Vec<Required>> = None,
+    match_case: bool = false,
+});
 
 impl Rule for Md043 {
     fn check(&self, facts: &Facts<'_>, report: &mut Report) {
-        let Some(required) = &self.required else {
+        let Some(required) = &self.headings else {
             return;
         };
         let mut i = 0usize;
@@ -664,7 +619,7 @@ impl Rule for Md043 {
             loop {
                 let expected = required.get(*i);
                 *i += 1;
-                if !(skip && expected.is_some_and(|one| LOOP.is_match(&one.written))) {
+                if !(skip && expected.is_some_and(|one| one.written.starts_with('^'))) {
                     return expected;
                 }
             }
@@ -726,7 +681,7 @@ impl Rule for Md043 {
         let mut remaining = required
             .iter()
             .skip(i)
-            .filter(|one| !NOTHING.is_match(&one.written));
+            .filter(|one| !one.written.starts_with(['*', '^']));
         if !failed && let Some(first) = remaining.next() {
             report.expected(
                 facts.source.line_count() - 1,

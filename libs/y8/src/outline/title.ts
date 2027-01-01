@@ -19,7 +19,7 @@ export const titleOf = (context: RuleContext): Option.Option<Heading> =>
     Arr.head(leadingBlocks(context)),
     Option.filter((node) => node.type === TAG.heading),
     Option.filter(({ data }) => data.level === TITLE_LEVEL),
-    Option.map(headingOf(context)),
+    Option.map(headingOf),
   );
 
 export const afterTitle = (context: RuleContext): Option.Option<MarkdownNode> =>

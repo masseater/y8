@@ -52,7 +52,7 @@ const SOLUTION = defineRule({
     const { max } = context.options;
     return {
       heading: (node): void => {
-        const length = lengthOf(headingOf(context)(node).text);
+        const length = lengthOf(headingOf(node).text);
         if (length > max) {
           context.report({ node, message: `Heading has ${String(length)} characters` });
         }

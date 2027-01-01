@@ -1,6 +1,6 @@
 use regex::Regex;
 use serde::Deserialize;
-use y8_core::{Kind, Source, Tag, Tree, after_quotes};
+use y8_core::{Kind, Node, Source, Tag, Tree, after_quotes};
 
 use super::Facts;
 use crate::options::compiled;
@@ -11,6 +11,7 @@ pub struct Heading {
     pub last: usize,
     pub level: u8,
     pub style: HeadingStyle,
+    pub content: (usize, usize),
     pub text: String,
 }
 
@@ -55,16 +56,25 @@ impl AtxLine {
     }
 }
 
-fn heading_text(tree: &Tree, source: &Source, id: u32, lines: (usize, usize)) -> String {
-    let node = tree.node(id);
-    let (start, end) = if matches!(node.kind, Kind::Heading { setext: true, .. }) {
+fn heading_content(
+    source: &Source,
+    node: &Node,
+    lines: (usize, usize),
+    setext: bool,
+) -> (usize, usize) {
+    if setext {
         let last = lines.1.saturating_sub(1).max(lines.0);
-        (node.start, source.line_range(last).1)
+        let (_, line_end) = source.line_range(last);
+        let text = source.text[node.start..line_end].trim_end_matches([' ', '\t']);
+        (node.start, node.start + text.len())
     } else {
         let (_, line_end) = source.line_range(lines.0);
         let (start, end) = AtxLine::read(&source.text[node.start..line_end]).content;
         (node.start + start, node.start + end)
-    };
+    }
+}
+
+fn heading_text(tree: &Tree, source: &Source, id: u32, (start, end): (usize, usize)) -> String {
     let mut text = String::new();
     let mut at = start;
     for (_, child) in tree.descendants(id) {
@@ -97,13 +107,15 @@ fn read_headings(facts: &Facts<'_>) -> Vec<Heading> {
                 } else {
                     HeadingStyle::Atx
                 };
+                let content = heading_content(facts.source, node, (first, last), setext);
                 Some(Heading {
                     id,
                     first,
                     last,
                     level,
                     style,
-                    text: heading_text(facts.tree, facts.source, id, (first, last)),
+                    content,
+                    text: heading_text(facts.tree, facts.source, id, content),
                 })
             }
             _ => None,

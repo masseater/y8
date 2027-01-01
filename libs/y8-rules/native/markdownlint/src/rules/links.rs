@@ -8,7 +8,7 @@ use serde::Deserialize;
 use y8_core::{Kind, LinkKind, Tag};
 
 use crate::facts::{Facts, LineCursor, Link, Resource, defined_destination, unescape, utf16_len};
-use crate::rule::{Builtin, Report, Rule, rule};
+use crate::rule::{Builtin, Kept, Report, Rule, rule};
 
 rule!(Md011, "MD011", "Reversed link syntax");
 
@@ -144,26 +144,25 @@ impl Rule for Md039 {
                 let lead = text.len() - text.trim_start_matches([' ', '\t']).len();
                 if lead > 0 {
                     report
-                        .context(facts.source.line_of(start), &label_context, true, false)
+                        .context(facts.source.line_of(start), &label_context)
                         .range(facts.column_of(start), lead)
                         .replace(start, start + lead, "");
                 } else {
-                    report.context(facts.source.line_of(start) + 1, &label_context, true, false);
+                    report.context(facts.source.line_of(start) + 1, &label_context);
                 }
             }
             if text.trim_end().len() != text.len() {
                 let trail = text.len() - text.trim_end_matches([' ', '\t']).len();
                 if trail > 0 {
                     report
-                        .context(facts.source.line_of(end), &label_context, false, true)
+                        .context_keeping(facts.source.line_of(end), &label_context, Kept::Tail)
                         .range(facts.column_of(end) - trail, trail)
                         .replace(end - trail, end, "");
                 } else {
-                    report.context(
+                    report.context_keeping(
                         facts.source.line_of(end).saturating_sub(1),
                         &label_context,
-                        false,
-                        true,
+                        Kept::Tail,
                     );
                 }
             }
@@ -186,7 +185,7 @@ impl Rule for Md042 {
             if empty {
                 let text = &facts.source.text[node.start..node.end];
                 report
-                    .context(facts.source.line_of(node.start), text, false, false)
+                    .context(facts.source.line_of(node.start), text)
                     .range(facts.column_of(node.start), utf16_len(text));
             }
         }
@@ -321,8 +320,7 @@ impl Rule for Md054 {
             } else {
                 can_autolink.then(|| format!("<{}>", unescape(written)))
             };
-            let finding =
-                report.context(facts.source.line_of(node.start), first_line, false, false);
+            let finding = report.context(facts.source.line_of(node.start), first_line);
             if first_line.len() == whole.len() {
                 finding.range(facts.column_of(node.start), utf16_len(whole));
                 if let Some(link) = rewritten
@@ -376,8 +374,6 @@ impl Rule for Md059 {
             let finding = report.context(
                 facts.source.line_of(start),
                 &facts.source.text[start - 1..=end].replace('\n', " "),
-                false,
-                false,
             );
             if !text.contains('\n') {
                 finding.range(facts.column_of(start), utf16_len(text));

@@ -118,10 +118,12 @@ impl Report {
         })
     }
 
-    pub fn context(&mut self, line: usize, context: &str, start: bool, end: bool) -> &mut Finding {
-        let finding = self.add(line);
-        finding.context = Some(ellipsify(context, start, end));
-        finding
+    pub fn context(&mut self, line: usize, text: &str) -> &mut Finding {
+        self.context_keeping(line, text, Kept::Head)
+    }
+
+    pub fn context_keeping(&mut self, line: usize, text: &str, kept: Kept) -> &mut Finding {
+        self.add(line).context(shortened(text, kept))
     }
 }
 
@@ -165,9 +167,16 @@ impl Finding {
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum Kept {
+    Head,
+    Tail,
+    Both,
+}
+
 const ELLIPSIS_LIMIT: usize = 30;
 
-pub fn ellipsify(text: &str, start: bool, end: bool) -> String {
+fn shortened(text: &str, kept: Kept) -> String {
     let head = |count: usize| {
         text.char_indices()
             .nth(count)
@@ -179,16 +188,15 @@ pub fn ellipsify(text: &str, start: bool, end: bool) -> String {
             .map_or(text, |(at, _)| &text[at..])
     };
     if text.len() <= ELLIPSIS_LIMIT || head(ELLIPSIS_LIMIT).len() == text.len() {
-        text.to_owned()
-    } else if start && end {
-        format!(
+        return text.to_owned();
+    }
+    match kept {
+        Kept::Head => format!("{}...", head(ELLIPSIS_LIMIT)),
+        Kept::Tail => format!("...{}", tail(ELLIPSIS_LIMIT)),
+        Kept::Both => format!(
             "{}...{}",
             head(ELLIPSIS_LIMIT / 2),
             tail(ELLIPSIS_LIMIT / 2)
-        )
-    } else if end {
-        format!("...{}", tail(ELLIPSIS_LIMIT))
-    } else {
-        format!("{}...", head(ELLIPSIS_LIMIT))
+        ),
     }
 }

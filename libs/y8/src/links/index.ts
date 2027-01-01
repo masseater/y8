@@ -5,5 +5,5 @@ export {
   linksOf,
   localTargetOf,
 } from "./destinations.ts";
-export { directoryOf, joinPath, normalized } from "./link-target.ts";
+export { normalized } from "./link-target.ts";
 export { linksIn } from "./links-in.ts";

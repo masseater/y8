@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use tracing::{debug_span, info_span};
+use tracing::info_span;
 use vpa_lintframe::{Call, File, Meta};
 use y8_core::Document;
 
@@ -31,7 +31,6 @@ struct Asked {
 impl Asked {
     fn check(&self, facts: &Facts<'_>) -> Vec<Finding> {
         let mut report = Report::default();
-        let _rule = debug_span!("y8.rule", "y8.rule.id" = self.builtin.id).entered();
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.rule.check(facts, &mut report);
         }));

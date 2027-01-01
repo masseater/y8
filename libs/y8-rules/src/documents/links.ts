@@ -75,7 +75,7 @@ const textEndOf = (node: MarkdownNode): number =>
 
 const forwardSlashed = (context: RuleContext, node: MarkdownNode): Option.Option<Fix> => {
   const textEnd = textEndOf(node);
-  const rest = context.textOf({ ...node, start: textEnd });
+  const rest = context.textOf({ start: textEnd, end: node.end });
   return Option.gen(function* fix() {
     const destination = yield* internalDestinationOf(node);
     const [opening] = yield* Str.match(LINK_DESTINATION_START)(rest);

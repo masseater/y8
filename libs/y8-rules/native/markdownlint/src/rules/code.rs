@@ -3,7 +3,7 @@ use y8_core::Tag;
 
 use super::blank_lines::{blank_line_above, blank_line_below};
 use crate::facts::{CodeSpan, Facts, utf16_len};
-use crate::rule::{Builtin, Report, Rule, rule};
+use crate::rule::{Builtin, Kept, Report, Rule, rule};
 
 rule!(
     Md014,
@@ -115,7 +115,7 @@ impl Rule for Md014 {
                 let dollar = command.start + command.lead;
                 let column = facts.column_of(command.start) + command.lead;
                 report
-                    .context(command.line, command.text, false, false)
+                    .context(command.line, command.text)
                     .range(column, command.length)
                     .replace(dollar, dollar + command.length, "");
             }
@@ -197,11 +197,10 @@ impl Rule for Md038 {
                 }
                 let length = utf16_len(&facts.source.text[start..end]);
                 report
-                    .context(
+                    .context_keeping(
                         facts.source.line_of(at),
                         &full.replace('\n', " "),
-                        at_start,
-                        !at_start,
+                        if at_start { Kept::Head } else { Kept::Tail },
                     )
                     .range(facts.column_of(start), length)
                     .replace(start, end, "")
@@ -222,7 +221,7 @@ impl Rule for Md040 {
             let info = words.next().unwrap_or("");
             let meta = words.next().map_or("", str::trim);
             if info.is_empty() {
-                report.context(block.first, text, false, false);
+                report.context(block.first, text);
             } else if !allowed.is_empty() && !allowed.iter().any(|a| a == info) {
                 report
                     .add(block.first)

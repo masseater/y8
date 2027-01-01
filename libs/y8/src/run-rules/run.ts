@@ -1,7 +1,7 @@
 import { once } from "@r_masseater/quinvaro";
 import type { mergeOutcomes } from "@r_masseater/vpa";
 import type { defineLinter } from "@r_masseater/vpa-lintframe";
-import { Array as Arr, Option, String as Str, Struct, pipe } from "effect";
+import { Array as Arr, Option, Predicate, String as Str, Struct, pipe } from "effect";
 import type { Effect } from "effect";
 
 import type { Document, Fix, Handler, MarkdownNode, ToolError, VisitKey } from "#/native/index.ts";
@@ -98,15 +98,6 @@ const columnOf = (
     Option.getOrUndefined,
   );
 
-const messageOf = (report: Report): string =>
-  pipe(
-    Option.fromNullishOr(report.detail),
-    Option.match({
-      onNone: () => report.message,
-      onSome: (detail) => `${report.message} [${detail}]`,
-    }),
-  );
-
 /** @hime5 y8.run.reported */
 interface Reported {
   readonly rule: string;
@@ -136,6 +127,7 @@ const findingsOf = (
     Arr.map(({ rule, report }): Finding => {
       const position = pipe(
         Option.fromNullishOr(report.node),
+        Option.filter(() => Predicate.isUndefined(report.line)),
         Option.map((node) => document.positionOf(node.start)),
       );
       const line = pipe(
@@ -152,9 +144,8 @@ const findingsOf = (
         file: path,
         line,
         rule,
-        message: messageOf(report),
+        message: report.message,
         column: columnOf(report, position),
-        length: report.length,
         fix: placed.get(report.fix),
       };
     }),

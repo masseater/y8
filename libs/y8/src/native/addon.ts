@@ -48,10 +48,7 @@ export interface Native {
     paths: readonly string[],
     options: ReadOptions,
   ) => readonly ReadOutput[];
-  readonly parseTexts: (
-    files: readonly SourceFile[],
-    options: ReadOptions,
-  ) => readonly ReadOutput[];
+  readonly parseTexts: (files: readonly SourceFile[]) => readonly ReadOutput[];
   readonly startSpans: () => void;
   readonly takeSpans: () => string;
   readonly readText: (root: string, path: string) => string | null;

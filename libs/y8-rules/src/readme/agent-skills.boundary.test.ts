@@ -13,10 +13,13 @@ const RULE = "readme/agent-skills";
 const MESSAGE =
   'The README does not say how to load the agent skills of the package; tell readers to add `permissions: { "@scope/demo": { skills: true } }` to `pnpm-workspace.yaml`';
 
-const messagesFor = Effect.fn(function* messagesFor(text: string) {
+/** @hime5 y8-rules.test.agent-skills.manifest */
+const MANIFEST = '{ "name": "@scope/demo", "files": ["dist", "skills"] }';
+
+const messagesFor = Effect.fn(function* messagesFor(text: string, manifest: string) {
   const findings = yield* lintFiles(y8(), {
     files: {
-      "package.json": `{ "name": "@scope/demo", "files": ["dist", "skills"] }`,
+      "package.json": manifest,
       "skills/demo/SKILL.md": "---\nname: demo\ndescription: Demonstrates.\n---\n\n# demo\n",
       "README.md": `# @scope/demo\n\nDemo does one thing.\n\n${text}\n`,
     },
@@ -53,7 +56,7 @@ layer(nodeServices)("a README with the setting", (it) => {
     },
   ])("a README that shows the setting in $name says how to load the skills", ({ text }) =>
     Effect.gen(function* told() {
-      const messages = yield* messagesFor(text);
+      const messages = yield* messagesFor(text, MANIFEST);
 
       expect(messages).toStrictEqual([]);
     }),
@@ -95,9 +98,31 @@ layer(nodeServices)("a README without the setting", (it) => {
     },
   ])("a README with $name does not say how to load the skills", ({ text }) =>
     Effect.gen(function* untold() {
-      const messages = yield* messagesFor(text);
+      const messages = yield* messagesFor(text, MANIFEST);
 
       expect(messages).toStrictEqual([MESSAGE]);
+    }),
+  );
+});
+
+layer(nodeServices)("which skills a package ships", (it) => {
+  it.effect.each([
+    { name: "without files", manifest: '{ "name": "@scope/demo" }', expected: [MESSAGE] },
+    {
+      name: "whose files hold the skills",
+      manifest: '{ "name": "@scope/demo", "files": ["skills"] }',
+      expected: [MESSAGE],
+    },
+    {
+      name: "whose files leave the skills out",
+      manifest: '{ "name": "@scope/demo", "files": ["dist"] }',
+      expected: [],
+    },
+  ])("a package $name", ({ manifest, expected }) =>
+    Effect.gen(function* shipped() {
+      const messages = yield* messagesFor("It reads a file.", manifest);
+
+      expect(messages).toStrictEqual(expected);
     }),
   );
 });

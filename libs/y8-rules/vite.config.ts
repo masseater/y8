@@ -1,7 +1,6 @@
-import { DEPENDENCY_SECTION, SCRIPT_EXTENSIONS, TEST_FILE_MARKER } from "@r_masseater/glossary";
+import { DEPENDENCY_SECTION } from "@r_masseater/glossary";
 import { addonTest, addonTasks } from "@r_masseater/msch/addon-tasks";
 import { library } from "@r_masseater/msch/library";
-import { Array as Arr, pipe } from "effect";
 import { defineConfig } from "vite-plus";
 
 /** @hime5 y8-rules.vite-config.download-env */
@@ -31,10 +30,6 @@ export default defineConfig({
   pack: await library({ directory: import.meta.dirname }),
   test: {
     isolate: false,
-    include: pipe(
-      SCRIPT_EXTENSIONS,
-      Arr.map((extension) => `src/**/*${TEST_FILE_MARKER}${extension}`),
-    ),
     testTimeout: 600_000,
   },
 });

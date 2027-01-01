@@ -77,7 +77,7 @@ pub struct TextInput {
 
 #[napi]
 #[must_use]
-pub fn parse_texts(files: Vec<TextInput>, options: ReadOptions) -> Vec<FileOutput> {
+pub fn parse_texts(files: Vec<TextInput>) -> Vec<FileOutput> {
     let span = info_span!("y8.parse_texts", "y8.files" = files.len());
     files
         .into_par_iter()
@@ -85,7 +85,7 @@ pub fn parse_texts(files: Vec<TextInput>, options: ReadOptions) -> Vec<FileOutpu
             let _entered = span.enter();
             FileOutput {
                 text: None,
-                ..output_of(path, text, options.tree)
+                ..output_of(path, text, true)
             }
         })
         .collect()

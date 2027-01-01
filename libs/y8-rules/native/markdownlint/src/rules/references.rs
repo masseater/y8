@@ -3,7 +3,7 @@ use std::cell::LazyCell;
 use y8_core::Tag;
 
 use crate::facts::{Facts, definition_label, utf16_len};
-use crate::rule::{Builtin, Report, Rule, ellipsify, rule};
+use crate::rule::{Builtin, Report, Rule, rule};
 
 rule!(
     Md052,
@@ -76,9 +76,8 @@ impl Rule for Md053 {
         let mut emit = |line: usize, detail: String| {
             let text = facts.source.line(line);
             let finding = report
-                .add(line)
+                .context(line, text)
                 .detail(detail)
-                .context(ellipsify(text, false, false))
                 .range(1, utf16_len(text));
             let indent = text.bytes().take(3).take_while(|&byte| byte == b' ');
             let written = &text[indent.count()..];

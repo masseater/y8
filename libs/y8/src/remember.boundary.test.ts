@@ -16,7 +16,7 @@ import {
 } from "effect";
 import { expect } from "vite-plus/test";
 
-import { codeTextOf, defineRule, y8 } from "./index.ts";
+import { defineRule, y8 } from "./index.ts";
 import type { Linted } from "./lint.test.fixture.ts";
 import { lint } from "./lint.ts";
 
@@ -194,7 +194,7 @@ const ruleNoting: Plan["ruleNoting"] = (note) =>
       note(context.filename);
       return {
         code: (node): void => {
-          context.report({ node, message: seenBy(context, codeTextOf(context)(node)) });
+          context.report({ node, message: seenBy(context, node.data.text) });
         },
       };
     },

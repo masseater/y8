@@ -1,4 +1,4 @@
-import { Array as Arr, Predicate, String as Str, pipe } from "effect";
+import { Array as Arr, Option, Predicate, String as Str, pipe } from "effect";
 import { parseFragment } from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 
@@ -6,21 +6,26 @@ import { TAG, descendants } from "#/native/index.ts";
 import type { MarkdownNode } from "#/native/index.ts";
 import type { RuleContext } from "#/run-rules/index.ts";
 
-const isBadge = (node: MarkdownNode): boolean =>
-  node.type === TAG.paragraph &&
-  pipe(
-    descendants(node),
-    Arr.some((child) => child.type === TAG.image),
-  ) &&
-  pipe(
-    descendants(node),
-    Arr.every((child) =>
-      pipe(
-        [TAG.image, TAG.link, TAG.text, TAG.softBreak],
-        Arr.some((type) => type === child.type),
-      ),
-    ),
+const isImage = (node: MarkdownNode): boolean => node.type === TAG.image;
+
+const isInBadge = (node: MarkdownNode): boolean => {
+  if (node.type === TAG.text) {
+    return (
+      Str.isEmpty(Str.trim(node.data.text)) ||
+      Option.exists(Option.fromNullishOr(node.parent), isImage)
+    );
+  }
+  return isImage(node) || node.type === TAG.link || node.type === TAG.softBreak;
+};
+
+const isBadge = (node: MarkdownNode): boolean => {
+  const inside = descendants(node);
+  return (
+    node.type === TAG.paragraph &&
+    pipe(inside, Arr.some(isImage)) &&
+    pipe(inside, Arr.every(isInBadge))
   );
+};
 
 const isBlankText = (node: DefaultTreeAdapterTypes.ChildNode): boolean =>
   node.nodeName === "#text" && "value" in node && Str.isEmpty(Str.trim(node.value));
@@ -54,5 +59,5 @@ export const isImageBlock =
 
 export const leadingBlocks = (context: RuleContext): readonly MarkdownNode[] => {
   const isShown = Predicate.not(isHtmlComments(context));
-  return pipe(context.root.children, Arr.filter(isShown), Arr.dropWhile(isBadge));
+  return pipe(context.root.children, Arr.filter(isShown), Arr.dropWhile(isImageBlock(context)));
 };

@@ -1,5 +1,5 @@
-import { afterPrefix, ancestors, below, stringsIn, trimSlashes } from "@r_masseater/quinvaro";
-import { joinPath, normalized } from "@r_masseater/y8";
+import { afterPrefix, ancestors, below, join, stringsIn, trimSlashes } from "@r_masseater/quinvaro";
+import { normalized } from "@r_masseater/y8";
 import { Array as Arr, Option, Predicate, String as Str, pipe } from "effect";
 import { Minimatch } from "minimatch";
 
@@ -140,10 +140,7 @@ const linesOf = (
   manifest: PackageManifest,
 ): Option.Option<readonly Line[]> => {
   const pathOf = (entry: string): Option.Option<string> =>
-    pipe(
-      normalized(lineOf(entry).glob.pattern),
-      Option.map((path) => joinPath(manifest.directory, path)),
-    );
+    pipe(normalized(lineOf(entry).glob.pattern), Option.map(join(manifest.directory)));
   const isDirectory = (path: string): boolean => Arr.isReadonlyArrayNonEmpty(filesUnder(path));
   const isFile = (entry: string): boolean =>
     !lineOf(entry).onlyDirectories &&

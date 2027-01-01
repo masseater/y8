@@ -12,9 +12,8 @@ import {
 } from "@r_masseater/y8";
 import { Array as Arr, Option, String as Str, pipe } from "effect";
 
-import { FIRST_LINE } from "#/first-line.ts";
 import { titleRule } from "#/rule-builders/index.ts";
-import type { MarkdownNode, Rule, RuleContext } from "#/y8-types.ts";
+import type { MarkdownNode, Rule } from "#/y8-types.ts";
 
 import { nameOf, publishedManifest } from "./published-manifest.ts";
 
@@ -72,13 +71,11 @@ export const readmeSummary: Rule = defineRule({
         next,
         Option.exists(
           (node) =>
-            node.type === tag().paragraph &&
-            sentenceCount(plainText(context)(node)) <= SUMMARY_SENTENCES,
+            node.type === tag().paragraph && sentenceCount(plainText(node)) <= SUMMARY_SENTENCES,
         ),
       );
       if (!isSummary) {
         context.report({
-          line: FIRST_LINE,
           message: `Put a summary of at most ${String(SUMMARY_SENTENCES)} sentences right after the title`,
         });
       }
@@ -86,14 +83,12 @@ export const readmeSummary: Rule = defineRule({
   }),
 });
 
-const isDocsLink =
-  (context: RuleContext) =>
-  (node: MarkdownNode): boolean =>
-    node.type === tag().link &&
-    pipe(
-      externalDestinationOf(node),
-      Option.exists((destination) => namesDocs(destination) || namesDocs(plainText(context)(node))),
-    );
+const isDocsLink = (node: MarkdownNode): boolean =>
+  node.type === tag().link &&
+  pipe(
+    externalDestinationOf(node),
+    Option.exists((destination) => namesDocs(destination) || namesDocs(plainText(node))),
+  );
 
 /** @hime5 y8-rules.readme.usage */
 export const readmeUsage: Rule = defineRule({
@@ -108,10 +103,9 @@ export const readmeUsage: Rule = defineRule({
         nodes,
         Arr.some((node) => node.type === tag().codeBlock),
       );
-      const hasDocs = pipe(nodes, Arr.some(isDocsLink(context)));
+      const hasDocs = pipe(nodes, Arr.some(isDocsLink));
       if (Option.isSome(publishedManifest(context)) && !hasCode && !hasDocs) {
         context.report({
-          line: FIRST_LINE,
           message: "Add a usage example or a link to the documentation",
         });
       }

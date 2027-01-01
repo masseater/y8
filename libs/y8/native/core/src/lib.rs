@@ -3,9 +3,6 @@ mod reading;
 mod transfer;
 mod written;
 
-pub use document::{
-    Definition, Document, Kind, Kinds, LinkKind, Node, Source, Tag, Tree, UndefinedReference,
-    after_quotes,
-};
+pub use document::{Document, Kind, Kinds, LinkKind, Node, Source, Tag, Tree, after_quotes};
 pub use reading::read;
-pub use written::{Edit, Written};
+pub use written::{Edit, MARK, Written};

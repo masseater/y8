@@ -1,7 +1,7 @@
 use crate::document::{Kind, LinkKind, Source, Tree};
 
-pub const HEADER_WORDS: usize = 7;
-pub const NODE_WORDS: usize = 8;
+const HEADER_WORDS: usize = 6;
+const NODE_WORDS: usize = 8;
 const NONE: u32 = 0;
 
 const fn link_code(link: LinkKind) -> u32 {
@@ -120,7 +120,6 @@ pub fn encode(tree: &Tree, source: &Source) -> Vec<u8> {
         word(strings.spans.len() / 2),
         word(line_starts.len()),
         word(text.len()),
-        word(strings.blob.len()),
         word(yaml_start),
         word(yaml_end),
     ];
@@ -196,7 +195,7 @@ mod tests {
         let source = Source::new("---\na: 1\n---\n");
         let bytes = encode(&Tree::parse(&source.text, source.body_start), &source);
         let all = words(&bytes);
-        assert_eq!(&all[..HEADER_WORDS], &[1, 0, 4, 13, 0, 4, 8]);
+        assert_eq!(&all[..HEADER_WORDS], &[1, 0, 4, 13, 4, 8]);
         let lines = HEADER_WORDS + NODE_WORDS;
         assert_eq!(&all[lines..][..4], &[0, 4, 9, 13]);
         assert_eq!(&bytes[(lines + 4) * 4..][..13], b"---\na: 1\n---\n");

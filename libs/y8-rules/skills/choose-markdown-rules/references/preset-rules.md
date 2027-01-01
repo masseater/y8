@@ -1,6 +1,6 @@
 # Rules of the recommended preset
 
-`recommended(options)` from `@r_masseater/y8-rules` extends the configs `markdownlint()`, `markdownStyle()`, `documents()` and `readme()`.
+`recommended()` from `@r_masseater/y8-rules` extends the configs `markdownlint()`, `markdownStyle()`, `documents()` and `readme()`.
 
 ## `markdownlint/*` settings
 
@@ -9,12 +9,13 @@ An entry of your own for one of these rules replaces its options, so repeat the 
 
 Every other markdownlint rule keeps markdownlint's default and is on.
 Two rules treat footnotes differently from markdownlint: `markdownlint/MD052` also reports a reference such as `[^1]` that has no definition, and `--fix` keeps an unused definition that `markdownlint/MD053` reports, since deleting it would lose its text when only the label is misspelled.
+A finding about layout has no correction where the correction would change the structure of the document, such as moving a paragraph out of its list item.
 
 ## `docs/*`, on for every file
 
 | Rule                      | Reports                                                                                                                      |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `docs/link-target-exists` | a relative link or image whose target is not a file git lists                                                                |
+| `docs/link-target-exists` | a relative link or image whose target is neither a file git lists nor a directory that holds one                             |
 | `docs/link-forward-slash` | a link path with `\`; `--fix` corrects it except in a reference link or next to an escaped character                         |
 | `docs/source-reference`   | a `github:` or `npm:` link that is in neither of the forms below                                                             |
 | `docs/no-local-path`      | a line with a path inside a home directory under `/home`, `/Users` or `C:\Users`                                             |

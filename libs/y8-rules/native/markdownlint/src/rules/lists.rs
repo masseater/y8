@@ -71,14 +71,6 @@ const fn style_of(marker: u8) -> &'static str {
     }
 }
 
-fn marker_of(style: &str) -> &'static str {
-    match style {
-        "dash" => "-",
-        "plus" => "+",
-        _ => "*",
-    }
-}
-
 fn move_item(
     facts: &Facts<'_>,
     finding: &mut Finding,
@@ -112,11 +104,11 @@ fn widens_quote_mark(facts: &Facts<'_>, item: &Item, added: usize) -> bool {
             .is_some_and(|(_, spaces)| spaces.len() + added > 1)
 }
 
-fn different_style(style: &str) -> &'static str {
-    match style {
-        "dash" => "plus",
-        "plus" => "asterisk",
-        _ => "dash",
+const fn different_marker(marker: u8) -> u8 {
+    match marker {
+        b'-' => b'+',
+        b'+' => b'*',
+        _ => b'-',
     }
 }
 
@@ -124,11 +116,11 @@ impl Rule for Md004 {
     fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         let mut everywhere = match self.style {
             BulletStyle::Consistent | BulletStyle::Sublist => None,
-            BulletStyle::Asterisk => Some("asterisk"),
-            BulletStyle::Plus => Some("plus"),
-            BulletStyle::Dash => Some("dash"),
+            BulletStyle::Asterisk => Some(b'*'),
+            BulletStyle::Plus => Some(b'+'),
+            BulletStyle::Dash => Some(b'-'),
         };
-        let mut nesting_styles: Vec<Option<&'static str>> = Vec::new();
+        let mut nesting_styles: Vec<Option<u8>> = Vec::new();
         for list in facts.lists().iter().filter(|l| !l.ordered) {
             let nesting = facts
                 .tree
@@ -136,7 +128,7 @@ impl Rule for Md004 {
                 .filter(|(_, n)| matches!(n.kind, Kind::List { .. }))
                 .count();
             for item in &list.items {
-                let actual = style_of(facts.source.text.as_bytes()[item.marker]);
+                let actual = facts.source.text.as_bytes()[item.marker];
                 let expected = if matches!(self.style, BulletStyle::Sublist) {
                     if nesting_styles.len() <= nesting {
                         nesting_styles.resize(nesting + 1, None);
@@ -144,7 +136,7 @@ impl Rule for Md004 {
                     if nesting_styles[nesting].is_none() {
                         let previous = nesting.checked_sub(1).and_then(|n| nesting_styles[n]);
                         nesting_styles[nesting] = Some(if previous == Some(actual) {
-                            different_style(actual)
+                            different_marker(actual)
                         } else {
                             actual
                         });
@@ -153,10 +145,12 @@ impl Rule for Md004 {
                 } else {
                     *everywhere.get_or_insert(actual)
                 };
-                if let Some(finding) = report.expected(item.line, expected, actual) {
+                if let Some(finding) =
+                    report.expected(item.line, style_of(expected), style_of(actual))
+                {
                     finding
                         .range(facts.column_of(item.marker), 1)
-                        .replace(item.marker, item.marker + 1, marker_of(expected))
+                        .replace(item.marker, item.marker + 1, char::from(expected))
                         .keeping_meaning();
                 }
             }

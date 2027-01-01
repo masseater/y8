@@ -10,17 +10,19 @@ const COMMENT_END: &str = "-->";
 pub fn comments(text: &str) -> impl Iterator<Item = (usize, usize)> {
     let mut at = 0;
     std::iter::from_fn(move || {
-        let start = at + memmem::find(&text.as_bytes()[at..], b"<!--")?;
-        let content = start + "<!--".len();
-        at = content + memmem::find(&text.as_bytes()[content..], b"-->")? + "-->".len();
+        let start = at + memmem::find(&text.as_bytes()[at..], COMMENT_BEGIN.as_bytes())?;
+        let content = start + COMMENT_BEGIN.len();
+        at = content
+            + memmem::find(&text.as_bytes()[content..], COMMENT_END.as_bytes())?
+            + COMMENT_END.len();
         Some((start, at))
     })
 }
 
 pub fn is_comment(text: &str) -> bool {
     text.trim_end_matches('\n')
-        .strip_prefix("<!--")
-        .and_then(|text| text.strip_suffix("-->"))
+        .strip_prefix(COMMENT_BEGIN)
+        .and_then(|text| text.strip_suffix(COMMENT_END))
         .is_some_and(|comment| {
             !comment.starts_with('>') && !comment.starts_with("->") && !comment.ends_with('-')
         })
@@ -29,14 +31,14 @@ pub fn is_comment(text: &str) -> bool {
 pub fn without_comments(line: &str) -> String {
     let mut rest = line.to_owned();
     loop {
-        match (rest.find("<!--"), rest.find("-->")) {
+        match (rest.find(COMMENT_BEGIN), rest.find(COMMENT_END)) {
             (Some(start), Some(end)) if start < end => {
-                rest.drain(start..end + 3);
+                rest.drain(start..end + COMMENT_END.len());
             }
             (Some(start), None) => rest.truncate(start),
             (start, Some(_)) => {
-                let last = rest[..start.unwrap_or(rest.len())].rfind("-->");
-                rest.drain(..last.map_or(0, |last| last + 3));
+                let last = rest[..start.unwrap_or(rest.len())].rfind(COMMENT_END);
+                rest.drain(..last.map_or(0, |last| last + COMMENT_END.len()));
             }
             (None, None) => return rest,
         }

@@ -7,7 +7,7 @@ pub struct Edit {
     pub text: String,
 }
 
-const MARK: char = '\u{feff}';
+pub const MARK: char = '\u{feff}';
 
 struct LineStart {
     read: usize,

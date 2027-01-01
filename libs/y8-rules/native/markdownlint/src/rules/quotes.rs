@@ -98,7 +98,7 @@ impl Rule for Md027 {
                     continue;
                 }
                 let finding = report
-                    .context(line, facts.source.line(line), false, false)
+                    .context(line, facts.source.line(line))
                     .range(facts.column_of(ws_start), at - ws_start);
                 if let Some(&block) = blocks.get(&at) {
                     move_block(facts, finding, block, (ws_start, at), "");

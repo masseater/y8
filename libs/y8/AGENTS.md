@@ -7,3 +7,4 @@ This workspace is the Markdown linter without rules. It reads the files git list
 - A run with no rule turned on fails with `有効なルールが 0 個`.
 - Give Rust code tracing spans. `callAddon` records them in the trace of the check, and spans below `info` are left out.
 - Build the addon with `vp run native`. The tests depend on that task.
+- `native/core/tests/fixtures/github-dollar-signs.json` was recorded from the HTML GitHub gives for each document. Documents where y8 differs on purpose are left out: `$$` blocks over several lines, which a fix must not take for Markdown, code between dollar signs, bare URLs and HTML.
