@@ -32,7 +32,8 @@
   "imports": {
     "#/*": "./src/*",
     "#agnix-rule-ids": "./native/agnix/src/rule-ids.json",
-    "#native": "./native/node/plugin.ts"
+    "#native": "./native/node/plugin.ts",
+    "#package.json": "./package.json"
   },
   "exports": {
     ".": "./src/index.ts",
@@ -55,6 +56,7 @@
     "@effect/platform-node": "catalog:",
     "@effect/sql-sqlite-node": "catalog:",
     "@effect/vitest": "catalog:",
+    "@r_masseater/node-repo": "catalog:",
     "@r_masseater/quinvaro": "catalog:",
     "@r_masseater/vpa": "catalog:",
     "@r_masseater/vpa-lintframe": "catalog:",

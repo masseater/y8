@@ -1,7 +1,7 @@
 use napi_derive::napi;
 use tracing::info_span;
 
-use y8_core::{Edit, Written, utf16_len};
+use y8_core::{Edit, Written};
 
 #[napi(object)]
 pub struct Fix {
@@ -20,7 +20,8 @@ const MARK: char = '\u{feff}';
 
 fn units_before(written: &str, offset: usize) -> u32 {
     let before = &written[..written.floor_char_boundary(offset)];
-    utf16_len(before.strip_prefix(MARK).unwrap_or(before)) as u32
+    let read = before.strip_prefix(MARK).unwrap_or(before);
+    read.encode_utf16().count() as u32
 }
 
 #[napi]
