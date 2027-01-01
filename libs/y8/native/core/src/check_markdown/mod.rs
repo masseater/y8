@@ -23,7 +23,6 @@ use rule::Cache;
 pub struct Diagnostic {
     pub line: usize,
     pub rule: usize,
-    pub rule_names: &'static [&'static str],
     pub description: &'static str,
     pub detail: Option<String>,
     pub context: Option<String>,
@@ -46,7 +45,7 @@ impl Linter {
         let mut found: Vec<(usize, Finding)> = Vec::new();
         for (index, (rule, options)) in self.rules.iter().enumerate() {
             let mut report = Report::default();
-            let _rule = debug_span!("y8.rule", "y8.rule.id" = rule.meta().id()).entered();
+            let _rule = debug_span!("y8.rule", "y8.rule.id" = rule.meta().id).entered();
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 rule.check(
                     &Context {
@@ -72,18 +71,14 @@ impl Linter {
         });
         found
             .into_iter()
-            .map(|(index, finding)| {
-                let meta = self.rules[index].0.meta();
-                Diagnostic {
-                    line: finding.line + 1,
-                    rule: index,
-                    rule_names: meta.names,
-                    description: meta.description,
-                    detail: finding.detail,
-                    context: finding.context.filter(|c| !c.is_empty()),
-                    range: finding.range,
-                    fix: finding.fix,
-                }
+            .map(|(index, finding)| Diagnostic {
+                line: finding.line + 1,
+                rule: index,
+                description: self.rules[index].0.meta().description,
+                detail: finding.detail,
+                context: finding.context.filter(|c| !c.is_empty()),
+                range: finding.range,
+                fix: finding.fix,
             })
             .collect()
     }

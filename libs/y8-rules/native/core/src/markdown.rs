@@ -13,7 +13,7 @@ pub fn described() -> Vec<Meta> {
         .map(|rule| {
             let meta = rule.meta();
             Meta {
-                name: Cow::Borrowed(meta.id()),
+                name: Cow::Borrowed(meta.id),
                 description: Cow::Borrowed(meta.description),
                 reads_other_files: false,
             }
@@ -46,12 +46,12 @@ impl Markdown {
             .iter()
             .enumerate()
             .filter_map(|(place, call)| {
-                let rule = known.iter().find(|rule| rule.meta().id() == call.name)?;
+                let rule = known.iter().find(|rule| rule.meta().id == call.name)?;
                 Some((place, (*rule, call.options.clone())))
             })
             .unzip();
         Self {
-            names: known.iter().map(|rule| rule.meta().id()).collect(),
+            names: known.iter().map(|rule| rule.meta().id).collect(),
             linter: (!rules.is_empty()).then(|| Linter::new(rules)),
             calls: places,
         }

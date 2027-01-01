@@ -15,41 +15,15 @@ use super::lists::lists;
 use y8_core::utf16_len;
 use y8_core::{Context, Kind, LineCursor, LineSet, Report, Rule, RuleMeta, Spans, Tag};
 
-rule!(
-    Md009,
-    ["MD009", "no-trailing-spaces"],
-    "Trailing spaces",
-    ["whitespace"]
-);
-rule!(
-    Md010,
-    ["MD010", "no-hard-tabs"],
-    "Hard tabs",
-    ["whitespace", "hard_tab"]
-);
-rule!(
-    Md011,
-    ["MD011", "no-reversed-links"],
-    "Reversed link syntax",
-    ["links"]
-);
-rule!(
-    Md012,
-    ["MD012", "no-multiple-blanks"],
-    "Multiple consecutive blank lines",
-    ["whitespace", "blank_lines"]
-);
-rule!(
-    Md013,
-    ["MD013", "line-length"],
-    "Line length",
-    ["line_length"]
-);
+rule!(Md009, "MD009", "Trailing spaces");
+rule!(Md010, "MD010", "Hard tabs");
+rule!(Md011, "MD011", "Reversed link syntax");
+rule!(Md012, "MD012", "Multiple consecutive blank lines");
+rule!(Md013, "MD013", "Line length");
 rule!(
     Md047,
-    ["MD047", "single-trailing-newline"],
-    "Files should end with a single newline character",
-    ["blank_lines"]
+    "MD047",
+    "Files should end with a single newline character"
 );
 
 fn code_content_lines(ctx: &Context<'_>) -> LineSet {

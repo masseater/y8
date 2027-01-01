@@ -10,7 +10,7 @@ fn defaults(names: &[&str]) -> Vec<Call> {
 }
 
 fn every_rule() -> Vec<Call> {
-    let names: Vec<&str> = builtin().iter().map(|rule| rule.meta().id()).collect();
+    let names: Vec<&str> = builtin().iter().map(|rule| rule.meta().id).collect();
     defaults(&names)
 }
 

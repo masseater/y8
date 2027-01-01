@@ -4,42 +4,16 @@ use super::move_block::move_block;
 use y8_core::utf16_len;
 use y8_core::{Context, Finding, Item, Kind, Kinds, List, Report, Rule, RuleMeta, Tag};
 
-rule!(
-    Md004,
-    ["MD004", "ul-style"],
-    "Unordered list style",
-    ["bullet", "ul"]
-);
+rule!(Md004, "MD004", "Unordered list style");
 rule!(
     Md005,
-    ["MD005", "list-indent"],
-    "Inconsistent indentation for list items at the same level",
-    ["bullet", "ul", "indentation"]
+    "MD005",
+    "Inconsistent indentation for list items at the same level"
 );
-rule!(
-    Md007,
-    ["MD007", "ul-indent"],
-    "Unordered list indentation",
-    ["bullet", "ul", "indentation"]
-);
-rule!(
-    Md029,
-    ["MD029", "ol-prefix"],
-    "Ordered list item prefix",
-    ["ol"]
-);
-rule!(
-    Md030,
-    ["MD030", "list-marker-space"],
-    "Spaces after list markers",
-    ["ol", "ul", "whitespace"]
-);
-rule!(
-    Md032,
-    ["MD032", "blanks-around-lists"],
-    "Lists should be surrounded by blank lines",
-    ["bullet", "ul", "ol", "blank_lines"]
-);
+rule!(Md007, "MD007", "Unordered list indentation");
+rule!(Md029, "MD029", "Ordered list item prefix");
+rule!(Md030, "MD030", "Spaces after list markers");
+rule!(Md032, "MD032", "Lists should be surrounded by blank lines");
 
 fn item(ctx: &Context<'_>, id: u32) -> Item {
     let bytes = ctx.source.text.as_bytes();
