@@ -463,3 +463,72 @@ impl Rule for Md032 {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::apply_fixes::{defaults, fixed, found};
+
+    #[test]
+    fn a_fix_moves_an_item_with_all_that_stands_in_it() {
+        for (names, written, expected) in [
+            (
+                &["MD007"][..],
+                "- a\n    - b\n\n        more of b\n",
+                "- a\n  - b\n\n      more of b\n",
+            ),
+            (
+                &["MD007"],
+                "- a\n    - b\n\n      ```sh\n        x\n      ```\n",
+                "- a\n  - b\n\n    ```sh\n      x\n    ```\n",
+            ),
+            (
+                &["MD007"],
+                "> - a\n>     - b\n>       > c\n>\n>       d\n",
+                "> - a\n>   - b\n>     > c\n>\n>     d\n",
+            ),
+            (
+                &["MD007"],
+                "- a\n    - b\n        - c\n          lazy\n  d\n",
+                "- a\n  - b\n    - c\n      lazy\n  d\n",
+            ),
+            (
+                &["MD030"],
+                "1.  a\n\n        code\n",
+                "1. a\n\n       code\n",
+            ),
+            (
+                &["MD030"],
+                "1.  a\n\n    ```go\n    {\n    \tb\n    }\n    ```\n",
+                "1. a\n\n   ```go\n   {\n   \tb\n   }\n   ```\n",
+            ),
+            (
+                &["MD030"],
+                "*   a\n\n    *   b\n\n        ```sh\n        x\n        ```\n",
+                "* a\n\n  * b\n\n    ```sh\n    x\n    ```\n",
+            ),
+            (
+                &["MD007", "MD030"],
+                "*   a\n    *   b\n        *   c\n\n*   d\n",
+                "* a\n  * b\n    * c\n\n* d\n",
+            ),
+            (&["MD029"], "9. a\n10. b\n\n    c\n", "1. a\n2. b\n\n   c\n"),
+            (
+                &["MD005"],
+                "1. a\n  2. b\n\n     c\n",
+                "1. a\n2. b\n\n   c\n",
+            ),
+        ] {
+            assert_eq!(
+                fixed(&defaults(names), written).as_deref(),
+                Some(expected),
+                "{names:?} {written:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_tab_after_a_marker_is_read_as_spaces() {
+        let found = found(&defaults(&["MD007"]), ">\t- a\n");
+        assert!(found[0].is_empty(), "{found:?}");
+    }
+}

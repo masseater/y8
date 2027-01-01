@@ -761,3 +761,14 @@ impl Rule for Md043 {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::apply_fixes::{defaults, found};
+
+    #[test]
+    fn a_tab_after_a_marker_is_read_as_spaces() {
+        let found = found(&defaults(&["MD023"]), "+\t# a\n");
+        assert!(found[0].is_empty(), "{found:?}");
+    }
+}

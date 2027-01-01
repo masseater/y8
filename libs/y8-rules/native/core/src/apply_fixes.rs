@@ -23,6 +23,11 @@ pub fn calls(rules: &[(&str, Value)]) -> Vec<Call> {
         .collect()
 }
 
+pub fn defaults(names: &[&str]) -> Vec<Call> {
+    let rules: Vec<(&str, Value)> = names.iter().map(|name| (*name, json!({}))).collect();
+    calls(&rules)
+}
+
 pub fn found(calls: &[Call], text: &str) -> Vec<Vec<Finding>> {
     let input = serde_json::from_value(json!({
         "root": "/",

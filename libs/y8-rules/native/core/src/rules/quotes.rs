@@ -152,3 +152,25 @@ impl Rule for Md028 {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::apply_fixes::{defaults, fixed};
+
+    #[test]
+    fn a_fix_moves_an_indented_block_with_all_its_lines() {
+        for (written, expected) in [
+            (">  - a\n>\n>        code\n", "> - a\n>\n>       code\n"),
+            (
+                ">  ```\n>    a\n> b\n>  ```\n",
+                "> ```\n>   a\n> b\n> ```\n",
+            ),
+        ] {
+            assert_eq!(
+                fixed(&defaults(&["MD027"]), written).as_deref(),
+                Some(expected),
+                "{written:?}"
+            );
+        }
+    }
+}

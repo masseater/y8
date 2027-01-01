@@ -6,8 +6,6 @@ mod rules;
 mod apply_fixes;
 #[cfg(test)]
 mod conformance;
-#[cfg(test)]
-mod fixing;
 
 use std::cell::LazyCell;
 

@@ -469,3 +469,76 @@ impl Rule for Md047 {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::apply_fixes::{calls, defaults, fixed};
+
+    #[test]
+    fn a_tab_that_indents_becomes_spaces_up_to_its_tab_stop() {
+        for (names, written, expected) in [
+            (
+                &["MD010"][..],
+                "- a\n\t- b\n\t\t- c\n",
+                "- a\n    - b\n        - c\n",
+            ),
+            (
+                &["MD010", "MD007"],
+                "- a\n\t- b\n\t\t- c\n",
+                "- a\n  - b\n    - c\n",
+            ),
+            (
+                &["MD010", "MD030"],
+                "1.\ta\n\n\tmore\n\n2.\tb\n",
+                "1. a\n\n   more\n\n2. b\n",
+            ),
+            (&["MD010"], ">\t- a\n>\t- b\n", ">   - a\n>   - b\n"),
+            (&["MD010"], "a\tb\n\n\t\tc\td\n", "a b\n\n     c d\n"),
+            (&["MD010"], "a\t\t\nb \t\n", "a\nb\n"),
+            (&["MD010"], "a  \t\nb\t  \nc\n", "a\nb  \nc\n"),
+            (&["MD010"], "```\na\t\n```\n", "```\na \n```\n"),
+            (
+                &["MD010"],
+                "```md\n- a\n\t```\n\tb\n```\n",
+                "```md\n- a\n    ```\n b\n```\n",
+            ),
+            (
+                &["MD010"],
+                "- a\n\n\t```make\n\tall:\n\t\techo\n\t```\n",
+                "- a\n\n    ```make\n    all:\n     echo\n    ```\n",
+            ),
+            (
+                &["MD010"],
+                "<ul>\n\t<li>\n\t\ta\n</ul>\n",
+                "<ul>\n <li>\n  a\n</ul>\n",
+            ),
+        ] {
+            assert_eq!(
+                fixed(&defaults(names), written).as_deref(),
+                Some(expected),
+                "{names:?} {written:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_line_break_of_spaces_stays() {
+        for (br_spaces, written, expected) in [
+            (2, "a    \nb   \n", "a  \nb\n"),
+            (3, "a    \nb  \n", "a   \nb\n"),
+            (0, "a  \nb  \n", "a  \nb\n"),
+        ] {
+            assert_eq!(
+                fixed(
+                    &calls(&[("MD009", json!({ "br_spaces": br_spaces }))]),
+                    written
+                )
+                .as_deref(),
+                Some(expected),
+                "{br_spaces}"
+            );
+        }
+    }
+}
