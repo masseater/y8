@@ -2,8 +2,8 @@ use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::ops::Range;
 
+use super::kind::Kind;
 use super::source::after_quotes;
-use super::tree::Kind;
 
 const DISPLAY: &str = "$$";
 const BLOCK_OPENING: &[u8] = b"<?";

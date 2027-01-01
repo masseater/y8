@@ -1,9 +1,11 @@
+mod kind;
 mod math;
 mod source;
 mod tree;
 
+pub use kind::{Kind, Kinds, LinkKind, Tag};
 pub use source::{Source, after_quotes};
-pub use tree::{Definition, Kind, Kinds, LinkKind, Node, Tag, Tree, UndefinedReference};
+pub use tree::{Definition, Node, Tree, UndefinedReference};
 
 use tracing::info_span;
 
