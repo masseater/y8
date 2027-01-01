@@ -12,8 +12,6 @@ The official rules for the Markdown linter [`@r_masseater/y8`](https://www.npmjs
 
 ## Usage
 
-Requires Node.js 26.13.1 or later and Vite+ 1.10 or later.
-
 ```sh
 vp add -D @r_masseater/y8 @r_masseater/y8-rules
 ```
@@ -40,8 +38,6 @@ vp run y8 --fix
 
 `--fix` corrects what markdownlint corrects, except an unused footnote definition, and the backslashes that `docs/link-forward-slash` reports in a destination written inside the link; in a reference link such as `[text][label]`, or where the destination has an escaped character, they are only reported.
 A finding about layout has no correction where the correction would change the structure of the document, such as moving a paragraph out of its list item.
-
-`recommended()` turns on the markdownlint rules, with settings for prose that keeps one sentence per line, the `docs/*` rules for every file and the `readme/*` rules for each `README.md`. `markdownlint()`, `markdownStyle()`, `documents()`, `readme()` and `agnix()` give the parts on their own. `bannedHeading`, `maxLines`, `noShouting`, `noTimeSensitive` and `titleRule` build rules of your own.
 
 ## Skills
 
