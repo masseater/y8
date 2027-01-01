@@ -350,6 +350,11 @@ fn leaf_kind(event: Event<'_>) -> Kind {
     }
 }
 
+fn marker_at(text: &str, start: usize) -> usize {
+    let written = &text[start..];
+    start + written.len() - written.trim_start_matches([' ', '\t', '\n', '>']).len()
+}
+
 fn text_unlike_source<'event>(event: &'event Event<'_>, written: &str) -> Option<&'event str> {
     match event {
         Event::Text(text) | Event::Code(text) => {
@@ -498,6 +503,10 @@ impl Tree {
                     in_math = true;
                 }
                 Event::Start(tag) => {
+                    let range = match tag {
+                        Start::List(_) | Start::Item => marker_at(body, range.start)..range.end,
+                        _ => range,
+                    };
                     let kind = container(tag, body, &range);
                     let opened = push(&mut nodes, &stack, kind, range);
                     stack.push(opened);
@@ -711,7 +720,7 @@ fn hide_closings(line: &mut [u8]) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Kind, Tree};
+    use super::{Kind, Tag, Tree};
 
     #[test]
     fn tells_the_two_forms_of_a_heading_apart() {
@@ -779,6 +788,30 @@ mod tests {
                 .map(|(id, _)| tree.parsed_text(id))
                 .collect();
             assert_eq!(found, parsed, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_list_and_its_items_start_at_a_marker() {
+        for text in [
+            "- a\n\t- b\n\t- c\n",
+            "1.\ta\n\n\t- b\n\n\t\tc\n\t- d\n",
+            "> - a\n>\t- b\n",
+            "- a\n\n  \t+ b\n",
+            "- a\n  - b\n",
+            "  * a\n* b\n",
+        ] {
+            let tree = Tree::parse(text, 0);
+            let is_marker = |c: char| matches!(c, '-' | '+' | '*' | '1');
+            let markers = text.matches(is_marker).count();
+            assert_eq!(tree.of(Tag::ListItem).count(), markers, "{text:?}");
+            for (id, node) in tree.of([Tag::List, Tag::ListItem]) {
+                assert!(
+                    text[node.start..].starts_with(is_marker),
+                    "{text:?} {id} {}",
+                    node.start
+                );
+            }
         }
     }
 
