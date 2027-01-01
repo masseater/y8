@@ -344,7 +344,10 @@ export const linkTargetExists: Rule = defineRule({
 
 /** @hime5 y8-rules.general-rules.source-reference */
 export const sourceReference: Rule = defineRule({
-  meta: { description: "A github: or npm: link is written in the form msch refs can look up" },
+  meta: {
+    description:
+      "A github: or npm: link is written as github:<owner>/<repo>[/<path>][#<symbol>] or npm:<package>[@<version>]",
+  },
   create: (context) => ({
     document: (): void => {
       for (const node of linksOf(context)) {
