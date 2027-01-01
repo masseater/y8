@@ -126,7 +126,7 @@ impl Rule for Md034 {
         let mut labels = HashMap::new();
         let runs = facts
             .text_runs()
-            .into_iter()
+            .iter()
             .filter(|run| !facts.tree.inside(run.id, LINKED) && !closed.hold(run.start));
         for run in runs {
             let parent = run.parent;
@@ -148,7 +148,7 @@ impl Rule for Md034 {
                     continue;
                 }
                 let url = &text[s..e];
-                let finding = report.context(facts.source.line_of(s), url, false, false);
+                let finding = report.context(facts.source.line_of(s), url);
                 finding.range(facts.column_of(s), utf16_len(url));
                 if !url.to_lowercase().starts_with("www.") {
                     finding.replace(s, e, format!("<{url}>"));

@@ -28,16 +28,14 @@ export interface Section {
 
 const isHeading = (node: MarkdownNode): node is HeadingNode => node.type === TAG.heading;
 
-export const headingOf =
-  (context: RuleContext) =>
-  (node: HeadingNode): Heading => ({
-    node,
-    level: node.data.level,
-    text: plainText(context)(node),
-  });
+export const headingOf = (node: HeadingNode): Heading => ({
+  node,
+  level: node.data.level,
+  text: plainText(node),
+});
 
 export const headingsOf = (context: RuleContext): readonly Heading[] =>
-  pipe(descendants(context.root), Arr.filter(isHeading), Arr.map(headingOf(context)));
+  pipe(descendants(context.root), Arr.filter(isHeading), Arr.map(headingOf));
 
 export const subHeadingsOf = (context: RuleContext): readonly Heading[] =>
   pipe(
@@ -57,7 +55,7 @@ export const sectionsOf = (context: RuleContext): readonly Section[] => {
   const sectionFrom =
     (index: number) =>
     (node: HeadingNode): Section => {
-      const heading = headingOf(context)(node);
+      const heading = headingOf(node);
       const isInside = Predicate.not(endsSectionOf(heading));
       return {
         heading,

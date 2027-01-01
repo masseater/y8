@@ -1,18 +1,24 @@
 import { SKILL_FILE } from "@r_masseater/glossary";
-import { baseName } from "@r_masseater/quinvaro";
-import { codeTextOf, defineRule, descendants, joinPath, tag } from "@r_masseater/y8";
-import { Array as Arr, Option, Schema, String as Str, pipe } from "effect";
+import { baseName, join } from "@r_masseater/quinvaro";
+import { defineRule, descendants, tag } from "@r_masseater/y8";
+import { Array as Arr, Option, Schema, pipe } from "effect";
 import { parse } from "yaml";
 
-import { FIRST_LINE } from "#/first-line.ts";
 import type { PackageManifest, Rule, RuleContext } from "#/y8-types.ts";
 
 import { nameOf, publishedManifest } from "./published-manifest.ts";
+import { shippedBy } from "./shipped-files.ts";
 
 const isSkillFile = (path: string): boolean => baseName(path) === SKILL_FILE;
 
-const shipsSkills = (context: RuleContext, manifest: PackageManifest): boolean =>
-  pipe(context.filesUnder(joinPath(manifest.directory, "skills")), Arr.some(isSkillFile));
+const shipsSkills = (context: RuleContext, manifest: PackageManifest): boolean => {
+  const shipped = shippedBy(context, manifest);
+  const isShipped = (file: string): boolean => Option.isNone(shipped) || shipped.value(file);
+  return pipe(
+    context.filesUnder(join(manifest.directory)("skills")),
+    Arr.some((file) => isSkillFile(file) && isShipped(file)),
+  );
+};
 
 /** @hime5 y8-rules.readme.loaded-skills */
 const LoadedSkills = Schema.Struct({
@@ -27,7 +33,7 @@ const codesIn = (context: RuleContext): readonly string[] =>
         return [pipe(node.children, Arr.map(context.textOf), Arr.join(""))];
       }
       if (node.type === tag().code) {
-        return [pipe(codeTextOf(context)(node), Str.replaceAll("\n", " "))];
+        return [node.data.text];
       }
       return [];
     }),
@@ -60,7 +66,6 @@ export const readmeAgentSkills: Rule = defineRule({
       );
       for (const name of Option.toArray(untold)) {
         context.report({
-          line: FIRST_LINE,
           message: `The README does not say how to load the agent skills of the package; tell readers to add \`permissions: { "${name}": { skills: true } }\` to \`pnpm-workspace.yaml\``,
         });
       }

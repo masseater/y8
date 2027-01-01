@@ -1,5 +1,5 @@
 import type { defineLinter } from "@r_masseater/vpa-lintframe";
-import { Array as Arr, Option, Record as Rec, pipe } from "effect";
+import { Array as Arr, Record as Rec, pipe } from "effect";
 
 import type { Rule } from "./y8-types.ts";
 
@@ -40,8 +40,3 @@ export const withOptions =
   (name: string, options: Readonly<Record<string, unknown>>): Rules => ({
     [idOf(plugin, name)]: ["error", options],
   });
-
-export const whenGiven =
-  <Value>(build: (value: Value) => Rules) =>
-  (value: Value | undefined): Rules =>
-    pipe(Option.fromNullishOr(value), Option.match({ onNone: (): Rules => ({}), onSome: build }));

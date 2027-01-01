@@ -11,7 +11,11 @@ A run with no rule turned on fails with `有効なルールが 0 個`.
 
 ## Setup
 
-Install `@r_masseater/vpa`, `@r_masseater/vpa-lintframe`, `@r_masseater/y8` and `@r_masseater/y8-rules` with their peers `effect`, `@effect/platform-node-shared` and `vite-plus`, then add the `y8` key and its task.
+```sh
+vp add -D @r_masseater/vpa @r_masseater/vpa-lintframe @r_masseater/y8 @r_masseater/y8-rules
+```
+
+Then add the `y8` key and its task.
 
 ```ts
 import { defineConfig } from "@r_masseater/vpa";
@@ -21,7 +25,6 @@ import { recommended } from "@r_masseater/y8-rules";
 export default defineConfig({
   y8: {
     extends: [recommended()],
-    ignores: ["vendor/**", "CHANGELOG.md"],
   },
   run: { tasks: { y8: y8().task } },
 });
@@ -172,7 +175,7 @@ Write `allowed_elements: ["img", "details"]`.
 ## Fix findings
 
 `vp run y8 --fix` corrects the files, and the findings that remain have no single right correction.
-A finding that it can correct ends with `(y8 --fix で直る)`.
+A finding that it can correct ends with `(--fix を付けると直る)`.
 
 ## Completion
 

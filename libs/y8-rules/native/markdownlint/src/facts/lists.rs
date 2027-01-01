@@ -1,6 +1,7 @@
-use y8_core::{Kind, Kinds, Tag};
+use y8_core::{Kind, Tag};
 
 use super::Facts;
+use super::containers::HOLDERS;
 use super::lines::is_blank_line;
 
 pub struct Item {
@@ -28,13 +29,6 @@ impl Item {
         }
     }
 }
-
-const HOLDERS: Kinds = Kinds::of([
-    Tag::List,
-    Tag::ListItem,
-    Tag::BlockQuote,
-    Tag::FootnoteDefinition,
-]);
 
 fn item(facts: &Facts<'_>, id: u32) -> Item {
     let bytes = facts.source.text.as_bytes();

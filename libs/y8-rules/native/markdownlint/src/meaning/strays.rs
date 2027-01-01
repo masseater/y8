@@ -1,15 +1,10 @@
 use std::collections::HashMap;
 
-use y8_core::{Edit, Kinds, Tag};
+use y8_core::Edit;
+
+use crate::facts::HOLDERS;
 
 use super::{Meaning, Part, Shape};
-
-const CONTAINERS: Kinds = Kinds::of([
-    Tag::List,
-    Tag::ListItem,
-    Tag::BlockQuote,
-    Tag::FootnoteDefinition,
-]);
 
 #[derive(PartialEq, Eq, Hash)]
 struct Said<'a> {
@@ -70,7 +65,7 @@ fn said(meaning: &Meaning, place_of: impl Fn(usize) -> usize) -> Vec<Said<'_>> {
                 continue;
             }
             Part::Close(shape) => {
-                if CONTAINERS.has(shape.tag) {
+                if HOLDERS.has(shape.tag) {
                     containers.pop();
                 }
                 continue;
@@ -86,7 +81,7 @@ fn said(meaning: &Meaning, place_of: impl Fn(usize) -> usize) -> Vec<Said<'_>> {
         from = end;
         goes_on = matches!(part, Part::Word(_));
         if let Some(shape) = shape
-            && CONTAINERS.has(shape.tag)
+            && HOLDERS.has(shape.tag)
         {
             containers.push(place);
         }

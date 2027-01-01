@@ -10,31 +10,32 @@ pub struct TextRun {
     pub end: usize,
 }
 
-impl Facts<'_> {
-    pub fn text_runs(&self) -> Vec<TextRun> {
-        let mut runs: Vec<TextRun> = Vec::new();
-        for (id, node) in self.tree.of(Tag::Text) {
-            let Some(parent) = node.parent else {
-                continue;
-            };
-            match runs.last_mut() {
-                Some(last)
-                    if last.parent == parent
-                        && matches!(
-                            self.source.text.get(last.end..node.start),
-                            Some("" | "\\")
-                        ) =>
-                {
-                    last.end = node.end;
-                }
-                _ => runs.push(TextRun {
-                    id,
-                    parent,
-                    start: node.start,
-                    end: node.end,
-                }),
+fn read_text_runs(facts: &Facts<'_>) -> Vec<TextRun> {
+    let mut runs: Vec<TextRun> = Vec::new();
+    for (id, node) in facts.tree.of(Tag::Text) {
+        let Some(parent) = node.parent else {
+            continue;
+        };
+        match runs.last_mut() {
+            Some(last)
+                if last.parent == parent
+                    && matches!(facts.source.text.get(last.end..node.start), Some("" | "\\")) =>
+            {
+                last.end = node.end;
             }
+            _ => runs.push(TextRun {
+                id,
+                parent,
+                start: node.start,
+                end: node.end,
+            }),
         }
-        runs
+    }
+    runs
+}
+
+impl Facts<'_> {
+    pub fn text_runs(&self) -> &[TextRun] {
+        self.text_runs.get_or_init(|| read_text_runs(self))
     }
 }

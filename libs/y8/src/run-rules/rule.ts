@@ -14,8 +14,6 @@ export interface Report {
   readonly node?: MarkdownNode;
   readonly line?: number;
   readonly column?: number;
-  readonly length?: number;
-  readonly detail?: string;
   readonly fix?: Fix;
 }
 
@@ -34,7 +32,7 @@ export interface RuleContext<Options = unknown> {
   readonly lines: readonly string[];
   readonly options: Options;
   readonly root: MarkdownNode;
-  readonly textOf: (node: MarkdownNode) => string;
+  readonly textOf: (node: Pick<MarkdownNode, "start" | "end">) => string;
   readonly positionOf: (offset: number) => Position;
   readonly report: (report: Report) => void;
 }
@@ -52,7 +50,6 @@ interface RuleTaking<Options> extends RuleMeta {
   readonly meta: {
     readonly description: string;
     readonly readsOtherFiles?: boolean;
-    readonly tags?: readonly string[];
   };
   readonly create: (context: RuleContext<Options>) => Visitors;
 }

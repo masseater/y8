@@ -42,7 +42,7 @@ export interface Document {
   readonly text: string;
   readonly lines: readonly string[];
   readonly yaml: string;
-  readonly textOf: (node: MarkdownNode) => string;
+  readonly textOf: (node: Pick<MarkdownNode, "start" | "end">) => string;
   readonly positionOf: (offset: number) => Position;
   readonly walk: (handlersOf: (key: VisitKey) => readonly Handler[]) => void;
 }

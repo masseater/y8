@@ -40,7 +40,7 @@ export const readDocuments = (
 export const parseDocuments = (
   files: readonly SourceFile[],
 ): Effect.Effect<readonly ReadDocument[], ToolError> =>
-  documentsFrom(files.length, (addon) => addon.parseTexts(files, { tree: true }));
+  documentsFrom(files.length, (addon) => addon.parseTexts(files));
 
 /** @stability experimental */
 export const textReader = (

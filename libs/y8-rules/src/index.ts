@@ -10,4 +10,4 @@ export {
   titleRule,
 } from "#/rule-builders/index.ts";
 export { describeReference, referenceOf } from "#/source-reference/index.ts";
-export { turned, whenGiven, withOptions } from "./preset.ts";
+export { turned } from "./preset.ts";

@@ -10,7 +10,7 @@ Each function registers its plugins and turns its rules on, so nothing runs unti
 
 ## Setup
 
-Install `@r_masseater/y8-rules` next to `@r_masseater/y8`, then list the functions you want.
+Set y8 up as in <skill:@r_masseater/y8#lint-markdown>, then list the functions you want.
 
 ```ts
 import { defineConfig } from "@r_masseater/vpa";
@@ -23,7 +23,7 @@ export default defineConfig({
 });
 ```
 
-Check: `vp run y8` exits 0, or prints each finding with its rule id, message and place. `vp run y8 --fix` corrects the findings whose message ends with `(y8 --fix で直る)`; they are those that markdownlint corrects, except an unused footnote definition and a layout whose correction would change the structure of the document, and `docs/link-forward-slash`, except for a reference link such as `[text][label]` and a destination with an escaped character.
+Check: `vp run y8` exits 0, or prints each finding with its rule id, message and place. `vp run y8 --fix` corrects the findings whose message ends with `(--fix を付けると直る)`.
 
 ## Core Patterns
 

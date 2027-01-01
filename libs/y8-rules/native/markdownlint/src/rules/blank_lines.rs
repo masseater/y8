@@ -15,14 +15,14 @@ pub fn insert_blank_lines(facts: &Facts<'_>, finding: &mut Finding, before: usiz
 
 pub fn blank_line_above(facts: &Facts<'_>, report: &mut Report, first: usize) {
     if !is_apart(facts, first.checked_sub(1)) {
-        let finding = report.context(first, facts.masked_line(first).trim(), false, false);
+        let finding = report.context(first, facts.masked_line(first).trim());
         insert_blank_lines(facts, finding, first, 1);
     }
 }
 
 pub fn blank_line_below(facts: &Facts<'_>, report: &mut Report, last: usize) {
     if !is_apart(facts, Some(last + 1)) {
-        let finding = report.context(last, facts.masked_line(last).trim(), false, false);
+        let finding = report.context(last, facts.masked_line(last).trim());
         insert_blank_lines(facts, finding, last + 1, 1);
     }
 }

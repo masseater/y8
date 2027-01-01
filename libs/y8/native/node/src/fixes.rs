@@ -1,7 +1,7 @@
 use napi_derive::napi;
 use tracing::info_span;
 
-use y8_core::{Edit, Written};
+use y8_core::{Edit, MARK, Written};
 
 #[napi(object)]
 pub struct Fix {
@@ -15,8 +15,6 @@ pub struct WrittenFixes {
     pub written: String,
     pub fixes: Vec<Fix>,
 }
-
-const MARK: char = '\u{feff}';
 
 fn units_before(written: &str, offset: usize) -> u32 {
     let before = &written[..written.floor_char_boundary(offset)];

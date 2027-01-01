@@ -58,6 +58,15 @@ const FAILING: Readonly<Record<string, string>> = {
     "---\nname: other-skill\ndescription: Another skill.\n---\n\n# other-skill\n\n## Purpose\n\nAnother.\n",
 };
 
+const titleAndSummaryErrors = Effect.fn(function* titleAndSummaryErrors(text: string) {
+  const findings = yield* lintRepository({ "package.json": PACKAGE, "README.md": text });
+  return pipe(
+    findings,
+    Arr.filter(({ rule }) => rule === "readme/title" || rule === "readme/summary"),
+    linesOf,
+  );
+});
+
 const readmeErrors = Effect.fn(function* readmeErrors(text: string) {
   const findings = yield* lintRepository({
     "package.json": PACKAGE,
@@ -138,7 +147,6 @@ layer(nodeServices)("rules of the preset for each file", (it) => {
               "AGENTS.md:1 markdownlint/MD041",
               "README.md:1 readme/summary",
               "README.md:1 readme/usage",
-              "README.md:1 readme/agent-skills",
               "README.md:1 readme/title",
               "README.md:5 readme/no-feature-list",
               "README.md:7 readme/no-unshipped-links",
@@ -162,6 +170,34 @@ layer(nodeServices)("long lines", (it) => {
       });
 
       expect(linesOf(diagnostics)).toStrictEqual([]);
+    }),
+  );
+});
+
+layer(nodeServices)("images above and in the opening of a README", (it) => {
+  it.effect.each([
+    HTML_LOGO,
+    MARKDOWN_LOGO,
+    `[${MARKDOWN_LOGO}](https://example.com) ${MARKDOWN_LOGO}`,
+  ])("images above the title leave the title and the summary in place: %s", (images) =>
+    Effect.gen(function* imagesAboveTitle() {
+      const errors = yield* titleAndSummaryErrors(`${images}\n\n# @scope/demo\n\n${BODY}`);
+
+      expect(errors).toStrictEqual([]);
+    }),
+  );
+
+  it.effect("a paragraph with an image and words is text, not an image", () =>
+    Effect.gen(function* imageInText() {
+      const underTitle = yield* titleAndSummaryErrors(
+        `# @scope/demo\n\n${MARKDOWN_LOGO} Demo does one thing.\n`,
+      );
+      const aboveTitle = yield* titleAndSummaryErrors(
+        `Some text ${MARKDOWN_LOGO} here.\n\n# @scope/demo\n\n${BODY}`,
+      );
+
+      expect(underTitle).toStrictEqual([]);
+      expect(aboveTitle).toStrictEqual(["README.md:1 readme/title"]);
     }),
   );
 });

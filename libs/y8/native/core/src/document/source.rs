@@ -1,5 +1,7 @@
 use memchr::memchr_iter;
 
+use crate::written::MARK;
+
 pub struct Source {
     pub text: String,
     pub line_starts: Vec<usize>,
@@ -10,7 +12,7 @@ pub struct Source {
 
 impl Source {
     pub(crate) fn new(raw: &str) -> Self {
-        let without_bom = raw.strip_prefix('\u{feff}').unwrap_or(raw);
+        let without_bom = raw.strip_prefix(MARK).unwrap_or(raw);
         let mut text = normalize_newlines(without_bom);
         let (yaml, mut body_start) = front_matter(&text);
         if body_start > 0 && body_start == text.len() && !text.ends_with('\n') {

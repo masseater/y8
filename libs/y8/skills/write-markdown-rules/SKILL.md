@@ -33,7 +33,7 @@ const headingLength = defineRule({
     const { max } = context.options;
     return {
       heading: (node) => {
-        const length = Array.from(segmenter.segment(headingOf(context)(node).text)).length;
+        const length = Array.from(segmenter.segment(headingOf(node).text)).length;
         if (length > max) {
           context.report({ node, message: `Heading has ${length} characters; keep it to ${max}` });
         }
@@ -94,7 +94,7 @@ The type of `data` follows `node.type`: a visitor gets the `data` of its key, an
 ### Read the text of a node
 
 `node.start` and `node.end` are UTF-8 byte offsets into the file, not string indexes.
-Use `context.textOf(node)` for the node's source and `headingOf(context)(node).text` or `plainText(context)(node)` for its text without Markdown syntax.
+Use `context.textOf(node)` for the node's source and `headingOf(node).text` or `plainText(node)` for its text without Markdown syntax.
 In `plainText` a line break inside a paragraph is a space.
 `context.positionOf(offset)` turns a byte offset into a line and a UTF-16 column, both from 1.
 
@@ -103,10 +103,9 @@ In `plainText` a line break inside a paragraph is a space.
 `context.report` takes a `message` and a place:
 
 - `node`: line and column of the node's start
-- `line`, and optionally `column` and `length`: an explicit place, which wins over `node`
+- `line`, and optionally `column`: an explicit place, which wins over `node`
 - neither: line 1
 
-`detail` adds text that the command prints in brackets after the message.
 A rule has no severity: it is on as `"error"` or off.
 A rule that throws ends the check with its id, the file and the error.
 

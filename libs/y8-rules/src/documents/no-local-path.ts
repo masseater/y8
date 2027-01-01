@@ -29,7 +29,7 @@ const URL_SYMBOLS = "-._~%!$&*+,;=:@/?#";
 const TEXT_START = 0;
 
 const textFrom = (context: RuleContext, node: MarkdownNode, start: number): string =>
-  context.textOf({ ...node, start });
+  context.textOf({ start, end: node.end });
 
 const followsSlash = (context: RuleContext, node: MarkdownNode): boolean => {
   const before = Math.max(TEXT_START, Num.decrement(node.start));

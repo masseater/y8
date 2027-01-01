@@ -46,8 +46,7 @@ pub struct UndefinedReference {
     pub end: usize,
 }
 
-#[must_use]
-pub fn options() -> Options {
+fn options() -> Options {
     Options::ENABLE_TABLES
         | Options::ENABLE_FOOTNOTES
         | Options::ENABLE_STRIKETHROUGH

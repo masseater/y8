@@ -13,7 +13,7 @@ The official rules for the Markdown linter [`@r_masseater/y8`](https://www.npmjs
 ## Usage
 
 ```sh
-vp add -D @r_masseater/y8 @r_masseater/y8-rules
+vp add -D @r_masseater/vpa @r_masseater/vpa-lintframe @r_masseater/y8 @r_masseater/y8-rules
 ```
 
 ```ts
@@ -35,9 +35,6 @@ export default defineConfig({
 vp run y8
 vp run y8 --fix
 ```
-
-`--fix` corrects what markdownlint corrects, except an unused footnote definition, and the backslashes that `docs/link-forward-slash` reports in a destination written inside the link; in a reference link such as `[text][label]`, or where the destination has an escaped character, they are only reported.
-A finding about layout has no correction where the correction would change the structure of the document, such as moving a paragraph out of its list item.
 
 ## Skills
 

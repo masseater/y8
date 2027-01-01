@@ -1,7 +1,6 @@
 import { defineRule, proseNodes, subHeadingsOf, titleOf } from "@r_masseater/y8";
 import { Array as Arr, Number as Num, Option, String as Str, pipe } from "effect";
 
-import { FIRST_LINE } from "#/first-line.ts";
 import type { Rule, RuleContext } from "#/y8-types.ts";
 
 /** @hime5 y8-rules.rule-builders.shouting */
@@ -109,7 +108,7 @@ export const titleRule = ({ description, expected, readsOtherFiles = false }: Ti
       document: (): void => {
         const title = titleOf(context);
         if (Option.isNone(title)) {
-          context.report({ line: FIRST_LINE, message: "Start with a level 1 title" });
+          context.report({ message: "Start with a level 1 title" });
           return;
         }
         for (const name of Option.toArray(expected(context))) {

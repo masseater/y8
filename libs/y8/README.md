@@ -27,7 +27,6 @@ import { recommended } from "@r_masseater/y8-rules";
 export default defineConfig({
   y8: {
     extends: [recommended()],
-    ignores: ["CHANGELOG.md"],
     rules: { "markdownlint/MD041": "off" },
   },
   run: { tasks: { y8: y8().task } },

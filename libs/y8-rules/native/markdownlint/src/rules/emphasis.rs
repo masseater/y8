@@ -2,7 +2,7 @@ use memchr::memchr2;
 use serde::Deserialize;
 use y8_core::{Document, Kind, Kinds, Tag, Tree};
 
-use crate::facts::{Facts, is_comment, utf16_len, without_markup};
+use crate::facts::{Facts, TextRun, is_comment, utf16_len, without_markup};
 use crate::rule::{Builtin, Report, Rule, rule};
 
 #[derive(Clone, Copy, Deserialize)]
@@ -75,7 +75,7 @@ impl Rule for Md036 {
     fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         for (start, text) in emphasis_paragraphs(facts.tree, &facts.source.text, &self.punctuation)
         {
-            report.context(facts.source.line_of(start), text, false, false);
+            report.context(facts.source.line_of(start), text);
         }
         for (_, node) in facts.tree.children(0) {
             let html = &facts.source.text[node.start..node.end];
@@ -89,7 +89,7 @@ impl Rule for Md036 {
             let Document { source, tree } = Document::fragment(reduced);
             for (start, text) in emphasis_paragraphs(&tree, &source.text, &self.punctuation) {
                 let line = facts.source.line_of(node.start + map[start]);
-                report.context(line, text, false, false);
+                report.context(line, text);
             }
         }
     }
@@ -110,24 +110,11 @@ struct MarkerRun {
     marker: u8,
 }
 
-fn text_segments(facts: &Facts<'_>) -> Vec<(u32, usize, usize)> {
-    let verbatim = Kinds::of([Tag::HtmlBlock, Tag::CodeBlock]);
-    let mut segments: Vec<(u32, usize, usize)> = Vec::new();
-    for (_, node) in facts.tree.of(Tag::Text) {
-        let Some(parent) = node.parent.filter(|_| !node.above.meets(verbatim)) else {
-            continue;
-        };
-        match segments.last_mut() {
-            Some(last) if last.0 == parent && last.2 == node.start => last.2 = node.end,
-            _ => segments.push((parent, node.start, node.end)),
-        }
-    }
-    segments
-}
-
 fn marker_runs(
     facts: &Facts<'_>,
-    (parent, start, end): (u32, usize, usize),
+    &TextRun {
+        parent, start, end, ..
+    }: &TextRun,
     runs: &mut Vec<MarkerRun>,
 ) {
     let bytes = &facts.source.text.as_bytes()[..end];
@@ -200,8 +187,10 @@ fn space_before_marker(facts: &Facts<'_>, report: &mut Report, run: &MarkerRun) 
 impl Rule for Md037 {
     fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         let mut runs = Vec::new();
-        for segment in text_segments(facts) {
-            marker_runs(facts, segment, &mut runs);
+        for run in facts.text_runs() {
+            if !facts.tree.inside(run.id, [Tag::HtmlBlock, Tag::CodeBlock]) {
+                marker_runs(facts, run, &mut runs);
+            }
         }
         runs.sort_by_key(|run| run.parent);
         for runs in runs.chunk_by(|a, b| a.parent == b.parent) {
@@ -221,11 +210,18 @@ impl Rule for Md037 {
     }
 }
 
+const fn style_of(marker: char) -> &'static str {
+    match marker {
+        '*' => "asterisk",
+        _ => "underscore",
+    }
+}
+
 fn emphasis_style(facts: &Facts<'_>, report: &mut Report, strong: bool, configured: Style) {
     let mut everywhere = match configured {
         Style::Consistent => None,
-        Style::Asterisk => Some("asterisk"),
-        Style::Underscore => Some("underscore"),
+        Style::Asterisk => Some('*'),
+        Style::Underscore => Some('_'),
     };
     let (kind, width) = if strong {
         (Tag::Strong, 2)
@@ -233,16 +229,11 @@ fn emphasis_style(facts: &Facts<'_>, report: &mut Report, strong: bool, configur
         (Tag::Emphasis, 1)
     };
     for (_, node) in facts.tree.of(kind) {
-        let Some(first) = facts.source.text[node.start..].chars().next() else {
+        let Some(actual) = facts.source.text[node.start..].chars().next() else {
             continue;
         };
-        let markup = if first == '*' {
-            "asterisk"
-        } else {
-            "underscore"
-        };
-        let style = *everywhere.get_or_insert(markup);
-        if style == markup {
+        let expected = *everywhere.get_or_insert(actual);
+        if expected == actual {
             continue;
         }
         let intraword = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
@@ -254,15 +245,19 @@ fn emphasis_style(facts: &Facts<'_>, report: &mut Report, strong: bool, configur
             .chars()
             .next()
             .filter(|&c| c != '\n');
-        if style == "underscore" && (intraword(before) || intraword(after)) {
+        if expected == '_' && (intraword(before) || intraword(after)) {
             continue;
         }
-        let marker = if style == "asterisk" { "*" } else { "_" }.repeat(width);
+        let marker = expected.to_string().repeat(width);
         let inner = &facts.source.text[node.start + width..node.end - width];
         for start in [node.start, node.end - width] {
             report
                 .add(facts.source.line_of(start))
-                .detail(format!("Expected: {style}; Actual: {markup}"))
+                .detail(format!(
+                    "Expected: {}; Actual: {}",
+                    style_of(expected),
+                    style_of(actual)
+                ))
                 .range(facts.column_of(start), width)
                 .replace(node.start, node.end, format!("{marker}{inner}{marker}"))
                 .keeping_meaning();

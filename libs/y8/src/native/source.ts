@@ -19,7 +19,7 @@ const BYTE = 1;
 const UTF8 = "utf8";
 
 /** @hime5 y8.source.header-words */
-const HEADER_WORDS = 7;
+const HEADER_WORDS = 6;
 
 /** @hime5 y8.source.header */
 const HEADER = {
@@ -27,8 +27,8 @@ const HEADER = {
   stringCount: 1,
   lineCount: 2,
   textLength: 3,
-  yamlStart: 5,
-  yamlEnd: 6,
+  yamlStart: 4,
+  yamlEnd: 5,
 } as const;
 
 /** @hime5 y8.source.node-words */
@@ -48,7 +48,6 @@ export const FIELD = {
 
 /** @hime5 y8.source.source-view */
 export interface SourceView {
-  readonly nodeCount: number;
   readonly nodes: Uint32Array;
   readonly lineStarts: Uint32Array;
   readonly text: () => string;
@@ -90,7 +89,6 @@ export const sourceView = (raw: Uint8Array): SourceView => {
   const blob = buffer.subarray(textAt + padded(textLength));
   const stringAt = spanText(words(stringsAt, stringCount * stringWords()))(blob, UTF8)(EMPTY, BYTE);
   return {
-    nodeCount,
     nodes: words(HEADER_WORDS, nodeCount * NODE_WORDS),
     lineStarts: words(linesAt, lineCount),
     ...written,

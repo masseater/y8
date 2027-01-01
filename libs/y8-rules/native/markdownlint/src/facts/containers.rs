@@ -1,9 +1,11 @@
-use y8_core::{Kind, Kinds, Node, Tag};
+use y8_core::{Kind, Kinds, Node, Tag, after_quotes};
 
 use super::Facts;
 use super::columns::TAB_STOP;
 
 const CONTAINERS: Kinds = Kinds::of([Tag::BlockQuote, Tag::ListItem, Tag::FootnoteDefinition]);
+
+pub const HOLDERS: Kinds = CONTAINERS.with(Tag::List);
 
 const MOST_BEFORE_MARK: usize = 3;
 
@@ -209,7 +211,7 @@ impl Facts<'_> {
     pub fn after_indentation(&self, from: usize) -> usize {
         let (_, end) = self.source.line_range(self.source.line_of(from));
         let rest = &self.source.text[from..end];
-        end - rest.trim_start_matches([' ', '\t', '>']).len()
+        end - after_quotes(rest).len()
     }
 
     fn quotes_around(&self, place: usize) -> usize {

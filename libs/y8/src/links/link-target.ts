@@ -13,11 +13,6 @@ const CURRENT = ".";
 /** @hime5 y8.link-target.suffix */
 const SUFFIX = /[#?]/u;
 
-export const directoryOf: (file: string) => string = parent;
-
-export const joinPath = (...parts: readonly string[]): string =>
-  pipe(parts, Arr.filter(Str.isNonEmpty), joinAll);
-
 export const normalized = (path: string): Option.Option<string> => {
   const kept: string[] = [];
   for (const part of segments(path)) {

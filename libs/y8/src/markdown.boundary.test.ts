@@ -6,14 +6,10 @@ import { expect } from "vite-plus/test";
 
 import {
   afterTitle,
-  codeTextOf,
   definePlugin,
   defineRule,
-  descendants,
-  directoryOf,
   headingsOf,
   isPublished,
-  joinPath,
   matchesAny,
   normalized,
   ownPackage,
@@ -25,7 +21,6 @@ import {
   skillNameFromPath,
   skillNamesIn,
   subHeadingsOf,
-  tag,
   titleOf,
   y8,
 } from "./index.ts";
@@ -108,25 +103,9 @@ layer(nodeServices)((it) => {
     { holds: "a link and an image", text: "[a](b.md) ![c](d.png)", plain: "a c" },
   ])("plainText of a text with $holds", ({ text, plain }) =>
     Effect.gen(function* plainOf() {
-      const texts = yield* readIn({ "a.md": `${text}\n` }, (context) =>
-        plainText(context)(context.root),
-      );
+      const texts = yield* readIn({ "a.md": `${text}\n` }, (context) => plainText(context.root));
 
       expect(texts).toStrictEqual([plain]);
-    }),
-  );
-
-  it.effect("codeTextOf gives the code of a code span and the source of a code block", () =>
-    Effect.gen(function* codes() {
-      const texts = yield* readIn({ "a.md": "`` `a` `` `b`\n\n```sh\nc\n```\n" }, (context) =>
-        pipe(
-          descendants(context.root),
-          Arr.filter(({ type }) => type === tag().code || type === tag().codeBlock),
-          Arr.map(codeTextOf(context)),
-        ),
-      );
-
-      expect(texts).toStrictEqual([["`a`", "b", "```sh\nc\n```"]]);
     }),
   );
 });
@@ -154,7 +133,7 @@ layer(nodeServices)((it) => {
             sectionsOf(context),
             Arr.map(({ heading, blocks }) => ({
               heading: heading.text,
-              blocks: pipe(blocks, Arr.map(plainText(context))),
+              blocks: pipe(blocks, Arr.map(plainText)),
             })),
           ),
         }));
@@ -191,7 +170,7 @@ layer(nodeServices)((it) => {
           Option.map((heading) => heading.text),
           orNone,
         ),
-        after: pipe(afterTitle(context), Option.map(plainText(context)), orNone),
+        after: pipe(afterTitle(context), Option.map(plainText), orNone),
       }));
 
       expect(told).toStrictEqual([{ title, after }]);
@@ -265,28 +244,6 @@ layer(nodeServices)((it) => {
 });
 
 layer(nodeServices)((it) => {
-  it.effect("directoryOf gives the path above a file, and nothing for a file of the root", () =>
-    Effect.gen(function* directories() {
-      const told = yield* readEach(["a/b/c.md", "c.md"], directoryOf);
-
-      expect(told).toStrictEqual(["a/b", ""]);
-    }),
-  );
-
-  it.effect("joinPath leaves out the empty parts", () =>
-    Effect.gen(function* joined() {
-      const told = yield* readEach(
-        [
-          ["a", "b.md"],
-          ["", "a", "", "b.md"],
-        ],
-        (parts) => joinPath(...parts),
-      );
-
-      expect(told).toStrictEqual(["a/b.md", "a/b.md"]);
-    }),
-  );
-
   it.effect("matchesAny compares whole names and ignores the case", () =>
     Effect.gen(function* matching() {
       const told = yield* readEach(
@@ -330,7 +287,7 @@ layer(nodeServices)((it) => {
       const found = yield* readIn({ "a.md": SECTIONS }, (context) =>
         pipe(
           sectionNamed(names)(context),
-          Option.map((section) => pipe(section.blocks, Arr.map(plainText(context)))),
+          Option.map((section) => pipe(section.blocks, Arr.map(plainText))),
           orNone,
         ),
       );

@@ -5,7 +5,7 @@ mod tree;
 
 pub use kind::{Kind, Kinds, LinkKind, Tag};
 pub use source::{Source, after_quotes};
-pub use tree::{Definition, Node, Tree, UndefinedReference};
+pub use tree::{Node, Tree};
 
 use tracing::info_span;
 

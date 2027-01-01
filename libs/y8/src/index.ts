@@ -1,10 +1,8 @@
 export { y8, defineRule, definePlugin, nativePlugin } from "./linter.ts";
 export {
   destinationOf,
-  directoryOf,
   externalDestinationOf,
   internalDestinationOf,
-  joinPath,
   linksIn,
   linksOf,
   localTargetOf,
@@ -25,4 +23,4 @@ export {
   titleOf,
 } from "#/outline/index.ts";
 export { isPublished, ownPackage, skillNameFromPath, skillNamesIn } from "#/packages/index.ts";
-export { codeTextOf, plainText, proseNodes, sentenceCount } from "#/prose/index.ts";
+export { plainText, proseNodes, sentenceCount } from "#/prose/index.ts";
