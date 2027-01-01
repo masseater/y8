@@ -31,8 +31,8 @@
   "sideEffects": false,
   "imports": {
     "#/*": "./src/*",
-    "#native": "./native/node/plugin.ts",
-    "#package.json": "./package.json"
+    "#agnix-rule-ids": "./native/agnix/src/rule-ids.json",
+    "#native": "./native/node/plugin.ts"
   },
   "exports": {
     ".": "./src/index.ts",
@@ -48,15 +48,13 @@
   },
   "dependencies": {
     "@r_masseater/glossary": "catalog:",
-    "@r_masseater/node-repo": "catalog:",
-    "@r_masseater/quinvaro": "catalog:",
     "minimatch": "catalog:",
     "yaml": "catalog:"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@effect/sql-sqlite-node": "catalog:",
-    "@r_masseater/glossary": "catalog:",
+    "@effect/vitest": "catalog:",
     "@r_masseater/quinvaro": "catalog:",
     "@r_masseater/vpa": "catalog:",
     "@r_masseater/vpa-lintframe": "catalog:",

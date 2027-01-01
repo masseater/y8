@@ -1,5 +1,7 @@
-import { groupOf } from "@r_masseater/quinvaro";
+import { afterPrefix, groupOf, joinAll, segments, withoutSuffix } from "@r_masseater/quinvaro";
 import { Array as Arr, Match, Option, Predicate, Result, String as Str, flow, pipe } from "effect";
+
+import { PATH_SEPARATOR } from "#/path-separator.ts";
 
 /** @hime5 y8-rules.source-reference.github-reference-type */
 interface GithubReference {
@@ -21,16 +23,15 @@ interface NpmReference {
 /** @hime5 y8-rules.source-reference.reference */
 type Reference = GithubReference | NpmReference;
 
-/** @hime5 y8-rules.source-reference.reference-scheme */
+type Repository = Pick<GithubReference, "owner" | "repo">;
+
+/** @hime5 y8-rules.source-reference.github-scheme */
 const GITHUB_SCHEME = "github:";
 
 /** @hime5 y8-rules.source-reference.npm-scheme */
 const NPM_SCHEME = "npm:";
 
-export const hasReferenceScheme = (text: string): boolean =>
-  Str.startsWith(GITHUB_SCHEME)(text) || Str.startsWith(NPM_SCHEME)(text);
-
-/** @hime5 y8-rules.source-reference.branch-link */
+/** @hime5 y8-rules.source-reference.github-host */
 const GITHUB_HOST = "github.com";
 
 /** @hime5 y8-rules.source-reference.owner-pattern */
@@ -42,22 +43,15 @@ const REPO_PATTERN = /^[\w.-]+$/u;
 /** @hime5 y8-rules.source-reference.branch-kinds */
 const BRANCH_KINDS: ReadonlySet<string> = new Set(["tree", "blob"]);
 
-/** @hime5 y8-rules.source-reference.min-branch-segments */
-const MIN_BRANCH_SEGMENTS = 4;
-
-/** @hime5 y8-rules.source-reference.trailing-segment */
-const TRAILING_SEGMENT = 1;
-
 /** @hime5 y8-rules.source-reference.commit-hash */
 const COMMIT = /^[0-9a-f]{40}$/u;
 
-/** @hime5 y8-rules.source-reference.github-reference */
-const GITHUB_REFERENCE =
-  /^github:(?<owner>[A-Za-z\d](?:[A-Za-z\d-]*[A-Za-z\d])?)\/(?<repo>[\w.-]+)(?:\/(?<path>[^#]*))?(?:#(?<symbol>.+))?$/u;
+/** @hime5 y8-rules.source-reference.symbol-marker */
+const SYMBOL_MARKER = "#";
 
 /** @hime5 y8-rules.source-reference.npm-reference */
 const NPM_REFERENCE =
-  /^npm:(?<name>(?:@[a-z\d~-][a-z\d._~-]*\/)?[a-z\d~-][a-z\d._~-]*)(?:@(?<version>.*))?$/u;
+  /^(?<name>(?:@[a-z\d~-][a-z\d._~-]*\/)?[a-z\d~-][a-z\d._~-]*)(?:@(?<version>.*))?$/u;
 
 /** @hime5 y8-rules.source-reference.exact-version */
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[\da-z.-]+)?(?:\+[\da-z.-]+)?$/iu;
@@ -74,34 +68,50 @@ const LINE_ANCHOR = /^L\d+(?:-L\d+)?$/u;
 /** @hime5 y8-rules.source-reference.unusable-segment */
 const UNUSABLE_SEGMENTS: ReadonlySet<string> = new Set(["", ".", ".."]);
 
-/** @hime5 y8-rules.source-reference.path-separator */
-const SEPARATOR = "/";
-
-/** @hime5 y8-rules.source-reference.no-path */
-const NO_PATH = "";
-
 /** @hime5 y8-rules.source-reference.grammar */
-export const GRAMMAR =
+const GRAMMAR =
   "`github:<owner>/<repo>[/<path>][#<symbol>]` or `npm:<package>[@<version>]`, where the path names a file or directory of the default branch and the symbol is a declared name such as `Config` or `Config.validate`, and the version is an exact version such as `1.2.3` or a dist-tag such as `latest`";
 
-const isOneSegment = Predicate.not(Str.includes(SEPARATOR));
+const isOneSegment = Predicate.not(Str.includes(PATH_SEPARATOR));
 
-const decodedName = flow(Option.liftThrowable(decodeURIComponent), Option.filter(isOneSegment));
-
-const decodedPath = (written: string): string =>
+const decoded = (segment: string): string =>
   pipe(
-    Str.split(written, SEPARATOR),
-    Arr.map((segment) => Option.getOrElse(decodedName(segment), () => segment)),
-    Arr.join(SEPARATOR),
+    segment,
+    Option.liftThrowable(decodeURIComponent),
+    Option.filter(isOneSegment),
+    Option.getOrElse(() => segment),
   );
 
 const isUsable = (segment: string): boolean => !UNUSABLE_SEGMENTS.has(segment);
 
-const pathProblem = (path: string): Option.Option<string> => {
-  const written = Option.getOrElse(Option.liftPredicate(path, Str.isNonEmpty), () => SEPARATOR);
+const isRepo = (name: string): boolean => REPO_PATTERN.test(name) && isUsable(name);
+
+const isBranch = (name: string): boolean => Str.isNonEmpty(name) && !COMMIT.test(name);
+
+const partThat =
+  (fits: (name: string) => boolean) =>
+  (part: string | undefined): Option.Option<string> =>
+    Option.filter(Option.fromUndefinedOr(part), fits);
+
+const repositoryOf = (
+  owner: string | undefined,
+  repo: string | undefined,
+): Option.Option<Repository> =>
+  Option.all({
+    owner: partThat((name) => OWNER_PATTERN.test(name))(owner),
+    repo: partThat(isRepo)(repo),
+  });
+
+const decodedNames: (path: readonly string[]) => readonly string[] = Arr.map(decoded);
+
+const pathProblem = (names: readonly string[]): Option.Option<string> => {
+  const written = Option.getOrElse(
+    Option.liftPredicate(joinAll(names), Str.isNonEmpty),
+    () => PATH_SEPARATOR,
+  );
   return Option.liftPredicate(
     `The path ${written} has an empty, \`.\` or \`..\` segment or a trailing slash. Write the path from the repository root without a trailing slash.`,
-    () => !pipe(Str.split(path, SEPARATOR), Arr.every(isUsable)),
+    () => !pipe(names, Arr.every(isUsable)),
   );
 };
 
@@ -118,39 +128,37 @@ const symbolProblem = (symbol: string): Option.Option<string> => {
 };
 
 const pathlessSymbol = (
-  path: Option.Option<string>,
+  names: readonly string[],
   symbol: Option.Option<string>,
 ): Option.Option<string> =>
   Option.liftPredicate(
     "A symbol needs the file that declares it. Write github:<owner>/<repo>/<path>#<symbol>.",
-    () => Option.isNone(path) && Option.isSome(symbol),
+    () => Arr.isReadonlyArrayEmpty(names) && Option.isSome(symbol),
   );
 
-const githubReference = (destination: string): Result.Result<Reference, string> => {
-  const found = GITHUB_REFERENCE.exec(destination);
-  const path = pipe(groupOf("path")(found), Option.map(decodedPath));
-  const symbol = groupOf("symbol")(found);
-  const problem = pipe(
-    path,
-    Option.flatMap(pathProblem),
-    Option.orElse(() => pipe(symbol, Option.flatMap(symbolProblem))),
-    Option.orElse(() => pathlessSymbol(path, symbol)),
+const githubReference = (text: string): Result.Result<Reference, string> => {
+  const [place, ...afterPlace] = Str.split(text, SYMBOL_MARKER);
+  const [owner, repo, ...path] = segments(place);
+  const names = decodedNames(path);
+  const symbol = pipe(
+    Option.liftPredicate(afterPlace, Arr.isReadonlyArrayNonEmpty),
+    Option.map(Arr.join(SYMBOL_MARKER)),
   );
-  const repository = Option.all({
-    owner: groupOf("owner")(found),
-    repo: pipe(found, groupOf("repo"), Option.filter(isUsable)),
-  });
+  const problem = pipe(
+    pathProblem(names),
+    Option.orElse(() => pipe(symbol, Option.flatMap(symbolProblem))),
+    Option.orElse(() => pathlessSymbol(names, symbol)),
+  );
   return pipe(
-    repository,
-    Result.fromOption(() => `${destination} is not a repository path. Write ${GRAMMAR}.`),
-    Result.flatMap(({ owner, repo }) =>
+    repositoryOf(owner, repo),
+    Result.fromOption(() => `${GITHUB_SCHEME}${text} is not a repository path. Write ${GRAMMAR}.`),
+    Result.flatMap((repository) =>
       Option.match(problem, {
         onNone: (): Result.Result<Reference, string> =>
           Result.succeed({
             kind: "github",
-            owner,
-            repo,
-            path: Option.getOrElse(path, () => NO_PATH),
+            ...repository,
+            path: joinAll(names),
             symbol,
             ref: Option.none(),
           }),
@@ -166,8 +174,8 @@ const versionProblem = (version: string): Option.Option<string> =>
     () => !EXACT_VERSION.test(version) && !DIST_TAG.test(version),
   );
 
-const npmReference = (destination: string): Result.Result<Reference, string> => {
-  const found = NPM_REFERENCE.exec(destination);
+const npmReference = (text: string): Result.Result<Reference, string> => {
+  const found = NPM_REFERENCE.exec(text);
   const version = groupOf("version")(found);
   return pipe(
     version,
@@ -177,19 +185,20 @@ const npmReference = (destination: string): Result.Result<Reference, string> => 
         pipe(
           groupOf("name")(found),
           Option.map((name): Reference => ({ kind: "npm", name, version })),
-          Result.fromOption(() => `${destination} is not a package name. Write ${GRAMMAR}.`),
+          Result.fromOption(() => `${NPM_SCHEME}${text} is not a package name. Write ${GRAMMAR}.`),
         ),
       onSome: (problem) => Result.fail(problem),
     }),
   );
 };
 
-export const parseReference = (destination: string): Result.Result<Reference, string> => {
-  if (Str.startsWith(NPM_SCHEME)(destination)) {
-    return npmReference(destination);
-  }
-  return githubReference(destination);
-};
+const parseReference = (destination: string): Option.Option<Result.Result<Reference, string>> =>
+  pipe(
+    destination,
+    afterPrefix(GITHUB_SCHEME),
+    Option.map(githubReference),
+    Option.orElse(() => pipe(destination, afterPrefix(NPM_SCHEME), Option.map(npmReference))),
+  );
 
 const githubDescription = ({ owner, repo, path, symbol, ref }: GithubReference): string => {
   const place = Option.match(Option.liftPredicate(path, Str.isNonEmpty), {
@@ -221,80 +230,40 @@ export const describeReference = (reference: Reference): string =>
     }),
   );
 
-const trimTrailingEmpty = (rest: readonly string[]): readonly string[] => {
-  if (Option.contains(Arr.last(rest), "")) {
-    return Arr.dropRight(rest, TRAILING_SEGMENT);
-  }
-  return rest;
-};
-
-const pathOf = (rest: readonly string[]): string => {
-  const trimmed = trimTrailingEmpty(rest);
-  if (Arr.isReadonlyArrayNonEmpty(trimmed)) {
-    return Arr.join(trimmed, SEPARATOR);
-  }
-  return NO_PATH;
-};
-
-const isValidBranchHeader = (
-  owner: string | undefined,
-  repo: string | undefined,
-  kind: string | undefined,
-): owner is string =>
-  Predicate.isString(owner) &&
-  Predicate.isString(repo) &&
-  Predicate.isString(kind) &&
-  OWNER_PATTERN.test(owner) &&
-  REPO_PATTERN.test(repo) &&
-  BRANCH_KINDS.has(kind);
-
-const isValidBranchRef = (ref: string | undefined): ref is string =>
-  Predicate.isString(ref) && Str.isNonEmpty(ref) && !COMMIT.test(ref);
-
-const branchReferenceOf = (url: URL): Option.Option<Reference> => {
-  if (url.protocol !== "https:" || url.hostname !== GITHUB_HOST) {
-    return Option.none();
-  }
-  const rawParts = Str.split(url.pathname, SEPARATOR);
-  const [, owner, repo, kind, ref, ...rest] = rawParts;
-  if (
-    rawParts.length <= MIN_BRANCH_SEGMENTS ||
-    !isValidBranchHeader(owner, repo, kind) ||
-    !Predicate.isString(repo) ||
-    !isValidBranchRef(ref)
-  ) {
-    return Option.none();
-  }
-  return Option.some({
-    kind: "github",
-    owner,
-    repo,
-    path: decodedPath(pathOf(rest)),
-    symbol: Option.none(),
-    ref: Option.orElseSome(decodedName(ref), () => ref),
-  });
-};
-
-export const branchLinkReference = (destination: string): Option.Option<Reference> =>
-  pipe(
-    Option.liftThrowable((raw: string) => new URL(raw))(destination),
-    Option.flatMap(branchReferenceOf),
+const branchReference = (url: URL): Option.Option<Reference> => {
+  const [, owner, repo, kind, ref, ...path] = pipe(
+    url.pathname,
+    withoutSuffix(PATH_SEPARATOR),
+    segments,
   );
+  return pipe(
+    Option.all({
+      repository: repositoryOf(owner, repo),
+      kind: partThat((name) => BRANCH_KINDS.has(name))(kind),
+      branch: partThat(isBranch)(ref),
+    }),
+    Option.map(({ repository, branch }) => ({
+      kind: "github",
+      ...repository,
+      path: joinAll(decodedNames(path)),
+      symbol: Option.none(),
+      ref: Option.some(decoded(branch)),
+    })),
+  );
+};
+
+const branchLinkReference = flow(
+  Option.liftThrowable((destination: string) => new URL(destination)),
+  Option.filter(({ protocol, hostname }) => protocol === "https:" && hostname === GITHUB_HOST),
+  Option.flatMap(branchReference),
+);
 
 export const referenceOf = (destination: string): Option.Option<Reference> =>
   pipe(
-    Option.liftPredicate(destination, hasReferenceScheme),
-    Option.flatMap((text) => Result.getSuccess(parseReference(text))),
+    parseReference(destination),
+    Option.flatMap(Result.getSuccess),
     Option.orElse(() => branchLinkReference(destination)),
   );
 
 export const referenceProblem = (destination: string): Option.Option<string> =>
-  pipe(
-    Option.liftPredicate(destination, hasReferenceScheme),
-    Option.flatMap((text) =>
-      Result.match(parseReference(text), {
-        onFailure: Option.some,
-        onSuccess: () => Option.none(),
-      }),
-    ),
-  );
+  Option.flatMap(parseReference(destination), Result.getFailure);

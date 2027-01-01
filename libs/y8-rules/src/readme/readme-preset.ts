@@ -1,10 +1,13 @@
+import { MARKDOWN_EXTENSION } from "@r_masseater/glossary";
 import { definePlugin } from "@r_masseater/y8";
-import type { y8 } from "@r_masseater/y8";
 
-import { turned } from "./preset.ts";
-import type { RuleSet } from "./preset.ts";
+import { turned } from "#/preset.ts";
+import type { RuleSet } from "#/preset.ts";
+import type { Y8Settings } from "#/y8-types.ts";
+
+import { readmeAgentSkills } from "./agent-skills.ts";
+import { readmeSummary, readmeTitle, readmeUsage } from "./opening.ts";
 import {
-  readmeAgentSkills,
   readmeApiSection,
   readmeLength,
   readmeNoFeatureList,
@@ -12,15 +15,10 @@ import {
   readmeNoMigration,
   readmeNoRequirements,
   readmeNoToc,
-  readmeNoUnshippedLinks,
-  readmeSummary,
-  readmeTitle,
-  readmeUsage,
-} from "./readme-rules.ts";
+} from "./sections.ts";
+import { readmeNoUnshippedLinks } from "./unshipped-links.ts";
 
-type Y8Settings = ReturnType<typeof y8>["settings"]["Type"];
-
-/** @hime5 y8-rules.readme-preset.readme */
+/** @hime5 y8-rules.readme.rule-set */
 const README: RuleSet = {
   plugin: "readme",
   rules: {
@@ -39,11 +37,11 @@ const README: RuleSet = {
   },
 };
 
-/** @hime5 y8-rules.readme-preset.readme-plugin */
+/** @hime5 y8-rules.readme.plugin */
 const readmePlugin = definePlugin({ rules: README.rules });
 
 export const readme = (): Y8Settings => ({
   plugins: { [README.plugin]: readmePlugin },
   rules: turned("off")(README),
-  overrides: [{ files: ["**/README.md"], rules: turned("error")(README) }],
+  overrides: [{ files: [`**/README${MARKDOWN_EXTENSION}`], rules: turned("error")(README) }],
 });

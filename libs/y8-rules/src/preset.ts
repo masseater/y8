@@ -1,15 +1,14 @@
 import type { defineLinter } from "@r_masseater/vpa-lintframe";
-import type { defineRule } from "@r_masseater/y8";
 import { Array as Arr, Option, Record as Rec, pipe } from "effect";
+
+import type { Rule } from "./y8-types.ts";
 
 type RuleEntry = NonNullable<
   Parameters<ReturnType<typeof defineLinter>["check"]>[0]["settings"]["rules"]
 >[string];
 
-type Rule = Parameters<typeof defineRule>[0];
-
 /** @hime5 y8-rules.preset.rule-id-separator */
-const SEPARATOR = "/";
+const ID_SEPARATOR = "/";
 
 /** @hime5 y8-rules.preset.rules */
 export type Rules = Readonly<Record<string, RuleEntry>>;
@@ -20,16 +19,21 @@ export interface RuleSet {
   readonly rules: Readonly<Record<string, Rule>>;
 }
 
-const idOf = (plugin: string, name: string): string => `${plugin}${SEPARATOR}${name}`;
+const idOf = (plugin: string, name: string): string => `${plugin}${ID_SEPARATOR}${name}`;
+
+export const turnedByName =
+  (entry: RuleEntry) =>
+  (plugin: string, names: readonly string[]): Rules =>
+    pipe(
+      names,
+      Arr.map((name): readonly [string, RuleEntry] => [idOf(plugin, name), entry]),
+      Rec.fromEntries,
+    );
 
 export const turned =
   (entry: RuleEntry) =>
   ({ plugin, rules }: RuleSet): Rules =>
-    pipe(
-      Rec.keys(rules),
-      Arr.map((name): readonly [string, RuleEntry] => [idOf(plugin, name), entry]),
-      Rec.fromEntries,
-    );
+    turnedByName(entry)(plugin, Rec.keys(rules));
 
 export const withOptions =
   (plugin: string) =>

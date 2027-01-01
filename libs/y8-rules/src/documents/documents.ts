@@ -1,20 +1,15 @@
 import { definePlugin } from "@r_masseater/y8";
-import type { y8 } from "@r_masseater/y8";
 
-import {
-  linkForwardSlash,
-  linkTargetExists,
-  noEmail,
-  noLocalPath,
-  noPlaceholder,
-  sourceReference,
-} from "./general-rules.ts";
-import { turned, whenGiven, withOptions } from "./preset.ts";
-import type { RuleSet } from "./preset.ts";
+import { turned, whenGiven, withOptions } from "#/preset.ts";
+import type { RuleSet } from "#/preset.ts";
+import type { Y8Settings } from "#/y8-types.ts";
 
-type Y8Settings = ReturnType<typeof y8>["settings"]["Type"];
+import { linkForwardSlash, linkTargetExists, sourceReference } from "./links.ts";
+import { noEmail } from "./no-email.ts";
+import { noLocalPath } from "./no-local-path.ts";
+import { noPlaceholder } from "./no-placeholder.ts";
 
-/** @hime5 y8-rules.documents-preset.documents */
+/** @hime5 y8-rules.documents.rule-set */
 const DOCUMENTS: RuleSet = {
   plugin: "docs",
   rules: {
@@ -27,11 +22,11 @@ const DOCUMENTS: RuleSet = {
   },
 };
 
-/** @hime5 y8-rules.documents-preset.documents-plugin */
+/** @hime5 y8-rules.documents.plugin */
 const documentsPlugin = definePlugin({ rules: DOCUMENTS.rules });
 
-/** @hime5 y8-rules.documents-preset.documents-options */
-export interface DocumentsOptions {
+/** @hime5 y8-rules.documents.options */
+interface DocumentsOptions {
   readonly emails?: readonly string[];
 }
 

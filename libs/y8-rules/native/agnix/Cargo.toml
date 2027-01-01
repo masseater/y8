@@ -10,11 +10,9 @@ publish = false
 [dependencies]
 agnix-core.workspace = true
 agnix-rules.workspace = true
+serde_json.workspace = true
 tracing.workspace = true
 vpa-lintframe.workspace = true
-
-[dev-dependencies]
-serde_json.workspace = true
 
 [lints]
 workspace = true

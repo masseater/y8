@@ -12,8 +12,8 @@ export const PRESET_REPOSITORY: Readonly<Record<string, string>> = {
 
 /** @hime5 y8-rules.test.skill-tasks.preset-expected */
 export const PRESET_EXPECTED: readonly string[] = [
-  "docs/notes.md docs/no-placeholder",
-  "docs/notes.md docs/link-target-exists",
+  "docs/notes.md:3 docs/no-placeholder",
+  "docs/notes.md:5 docs/link-target-exists",
 ];
 
 /** @hime5 y8-rules.test.skill-tasks.maintainer */

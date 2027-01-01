@@ -1,9 +1,9 @@
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import type { Observation, Verdict } from "@tanstack/oracles";
-import { Array as Arr, Option, Record as Rec, Result, String as Str, pipe } from "effect";
+import { Array as Arr, Option, Record as Rec, String as Str, pipe } from "effect";
 import { array, constantFrom, oneof, record, string } from "fast-check";
 
-import { branchLinkReference, describeReference, parseReference } from "./source-reference.ts";
+import { describeReference, referenceOf, referenceProblem } from "./index.ts";
 
 /** @hime5 y8-rules.test.source-reference.runs */
 const RUNS = 500;
@@ -44,6 +44,9 @@ const AUTHORITY =
 
 /** @hime5 y8-rules.test.source-reference.answer */
 const ANSWER = "answer";
+
+/** @hime5 y8-rules.test.source-reference.no-answer */
+const NO_ANSWER = "neither a reference nor a problem";
 
 /** @hime5 y8-rules.test.source-reference.digits */
 const DIGITS = "0123456789";
@@ -100,10 +103,11 @@ const reasonIn = (message: string): string =>
   );
 
 const answerTo = (destination: string): string =>
-  Result.match(parseReference(destination), {
-    onFailure: reasonIn,
-    onSuccess: describeReference,
-  });
+  pipe(
+    Option.map(referenceOf(destination), describeReference),
+    Option.orElse(() => Option.map(referenceProblem(destination), reasonIn)),
+    Option.getOrElse(() => NO_ANSWER),
+  );
 
 const after = (marker: string, parts: readonly string[]): string =>
   pipe(
@@ -162,6 +166,7 @@ const symbolCharacter = constantFrom("L", "a", "Z", "$", "_", "1", "0", "-", "."
 const symbol = oneof(
   string({ ...TEXT_LENGTH, unit: symbolCharacter }),
   constantFrom(
+    "",
     "Config",
     "Config.validate",
     "Config.1",
@@ -202,7 +207,11 @@ const isUnusable = (text: string): boolean =>
 
 oracleProperty({
   id: "y8-rules.source-reference.github",
-  owns: ["src/source-reference.ts#parseReference", "src/source-reference.ts#describeReference"],
+  owns: [
+    "src/source-reference/source-reference.ts#referenceOf",
+    "src/source-reference/source-reference.ts#referenceProblem",
+    "src/source-reference/source-reference.ts#describeReference",
+  ],
   law: {
     statement:
       "A github: destination is read into its owner, repository, path and symbol, and described with each segment of its path decoded once, exactly when its repository is not . or .., no segment of its path is empty, . or .., its symbol is a declared name and a symbol has a path before it. Otherwise the message names the first of these that fails.",
@@ -289,7 +298,11 @@ const isDistTag = (text: string): boolean =>
 
 oracleProperty({
   id: "y8-rules.source-reference.npm",
-  owns: ["src/source-reference.ts#parseReference", "src/source-reference.ts#describeReference"],
+  owns: [
+    "src/source-reference/source-reference.ts#referenceOf",
+    "src/source-reference/source-reference.ts#referenceProblem",
+    "src/source-reference/source-reference.ts#describeReference",
+  ],
   law: {
     statement:
       "An npm: destination is read into its package name and version, and written the same again, exactly when the name is a package name and the version, if there is one, is an exact version or a dist-tag.",
@@ -340,7 +353,7 @@ const ref = record({
 
 oracleProperty({
   id: "y8-rules.source-reference.branch-link",
-  owns: ["src/source-reference.ts#branchLinkReference"],
+  owns: ["src/source-reference/source-reference.ts#referenceOf"],
   law: {
     statement:
       "A link to a file or directory of github.com is read as a reference on its branch exactly when it names a branch and not a commit, without the slash at its end and its fragment, with its branch and each segment of its path decoded once.",
@@ -369,7 +382,7 @@ oracleProperty({
       ["https://github.com/o/r", plan.kind, ...writtenOf([plan.ref, ...plan.segments])],
       "/",
     );
-    const found = Option.map(branchLinkReference(`${path}${plan.ending}`), describeReference);
+    const found = Option.map(referenceOf(`${path}${plan.ending}`), describeReference);
     observe(ANSWER, Option.toArray(found));
   },
   check: (_plan, observations, expected) => judged(observations, "branch link", expected),
