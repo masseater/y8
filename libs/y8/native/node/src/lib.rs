@@ -1,5 +1,7 @@
+mod fixes;
 mod sources;
 
+pub use fixes::{Fix, WrittenFixes, place_fixes};
 pub use sources::{FileOutput, ReadOptions, TextInput, parse_texts, read_sources, read_text};
 
 vpa_lintframe::telemetry!();

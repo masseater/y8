@@ -61,7 +61,7 @@
     "@effect/platform-node": "catalog:",
     "@effect/platform-node-shared": "catalog:",
     "@effect/sql-sqlite-node": "catalog:",
-    "@r_masseater/glossary": "catalog:",
+    "@effect/vitest": "catalog:",
     "@r_masseater/node-repo": "catalog:",
     "@r_masseater/quinvaro": "catalog:",
     "@r_masseater/vpa": "catalog:",

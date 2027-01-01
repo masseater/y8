@@ -1,2 +1,3 @@
+export type { Rule, RuleContext } from "./rule.ts";
 export { runScriptRules } from "./run.ts";
-export { linksIn } from "./links.ts";
+export type { ActiveRule, Finding } from "./run.ts";

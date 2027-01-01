@@ -84,6 +84,8 @@ Node types: `document`, `paragraph`, `heading`, `blockQuote`, `codeBlock`, `html
 | `math`                                    | `display`                                          |
 | `taskListMarker`                          | `checked`                                          |
 
+The type of `data` follows `node.type`: a visitor gets the `data` of its key, and for any other node compare `node.type` with a member of `tag()` before you read `data`.
+
 `node.children` and `node.parent` walk the tree.
 
 ### Read the text of a node
@@ -219,13 +221,3 @@ Without it, y8 fails and names the rule.
 
 1. A Vitest test calls `lintFiles` with a file that breaks the rule and one that follows it, and asserts the rule id and line of each finding.
 2. `vp run y8` in the project prints the rule's findings with the id `<plugin key>/<rule key>`.
-
-## 出典
-
-- [types.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8/src/config/types.ts)
-- [run.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8/src/run-rules/run.ts)
-- [document.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8/src/run-rules/document.ts)
-- [project.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8/src/read-project/project.ts)
-- [markdown.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8/src/markdown.ts)
-- [general-rules.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8-rules/src/general-rules.ts)
-- [lint.test.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8/src/lint.test.ts)

@@ -2,45 +2,45 @@ import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { Array as Arr, Option, pipe } from "effect";
 import { array, constantFrom, nat, oneof, record } from "fast-check";
 
-import { linkTarget } from "./paths.ts";
+import { linkTarget } from "./link-target.ts";
 
-/** @hime5 y8.test.paths.runs */
+/** @hime5 y8.test.link-target.runs */
 const RUNS = 500;
 
-/** @hime5 y8.test.paths.one */
+/** @hime5 y8.test.link-target.one */
 const ONE = 1;
 
-/** @hime5 y8.test.paths.fixed-seeds */
+/** @hime5 y8.test.link-target.fixed-seeds */
 const FIXED_SEEDS: readonly number[] = [ONE];
 
-/** @hime5 y8.test.paths.depth */
+/** @hime5 y8.test.link-target.depth */
 const DEPTH = 3;
 
-/** @hime5 y8.test.paths.longest-name */
+/** @hime5 y8.test.link-target.longest-name */
 const LONGEST_NAME = 4;
 
-/** @hime5 y8.test.paths.target */
+/** @hime5 y8.test.link-target.target */
 const TARGET = "target";
 
-/** @hime5 y8.test.paths.outside */
+/** @hime5 y8.test.link-target.outside */
 const OUTSIDE = "outside the repository";
 
-/** @hime5 y8.test.paths.characters */
+/** @hime5 y8.test.link-target.characters */
 const CHARACTERS = ["a", "2", "3", "F", ".", " ", "#", "?", "%", "&", ":", "@", "+", "日", "😀"];
 
-/** @hime5 y8.test.paths.name */
+/** @hime5 y8.test.link-target.name */
 interface Name {
   readonly name: string;
   readonly written: string;
 }
 
-/** @hime5 y8.test.paths.encoded */
+/** @hime5 y8.test.link-target.encoded */
 const encoded = array(constantFrom(...CHARACTERS), { minLength: ONE, maxLength: LONGEST_NAME })
   .map((characters) => Arr.join(characters, ""))
   .filter((name) => name !== "." && name !== "..")
   .map((name): Name => ({ name, written: encodeURIComponent(name) }));
 
-/** @hime5 y8.test.paths.as-written */
+/** @hime5 y8.test.link-target.as-written */
 const asWritten = constantFrom<Name[]>(
   { name: "日本.md", written: "日本.md" },
   { name: "100%", written: "100%" },
@@ -50,17 +50,17 @@ const asWritten = constantFrom<Name[]>(
   { name: "a&b.md", written: "a&b.md" },
 );
 
-/** @hime5 y8.test.paths.name-lists */
+/** @hime5 y8.test.link-target.name-lists */
 const names = array(oneof(encoded, asWritten), { minLength: ONE, maxLength: DEPTH });
 
-/** @hime5 y8.test.paths.directories */
+/** @hime5 y8.test.link-target.directories */
 const directories = array(constantFrom("docs", "a b"), { maxLength: DEPTH });
 
 const pathOf = (parts: readonly string[]): string => Arr.join(parts, "/");
 
 oracleProperty({
   id: "y8.link-target",
-  owns: ["src/paths.ts#linkTarget"],
+  owns: ["src/links/link-target.ts#linkTarget"],
   law: {
     statement:
       "A relative destination names the file whose names it writes, percent-encoded or as they are, from the directory of the document. What follows # or ? is no part of the name, and .. above the root names nothing.",

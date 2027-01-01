@@ -1,9 +1,10 @@
 import { once } from "@r_masseater/quinvaro";
-import { Array as Arr, Match, Option, pipe } from "effect";
+import { Array as Arr, Option, Record, String as Str, pipe } from "effect";
 
-import type { MarkdownNode, Position, Visitors } from "#/config/index.ts";
-import { FIELD, NODE_WORDS, TAGS } from "#/native/index.ts";
-import type { NodeType, SourceView } from "#/native/index.ts";
+import { LINK_KINDS, TAG, TAGS } from "./node-types.ts";
+import type { LinkData, MarkdownNode, NodeData, NodeOf, NodeType, Position } from "./node-types.ts";
+import { FIELD, NODE_WORDS } from "./source.ts";
+import type { SourceView } from "./source.ts";
 
 /** @hime5 y8.document.none */
 const NONE = 0;
@@ -26,28 +27,32 @@ const LABEL = 2;
 /** @hime5 y8.document.half */
 const HALF = 0.5;
 
-/** @hime5 y8.document.links */
-const LINKS = ["inline", "reference", "collapsed", "shortcut", "autolink", "email"] as const;
+/** @hime5 y8.document.line-break */
+const LINE_BREAK = "\n";
 
-type Handler = NonNullable<Visitors[NodeType]>;
+/** @hime5 y8.document.visit-key */
+export type VisitKey = NodeType | `${NodeType}:exit`;
+
+/** @hime5 y8.document.handler */
+export type Handler = (node: MarkdownNode) => void;
 
 /** @hime5 y8.document.document */
 export interface Document {
   readonly root: MarkdownNode;
+  readonly text: string;
+  readonly lines: readonly string[];
+  readonly yaml: string;
   readonly textOf: (node: MarkdownNode) => string;
   readonly positionOf: (offset: number) => Position;
-  readonly walk: (handlersOf: (key: keyof Visitors) => readonly Handler[]) => void;
+  readonly walk: (handlersOf: (key: VisitKey) => readonly Handler[]) => void;
 }
-
-/** @hime5 y8.document.data */
-type Data = Readonly<Record<string, unknown>>;
 
 /** @hime5 y8.document.fields */
 interface Fields {
   readonly view: SourceView;
-  readonly type: NodeType;
   readonly first: number;
   readonly second: number;
+  readonly source: () => string;
 }
 
 const nameIn =
@@ -61,55 +66,60 @@ const nameIn =
       ),
     );
 
-const linkKindOf = nameIn(LINKS, "link kind");
+const linkKindOf = nameIn(LINK_KINDS, "link kind");
 
 const nodeTypeOf = nameIn(TAGS, "node type");
 
-const linkData = ({ view, first, second }: Fields): Data => ({
+const linkData = ({ view, first, second }: Fields): LinkData => ({
   link: linkKindOf(first),
   destination: view.stringAt(second),
   title: view.stringAt(second + TITLE),
   label: view.stringAt(second + LABEL),
 });
 
-const listData = ({ first, second }: Fields): Data => ({
+const listData = ({ first, second }: Fields): NodeData["list"] => ({
   ordered: first === SET,
   ...pipe(
-    Option.some(second),
-    Option.filter((value) => value !== NONE),
+    Option.liftPredicate(second, (value) => value !== NONE),
     Option.match({
-      onNone: (): Data => ({}),
-      onSome: (value): Data => ({ start: value - NEXT }),
+      onNone: () => ({}),
+      onSome: (value) => ({ start: value - NEXT }),
     }),
   ),
 });
 
-const textIn = ({ view, first }: Fields, source: () => string): string =>
-  pipe(
+const textData = ({ view, first, source }: Fields): NodeData["text"] => ({
+  text: pipe(
     Option.liftPredicate(first, (place) => place !== NONE),
     Option.match({
       onNone: source,
       onSome: (place) => view.stringAt(place - NEXT),
     }),
-  );
+  ),
+});
 
-const dataOf = (fields: Fields, source: () => string): Data =>
-  Match.value(fields.type).pipe(
-    Match.whenOr("text", "code", (): Data => ({ text: textIn(fields, source) })),
-    Match.when("heading", (): Data => ({ level: fields.first, setext: fields.second === SET })),
-    Match.when("codeBlock", (): Data => ({
-      fenced: fields.first === SET,
-      info: fields.view.stringAt(fields.second),
-    })),
-    Match.when("list", () => listData(fields)),
-    Match.whenOr("footnoteDefinition", "footnoteReference", (): Data => ({
-      label: fields.view.stringAt(fields.first),
-    })),
-    Match.whenOr("link", "image", () => linkData(fields)),
-    Match.when("math", (): Data => ({ display: fields.first === SET })),
-    Match.when("taskListMarker", (): Data => ({ checked: fields.first === SET })),
-    Match.orElse((): Data => ({})),
-  );
+const labelData = ({ view, first }: Fields): NodeData["footnoteReference"] => ({
+  label: view.stringAt(first),
+});
+
+/** @hime5 y8.document.data-of */
+const DATA_OF: { readonly [Type in NodeType]: (fields: Fields) => NodeData[Type] } = {
+  ...pipe(
+    TAG,
+    Record.map(() => () => ({})),
+  ),
+  heading: ({ first, second }) => ({ level: first, setext: second === SET }),
+  codeBlock: ({ view, first, second }) => ({ fenced: first === SET, info: view.stringAt(second) }),
+  list: listData,
+  link: linkData,
+  image: linkData,
+  text: textData,
+  code: textData,
+  footnoteDefinition: labelData,
+  footnoteReference: labelData,
+  math: ({ first }) => ({ display: first === SET }),
+  taskListMarker: ({ first }) => ({ checked: first === SET }),
+};
 
 /** @hime5 y8.document.tree */
 interface Tree {
@@ -138,16 +148,24 @@ const parentOf = (tree: Tree, id: number): MarkdownNode | undefined =>
     Option.getOrUndefined,
   );
 
-const nodeOf = (tree: Tree, view: SourceView, id: number): MarkdownNode => {
-  const type = tree.typeAt(id);
+/** @hime5 y8.document.place */
+interface Place {
+  readonly tree: Tree;
+  readonly view: SourceView;
+  readonly id: number;
+}
+
+const nodeOf = <Type extends NodeType>({ tree, view, id }: Place, type: Type): NodeOf<Type> => {
   const children = once(() => childrenOf(tree, id));
   const start = tree.field(id, FIELD.start);
   const end = tree.field(id, FIELD.end);
   const data = once(() =>
-    dataOf(
-      { view, type, first: tree.field(id, FIELD.first), second: tree.field(id, FIELD.second) },
-      () => view.slice(start, end),
-    ),
+    DATA_OF[type]({
+      view,
+      first: tree.field(id, FIELD.first),
+      second: tree.field(id, FIELD.second),
+      source: () => view.slice(start, end),
+    }),
   );
   return {
     type,
@@ -160,7 +178,7 @@ const nodeOf = (tree: Tree, view: SourceView, id: number): MarkdownNode => {
     get children(): readonly MarkdownNode[] {
       return children();
     },
-    get data(): Data {
+    get data(): NodeData[Type] {
       return data();
     },
   };
@@ -171,7 +189,7 @@ const treeOf = (view: SourceView): Tree => {
   const tree: Tree = {
     field: (id, field) => view.nodes[id * NODE_WORDS + field] ?? NONE,
     typeAt: (id) => nodeTypeOf(tree.field(id, FIELD.tag)),
-    at: (id) => made.getOrInsertComputed(id, () => nodeOf(tree, view, id)),
+    at: (id) => made.getOrInsertComputed(id, () => nodeOf({ tree, view, id }, tree.typeAt(id))),
   };
   return tree;
 };
@@ -236,19 +254,22 @@ const positionIn =
     return { line, column: view.slice(start, offset).length + NEXT };
   };
 
-const documentIn = (view: SourceView): Document => {
+export const documentOf = (view: SourceView): Document => {
   const tree = treeOf(view);
+  const lines = once(() => Str.split(view.text(), LINE_BREAK));
   return {
     root: tree.at(ROOT),
+    get text(): string {
+      return view.text();
+    },
+    get lines(): readonly string[] {
+      return lines();
+    },
+    get yaml(): string {
+      return view.yaml();
+    },
     textOf: (node) => view.slice(node.start, node.end),
     positionOf: positionIn(view),
     walk: walkIn(tree),
   };
 };
-
-export const documentOf = (view: SourceView): Option.Option<Document> =>
-  pipe(
-    Option.some(view),
-    Option.filter(({ nodeCount }) => nodeCount !== NONE),
-    Option.map(documentIn),
-  );
