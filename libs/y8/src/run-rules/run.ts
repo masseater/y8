@@ -4,10 +4,9 @@ import type { defineLinter } from "@r_masseater/vpa-lintframe";
 import { Array as Arr, Option, String as Str, Struct, pipe } from "effect";
 import type { Effect } from "effect";
 
-import type { Document, Handler, MarkdownNode, VisitKey } from "#/native/index.ts";
+import type { Document, Fix, Handler, MarkdownNode, VisitKey } from "#/native/index.ts";
 import type { Project } from "#/read-project/index.ts";
 
-import { writtenEdit } from "./fix.ts";
 import { frontmatterOf } from "./frontmatter.ts";
 import type { Report, Rule, RuleContext, VisitedBy, Visitors } from "./rule.ts";
 
@@ -33,7 +32,7 @@ const FIRST_LINE = 1;
  */
 export interface ScriptInput {
   readonly path: string;
-  readonly written: string;
+  readonly placeFixes: (fixes: readonly Fix[]) => readonly Fix[];
   readonly document: Document;
   readonly rules: readonly ActiveRule<Rule>[];
   readonly project: Project;
@@ -101,44 +100,59 @@ const messageOf = (report: Report): string =>
     }),
   );
 
-/** @hime5 y8.run.reporting */
-interface Reporting {
-  readonly path: string;
-  readonly document: Document;
-  readonly written: () => ReturnType<typeof writtenEdit>;
+/** @hime5 y8.run.reported */
+interface Reported {
+  readonly rule: string;
+  readonly report: Report;
 }
 
-const findingOf =
-  ({ path, document, written }: Reporting, rule: ActiveRule<Rule>) =>
-  (report: Report): Finding => {
-    const position = pipe(
-      Option.fromNullishOr(report.node),
-      Option.map((node) => document.positionOf(node.start)),
-    );
-    const line = pipe(
-      Option.fromNullishOr(report.line),
-      Option.orElse(() =>
-        pipe(
-          position,
-          Option.map(({ line: at }) => at),
+const placedFixes = (
+  reported: readonly Reported[],
+  placeFixes: ScriptInput["placeFixes"],
+): ReadonlyMap<Fix | undefined, Fix> =>
+  pipe(
+    reported,
+    Arr.flatMap(({ report }) => Option.toArray(Option.fromNullishOr(report.fix))),
+    Arr.match({
+      onEmpty: () => new Map(),
+      onNonEmpty: (fixes) => new Map(Arr.zip(fixes, placeFixes(fixes))),
+    }),
+  );
+
+const findingsOf = (
+  { path, document, placeFixes }: ScriptInput,
+  reported: readonly Reported[],
+): readonly Finding[] => {
+  const placed = placedFixes(reported, placeFixes);
+  return pipe(
+    reported,
+    Arr.map(({ rule, report }): Finding => {
+      const position = pipe(
+        Option.fromNullishOr(report.node),
+        Option.map((node) => document.positionOf(node.start)),
+      );
+      const line = pipe(
+        Option.fromNullishOr(report.line),
+        Option.orElse(() =>
+          pipe(
+            position,
+            Option.map(({ line: at }) => at),
+          ),
         ),
-      ),
-      Option.getOrElse(() => FIRST_LINE),
-    );
-    return {
-      file: path,
-      line,
-      rule: rule.id,
-      message: messageOf(report),
-      column: columnOf(report, position),
-      length: report.length,
-      fix: pipe(
-        Option.fromNullishOr(report.fix),
-        Option.map((edit) => written()(edit)),
-        Option.getOrUndefined,
-      ),
-    };
-  };
+        Option.getOrElse(() => FIRST_LINE),
+      );
+      return {
+        file: path,
+        line,
+        rule,
+        message: messageOf(report),
+        column: columnOf(report, position),
+        length: report.length,
+        fix: placed.get(report.fix),
+      };
+    }),
+  );
+};
 
 const otherFilesOf = (
   { path, project, noteUndeclared }: ScriptInput,
@@ -175,18 +189,12 @@ const otherFilesOf = (
 
 /** @stability experimental */
 export const runScriptRules = (input: ScriptInput): readonly Finding[] => {
-  const found: Finding[] = [];
+  const reported: Reported[] = [];
   const { document } = input;
-  const reporting: Reporting = {
-    path: input.path,
-    document,
-    written: once(() => writtenEdit(input.written, document.positionOf)),
-  };
   const frontmatter = once(() => frontmatterOf(document.yaml));
   const visitors = pipe(
     input.rules,
     Arr.map((rule) => {
-      const toDiagnostic = findingOf(reporting, rule);
       const others = otherFilesOf(input, rule);
       return rule.rule.create({
         filename: input.path,
@@ -209,12 +217,12 @@ export const runScriptRules = (input: ScriptInput): readonly Finding[] => {
         textOf: document.textOf,
         positionOf: document.positionOf,
         report: (report) => {
-          found.push(toDiagnostic(report));
+          reported.push({ rule: rule.id, report });
         },
       });
     }),
   );
   const handlers = handlersIn(visitors);
   document.walk((key) => handlers.get(key) ?? []);
-  return found;
+  return findingsOf(input, reported);
 };

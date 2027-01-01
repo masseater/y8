@@ -401,6 +401,48 @@ test.each([
   }).pipe(services.runPromise),
 );
 
+/** @hime5 y8.test.lint.inserts */
+const INSERTS = [
+  { at: 0, placed: 0 },
+  { at: 1, placed: 0 },
+  { at: 3, placed: 1 },
+  { at: 4, placed: 1 },
+  { at: 1000, placed: 3 },
+];
+
+test("every fix of a file is placed, also inside a character and past the end", () =>
+  Effect.gen(function* placedFixes() {
+    const inserts = defineRule({
+      meta: { description: "Inserts at fixed offsets" },
+      create: (context) => ({
+        document: (): void => {
+          for (const { at } of INSERTS) {
+            context.report({ message: "Insert", fix: { start: at, end: at, text: "" } });
+          }
+        },
+      }),
+    });
+    const findings = yield* lintFiles(y8(), {
+      files: { "a.md": "日本\n" },
+      settings: {
+        plugins: { local: definePlugin({ rules: { inserts } }) },
+        rules: { "local/inserts": "error" },
+      },
+    });
+
+    expect(
+      pipe(
+        findings,
+        Arr.map(({ fix }) => fix),
+      ),
+    ).toStrictEqual(
+      pipe(
+        INSERTS,
+        Arr.map(({ placed: at }) => ({ start: at, end: at, text: "" })),
+      ),
+    );
+  }).pipe(services.runPromise));
+
 /** @hime5 y8.test.lint.deep */
 const DEEP = 20_000;
 

@@ -3,7 +3,7 @@ import type { defineLinter } from "@r_masseater/vpa-lintframe";
 import { checkNative, isNativeRule } from "@r_masseater/vpa-lintframe/addon";
 import { Array as Arr, Effect, Option, Predicate, pipe } from "effect";
 
-import { readDocuments } from "#/native/index.ts";
+import { fixPlacer, readDocuments } from "#/native/index.ts";
 import type { ReadDocument, ToolError, ToolServices } from "#/native/index.ts";
 import { readProject } from "#/read-project/index.ts";
 import type { Project } from "#/read-project/index.ts";
@@ -87,7 +87,8 @@ const scriptFindings = (
   files: readonly ReadDocument[],
   rules: readonly ActiveRule<Rule>[],
 ): Effect.Effect<readonly Finding[], ToolError> =>
-  Effect.suspend(() => {
+  Effect.gen(function* runScripts() {
+    const placeFixes = yield* fixPlacer;
     const undeclared = new Set<string>();
     const findings = pipe(
       files,
@@ -97,7 +98,7 @@ const scriptFindings = (
           Arr.flatMap((opened) =>
             runScriptRules({
               path,
-              written: text ?? "",
+              placeFixes: (fixes) => placeFixes({ written: text ?? "", fixes }),
               document: opened,
               rules,
               project,
@@ -109,7 +110,7 @@ const scriptFindings = (
         ),
       ),
     );
-    return Arr.match(Arr.fromIterable(undeclared), {
+    return yield* Arr.match(Arr.fromIterable(undeclared), {
       onEmpty: () => Effect.succeed(findings),
       onNonEmpty: (ids) =>
         Effect.fail(toolFailed("y8")(`${UNDECLARED_READ}: ${Arr.join(ids, ", ")}`)),

@@ -1,7 +1,7 @@
 import type { defineLinter } from "@r_masseater/vpa-lintframe";
 import type { Effect } from "effect";
 
-import type { MarkdownNode, NodeOf, NodeType, Position, VisitKey } from "#/native/index.ts";
+import type { Fix, MarkdownNode, NodeOf, NodeType, Position, VisitKey } from "#/native/index.ts";
 import type { PackageManifest } from "#/read-project/index.ts";
 
 type RuleMeta = Parameters<ReturnType<typeof defineLinter>["defineRule"]>[0];
@@ -18,7 +18,7 @@ export interface Report {
   readonly column?: number;
   readonly length?: number;
   readonly detail?: string;
-  readonly fix?: { readonly start: number; readonly end: number; readonly text: string };
+  readonly fix?: Fix;
 }
 
 /** @hime5 y8.rule.frontmatter */

@@ -29,6 +29,19 @@ export interface ReadOutput {
   readonly source?: Uint8Array;
 }
 
+/** @hime5 y8.native.fix */
+export interface Fix {
+  readonly start: number;
+  readonly end: number;
+  readonly text: string;
+}
+
+/** @hime5 y8.native.written-fixes */
+export interface WrittenFixes {
+  readonly written: string;
+  readonly fixes: readonly Fix[];
+}
+
 /** @hime5 y8.native.native */
 export interface Native {
   readonly readSources: (
@@ -43,6 +56,7 @@ export interface Native {
   readonly startSpans: () => void;
   readonly takeSpans: () => string;
   readonly readText: (root: string, path: string) => string | null;
+  readonly placeFixes: (given: WrittenFixes) => readonly Fix[];
 }
 
 /** @hime5 y8.native.native-functions */
@@ -50,6 +64,7 @@ const NATIVE_FUNCTIONS = [
   "readSources",
   "parseTexts",
   "readText",
+  "placeFixes",
   "startSpans",
   "takeSpans",
 ] as const;
