@@ -13,7 +13,6 @@ export default defineConfig({
       ...(await addonTasks({
         directory: import.meta.dirname,
         command: "build-addon",
-        crate: "y8-rules",
         release: true,
         untrackedEnv: DOWNLOAD_ENV,
       })),
