@@ -365,12 +365,6 @@ importers:
       '@r_masseater/glossary':
         specifier: 'catalog:'
         version: 0.2.3
-      '@r_masseater/node-repo':
-        specifier: 'catalog:'
-        version: 0.21.3(@effect/platform-node-shared@4.2.3(effect@4.2.3))(@effect/sql-sqlite-node@4.2.3(effect@4.2.3))(@r_masseater/quinvaro@0.5.5(@r_masseater/glossary@0.2.3)(effect@4.2.3)(minimatch@11.0.31))(effect@4.2.3)(string-width@9.0.0)
-      '@r_masseater/quinvaro':
-        specifier: 'catalog:'
-        version: 0.5.5(@r_masseater/glossary@0.2.3)(effect@4.2.3)(minimatch@11.0.31)
       minimatch:
         specifier: 'catalog:'
         version: 11.0.31
@@ -387,6 +381,9 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.2.3(effect@4.2.3)(vitest@5.1.2)
+      '@r_masseater/quinvaro':
+        specifier: 'catalog:'
+        version: 0.5.5(@r_masseater/glossary@0.2.3)(effect@4.2.3)(minimatch@11.0.31)
       '@r_masseater/vpa':
         specifier: 'catalog:'
         version: 0.10.3(8664c859cbae1365afd1ce29d91da5fd)
