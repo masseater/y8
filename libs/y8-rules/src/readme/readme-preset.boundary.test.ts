@@ -4,13 +4,11 @@ import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
 import { y8 } from "@r_masseater/y8";
 import { Array as Arr, Effect, String as Str, pipe } from "effect";
 
-import type { Y8Settings } from "#/y8-types.ts";
-
 import { readme } from "./index.ts";
 
-const linesIn = Effect.fn(function* linesIn(text: string, settings: Y8Settings = readme()) {
+const linesIn = Effect.fn(function* linesIn(text: string) {
   const findings = yield* lintFiles(y8(), {
-    settings,
+    settings: readme(),
     files: { "package.json": `{ "name": "@scope/demo" }`, "README.md": text },
   });
   return pipe(
@@ -31,17 +29,6 @@ const readmeOf = (lines: number): string =>
     Arr.makeBy(lines - OPENING_LINES, () => "Text."),
     Arr.join("\n"),
   )}\n`;
-
-const withMax = (options: { readonly max: number }): Y8Settings => ({
-  extends: [readme()],
-  overrides: [{ files: ["**/README.md"], rules: { "readme/length": ["error", options] } }],
-});
-
-/** @hime5 y8-rules.test.readme-rules.shorter */
-const SHORTER = withMax({ max: 20 });
-
-/** @hime5 y8-rules.test.readme-rules.longer */
-const LONGER = withMax({ max: 151 });
 
 /** @hime5 y8-rules.test.readme-rules.inline-project-docs */
 const INLINE_PROJECT_DOCS = ["README.md:9 readme/no-inline-project-docs"];
@@ -90,14 +77,11 @@ layer(nodeServices)("sections of a README", (it) => {
 
 layer(nodeServices)("length and usage of a README", (it) => {
   it.effect.each([
-    { lines: 150, settings: readme(), expected: [] },
-    { lines: 151, settings: readme(), expected: ["README.md:151 readme/length"] },
-    { lines: 20, settings: SHORTER, expected: [] },
-    { lines: 21, settings: SHORTER, expected: ["README.md:21 readme/length"] },
-    { lines: 151, settings: LONGER, expected: [] },
-  ])("readme/length reads $lines lines against its limit", ({ lines, settings, expected }) =>
+    { lines: 150, expected: [] },
+    { lines: 151, expected: ["README.md:151 readme/length"] },
+  ])("readme/length reads $lines lines against its limit", ({ lines, expected }) =>
     Effect.gen(function* length() {
-      const found = yield* linesIn(readmeOf(lines), settings);
+      const found = yield* linesIn(readmeOf(lines));
 
       expect(found).toStrictEqual(expected);
     }),

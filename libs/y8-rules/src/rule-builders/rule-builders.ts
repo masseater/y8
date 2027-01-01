@@ -1,5 +1,5 @@
 import { defineRule, proseNodes, subHeadingsOf, titleOf } from "@r_masseater/y8";
-import { Array as Arr, Effect, Number as Num, Option, Schema, String as Str, pipe } from "effect";
+import { Array as Arr, Number as Num, Option, String as Str, pipe } from "effect";
 
 import { FIRST_LINE } from "#/first-line.ts";
 import type { Rule, RuleContext } from "#/y8-types.ts";
@@ -36,18 +36,15 @@ export const bannedHeading = ({ pattern, description, message }: BannedHeading):
 
 /** @hime5 y8-rules.rule-builders.max-lines */
 interface MaxLines {
-  readonly fallback: number;
+  readonly max: number;
   readonly description: string;
 }
 
-export const maxLines = ({ fallback, description }: MaxLines): Rule => {
-  const MaxSchema = Schema.Finite.pipe(Schema.withDecodingDefaultKey(Effect.succeed(fallback)));
-  return defineRule({
+export const maxLines = ({ max, description }: MaxLines): Rule =>
+  defineRule({
     meta: { description },
-    options: Schema.Struct({ max: MaxSchema }),
     create: (context) => ({
       document: (): void => {
-        const { max } = context.options;
         const count = pipe(context.lines, Arr.reverse, Arr.dropWhile(Str.isEmpty)).length;
         if (count > max) {
           context.report({
@@ -58,7 +55,6 @@ export const maxLines = ({ fallback, description }: MaxLines): Rule => {
       },
     }),
   });
-};
 
 /** @hime5 y8-rules.rule-builders.no-shouting */
 const NO_SHOUTING: Rule = defineRule({

@@ -71,14 +71,13 @@ layer(nodeServices)("docs/no-email", (it) => {
     }),
   );
 
-  it.effect("the emails option replaces the allowed addresses, in any letter case", () =>
-    Effect.gen(function* allowed() {
+  it.effect("the address of a service is not reported, in any letter case", () =>
+    Effect.gen(function* service() {
       const found = yield* messagesIn(
-        "Foo@Bar.com foo@bar.com git@github.com",
-        documents({ emails: ["Foo@Bar.com"] }),
+        "git@github.com Git@GitHub.com noreply@anthropic.com alice@github.com",
       );
 
-      expect(found).toStrictEqual([emailFinding("git@github.com")]);
+      expect(found).toStrictEqual([emailFinding("alice@github.com")]);
     }),
   );
 });

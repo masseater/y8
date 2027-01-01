@@ -12,9 +12,7 @@ export const PRESET_REPOSITORY: Readonly<Record<string, string>> = {
 
 /** @hime5 y8-rules.test.skill-tasks.preset-expected */
 export const PRESET_EXPECTED: readonly string[] = [
+  "docs/guide.md:11 docs/no-email",
   "docs/notes.md:3 docs/no-placeholder",
   "docs/notes.md:5 docs/link-target-exists",
 ];
-
-/** @hime5 y8-rules.test.skill-tasks.maintainer */
-export const MAINTAINER = "maintainer@example.com";

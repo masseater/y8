@@ -8,12 +8,12 @@ import type { Rule } from "#/y8-types.ts";
 
 import { bannedHeading, maxLines, noShouting, noTimeSensitive, titleRule } from "./index.ts";
 
-const reportedBy = Effect.fn(function* reportedBy(checked: Rule, text: string, options = {}) {
+const reportedBy = Effect.fn(function* reportedBy(checked: Rule, text: string) {
   const findings = yield* lintFiles(y8(), {
     files: { "a.md": text },
     settings: {
       plugins: { local: definePlugin({ rules: { rule: checked } }) },
-      rules: { "local/rule": ["error", options] },
+      rules: { "local/rule": "error" },
     },
   });
   return pipe(
@@ -50,19 +50,12 @@ layer(nodeServices)("bannedHeading and maxLines", (it) => {
   );
 
   it.effect.each([
-    { name: "at the fallback", fallback: 3, expected: [] },
-    { name: "over the fallback", fallback: 2, expected: ["a.md:3 local/rule"] },
-    { name: "at max instead of the fallback", fallback: 1, options: { max: 3 }, expected: [] },
-    {
-      name: "over max instead of the fallback",
-      fallback: 9,
-      options: { max: 1 },
-      expected: ["a.md:2 local/rule"],
-    },
-  ])("maxLines counts the lines before the blank end: $name", ({ fallback, options, expected }) =>
+    { name: "at the limit", max: 3, expected: [] },
+    { name: "over the limit", max: 2, expected: ["a.md:3 local/rule"] },
+  ])("maxLines counts the lines before the blank end: $name", ({ max, expected }) =>
     Effect.gen(function* lineCount() {
-      const rule = maxLines({ fallback, description: "Short" });
-      const found = yield* reportedBy(rule, THREE_LINES, options);
+      const rule = maxLines({ max, description: "Short" });
+      const found = yield* reportedBy(rule, THREE_LINES);
 
       expect(found).toStrictEqual(expected);
     }),
