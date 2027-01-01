@@ -1,0 +1,18 @@
+[package]
+name = "y8-rules-agnix"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+agnix-core.workspace = true
+agnix-rules.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+vpa-lintframe.workspace = true
+
+[lints]
+workspace = true

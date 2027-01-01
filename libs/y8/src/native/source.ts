@@ -7,7 +7,7 @@ import {
   spanText,
   wordsOf,
 } from "@r_masseater/vpa-lintframe/addon";
-import { String as Str, Struct } from "effect";
+import { String as Str } from "effect";
 
 /** @hime5 y8.source.empty */
 const EMPTY = 0;
@@ -45,44 +45,6 @@ export const FIELD = {
   first: 6,
   second: 7,
 } as const;
-
-/** @hime5 y8.source.tag-by-name */
-export const TAG = {
-  document: "document",
-  paragraph: "paragraph",
-  heading: "heading",
-  blockQuote: "blockQuote",
-  codeBlock: "codeBlock",
-  htmlBlock: "htmlBlock",
-  list: "list",
-  listItem: "listItem",
-  footnoteDefinition: "footnoteDefinition",
-  table: "table",
-  tableHead: "tableHead",
-  tableRow: "tableRow",
-  tableCell: "tableCell",
-  emphasis: "emphasis",
-  strong: "strong",
-  strikethrough: "strikethrough",
-  link: "link",
-  image: "image",
-  text: "text",
-  code: "code",
-  html: "html",
-  inlineHtml: "inlineHtml",
-  softBreak: "softBreak",
-  hardBreak: "hardBreak",
-  thematicBreak: "thematicBreak",
-  math: "math",
-  mathBlock: "mathBlock",
-  footnoteReference: "footnoteReference",
-  taskListMarker: "taskListMarker",
-  other: "other",
-} as const;
-
-export const tag = (): typeof TAG => TAG;
-
-export const TAGS = Struct.keys(TAG);
 
 /** @hime5 y8.source.source-view */
 export interface SourceView {

@@ -4,14 +4,8 @@
 
 ## `markdownlint/*` settings
 
-| Rule                 | Setting                                      |
-| -------------------- | -------------------------------------------- |
-| `markdownlint/MD013` | off                                          |
-| `markdownlint/MD033` | `["error", { allowed_elements: ["img"] }]`   |
-| `markdownlint/MD034` | off                                          |
-| `markdownlint/MD060` | off                                          |
-| `markdownlint/MD024` | `["error", { siblings_only: true }]`         |
-| `markdownlint/MD026` | `["error", { punctuation: ".,;:。，；：" }]` |
+`markdownStyle()` turns off `MD013`, `MD034` and `MD060` and sets options for `MD024`, `MD026` and `MD033`.
+An entry of your own for one of these rules replaces its options, so repeat the ones to keep, such as `allowed_elements: ["img"]` of `MD033`.
 
 Every other markdownlint rule keeps markdownlint's default and is on.
 Two rules treat footnotes differently from markdownlint: `markdownlint/MD052` also reports a reference such as `[^1]` that has no definition, and `--fix` keeps an unused definition that `markdownlint/MD053` reports, since deleting it would lose its text when only the label is misspelled.
@@ -22,10 +16,14 @@ Two rules treat footnotes differently from markdownlint: `markdownlint/MD052` al
 | ------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `docs/link-target-exists` | a relative link or image whose target is not a file git lists                                        |                                                                                          |
 | `docs/link-forward-slash` | a link path with `\`; `--fix` corrects it except in a reference link or next to an escaped character |                                                                                          |
-| `docs/source-reference`   | a `github:` link with a line anchor such as `#L10`, or an `npm:` link with a version range           |                                                                                          |
+| `docs/source-reference`   | a `github:` or `npm:` link that is in neither of the forms below                                     |                                                                                          |
 | `docs/no-local-path`      | a line with a path inside a home directory under `/home`, `/Users` or `C:\Users`                     |                                                                                          |
 | `docs/no-email`           | an email address, but not a name that ends with a file extension such as `.png`                      | `allow`: addresses in any letter case, default `git@github.com`, `noreply@anthropic.com` |
 | `docs/no-placeholder`     | `TODO`, `FIXME`, `TBD`, `WIP`, or `coming soon` in any letter case, in prose outside code            |                                                                                          |
+
+`docs/source-reference` accepts `github:<owner>/<repo>[/<path>][#<symbol>]` and `npm:<package>[@<version>]`.
+The path has no empty, `.` or `..` segment and no slash at its end, and the symbol needs a path before it and is a declared name such as `Config.validate`, not a line such as `L10`.
+The version is an exact one such as `1.2.3` or a dist-tag such as `latest`, not a range.
 
 `recommended({ emails })` sets `allow` of `docs/no-email` to `emails`, replacing the defaults.
 

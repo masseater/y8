@@ -9,33 +9,30 @@ declare module "vite" {
 }
 
 export { y8, defineRule, definePlugin, nativePlugin } from "./linter.ts";
-export { linksIn } from "#/run-rules/index.ts";
-export { tag } from "#/native/index.ts";
-export { directoryOf, joinPath, normalized } from "./paths.ts";
 export {
-  afterTitle,
-  characterAt,
-  codeTextOf,
-  descendants,
   destinationOf,
+  directoryOf,
   externalDestinationOf,
-  headingOf,
-  headingsOf,
   internalDestinationOf,
-  isImageBlock,
-  isPublished,
-  leadingBlocks,
+  joinPath,
+  linksIn,
   linksOf,
   localTargetOf,
+  normalized,
+} from "#/links/index.ts";
+export { descendants, tag } from "#/native/index.ts";
+export { numberOption, stringListsOption, stringOption, stringsOption } from "#/options.ts";
+export {
+  afterTitle,
+  headingOf,
+  headingsOf,
+  isImageBlock,
+  leadingBlocks,
   matchesAny,
-  plainText,
-  proseNodes,
   sectionLevel,
   sectionsOf,
-  sentenceCount,
-  skillNameFromPath,
-  skillNamesIn,
   subHeadingsOf,
   titleOf,
-} from "#/markdown.ts";
-export { numberOption, stringListsOption, stringOption, stringsOption } from "#/options.ts";
+} from "#/outline/index.ts";
+export { isPublished, skillNameFromPath, skillNamesIn } from "#/packages/index.ts";
+export { characterAt, codeTextOf, plainText, proseNodes, sentenceCount } from "#/prose/index.ts";

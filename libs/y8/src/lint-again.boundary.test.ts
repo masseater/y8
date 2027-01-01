@@ -1,10 +1,12 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
+import { layer } from "@effect/vitest";
 import type { mergeOutcomes } from "@r_masseater/vpa";
 import { testRepository } from "@r_masseater/vpa-lintframe/testing";
-import { Array as Arr, Effect, ManagedRuntime, Option, String as Str, pipe } from "effect";
-import { afterAll, expect, test } from "vite-plus/test";
+import { Array as Arr, Effect, Option, String as Str, pipe } from "effect";
+import { expect } from "vite-plus/test";
 
 import { definePlugin, defineRule, y8 } from "./index.ts";
+import type { Linted } from "./lint.test.fixture.ts";
 
 type Y8Settings = ReturnType<typeof y8>["settings"]["Type"];
 
@@ -13,16 +15,6 @@ type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
 type TestRepository = Effect.Success<ReturnType<typeof testRepository<Y8Settings>>>;
 
 type Files = Parameters<typeof testRepository>[1];
-
-type ToolError = Effect.Error<ReturnType<typeof testRepository>>;
-
-/** @hime5 y8.test.lint-again.needs */
-type Needs = Effect.Services<ReturnType<TestRepository["lint"]>>;
-
-/** @hime5 y8.test.lint-again.services */
-const services = ManagedRuntime.make(nodeServices);
-
-afterAll(() => services.dispose());
 
 /** @hime5 y8.test.lint-again.todo-rule */
 const noTodo = defineRule({
@@ -97,21 +89,24 @@ const shownOf = ({ file, line, rule, message }: Finding): string => {
 
 const checkedAfter =
   ({ write, lint }: TestRepository) =>
-  ({ changed }: Step): Effect.Effect<readonly string[], ToolError, Needs> =>
+  ({ changed }: Step): Linted<readonly string[]> =>
     write(changed).pipe(
       Effect.andThen(lint(SETTINGS)),
       Effect.map((findings) => pipe(findings, Arr.map(shownOf), Arr.sortBy(Str.Order))),
     );
 
-test("a check that remembers findings reports what a first check would", () =>
-  Effect.gen(function* again() {
-    const repository = yield* testRepository(y8(), {});
-    const found = yield* Effect.forEach(STEPS, checkedAfter(repository), { concurrency: 1 });
+layer(nodeServices)((it) => {
+  it.effect("a check that remembers findings reports what a first check would", () =>
+    Effect.gen(function* again() {
+      const repository = yield* testRepository(y8(), {});
+      const found = yield* Effect.forEach(STEPS, checkedAfter(repository), { concurrency: 1 });
 
-    expect(found).toStrictEqual(
-      pipe(
-        STEPS,
-        Arr.map((step) => step.found),
-      ),
-    );
-  }).pipe(Effect.scoped, services.runPromise));
+      expect(found).toStrictEqual(
+        pipe(
+          STEPS,
+          Arr.map((step) => step.found),
+        ),
+      );
+    }),
+  );
+});

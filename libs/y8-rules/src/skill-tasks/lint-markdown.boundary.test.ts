@@ -1,38 +1,25 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
-import type { installAll } from "@r_masseater/vpa";
+import { expect, layer } from "@effect/vitest";
 import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
 import { y8 } from "@r_masseater/y8";
-import { Array as Arr, Effect, ManagedRuntime, String as Str, pipe } from "effect";
-import { afterAll, describe, expect, test } from "vite-plus/test";
+import { Array as Arr, Effect, String as Str, pipe } from "effect";
 
 import { recommended } from "#/index.ts";
+import type { Y8Settings } from "#/y8-types.ts";
 
 import { MAINTAINER, PRESET_EXPECTED, PRESET_REPOSITORY } from "./lint-markdown.test.fixture.ts";
-
-type ToolError = Effect.Error<typeof installAll>;
-
-type Y8Settings = ReturnType<typeof y8>["settings"]["Type"];
-
-type Needs = Effect.Services<ReturnType<typeof lintFiles>>;
-
-/** @hime5 y8-rules.test.skill-tasks.lint-markdown-services */
-const services = ManagedRuntime.make(nodeServices);
-
-afterAll(() => services.dispose());
 
 /** @hime5 y8-rules.test.skill-tasks.lint-markdown-expected */
 const EXPECTED = pipe(PRESET_EXPECTED, Arr.sortBy(Str.Order));
 
-const errorsWith = (settings: Y8Settings): Effect.Effect<readonly string[], ToolError, Needs> =>
-  lintFiles(y8(), { files: PRESET_REPOSITORY, settings }).pipe(
-    Effect.map((found) =>
-      pipe(
-        found,
-        Arr.map(({ file, rule }) => `${file} ${rule}`),
-        Arr.sortBy(Str.Order),
-      ),
-    ),
+const errorsWith = Effect.fn(function* errorsWith(settings: Y8Settings) {
+  const findings = yield* lintFiles(y8(), { files: PRESET_REPOSITORY, settings });
+  return pipe(
+    findings,
+    Arr.map(({ file, line, rule }) => `${file}:${String(line)} ${rule}`),
+    Arr.sortBy(Str.Order),
   );
+});
 
 /** @hime5 y8-rules.test.skill-tasks.lint-markdown-solution */
 const SOLUTION: Y8Settings = {
@@ -60,25 +47,26 @@ const ONLY_MAINTAINER: Y8Settings = {
   extends: [recommended({ emails: [MAINTAINER] })],
 };
 
-describe("skill task: lint-markdown", () => {
-  test("the lint-markdown solution leaves only the real problems", () =>
+layer(nodeServices)("skill task: lint-markdown", (it) => {
+  it.effect("the lint-markdown solution leaves only the real problems", () =>
     Effect.gen(function* solution() {
       const errors = yield* errorsWith(SOLUTION);
 
       expect(errors).toStrictEqual(EXPECTED);
-    }).pipe(services.runPromise));
+    }),
+  );
 
-  test.each([
+  it.effect.each([
     {
       name: "readme rule off at the top level",
       config: TOP_LEVEL_OFF,
-      left: "README.md readme/no-feature-list",
+      left: "README.md:9 readme/no-feature-list",
     },
-    { name: "MD033 without img", config: ONLY_DETAILS, left: "docs/guide.md markdownlint/MD033" },
+    { name: "MD033 without img", config: ONLY_DETAILS, left: "docs/guide.md:3 markdownlint/MD033" },
     {
       name: "emails without the defaults",
       config: ONLY_MAINTAINER,
-      left: "docs/guide.md docs/no-email",
+      left: "docs/guide.md:11 docs/no-email",
     },
   ])("the grader rejects $name", ({ config, left }) =>
     Effect.gen(function* mistake() {
@@ -86,6 +74,6 @@ describe("skill task: lint-markdown", () => {
 
       expect(errors).not.toStrictEqual(EXPECTED);
       expect(errors).toContain(left);
-    }).pipe(services.runPromise),
+    }),
   );
 });

@@ -1,6 +1,6 @@
 import { Array as Arr, Option, Predicate, pipe } from "effect";
 
-import type { RuleContext } from "#/config/index.ts";
+import type { RuleContext } from "#/run-rules/index.ts";
 
 interface OptionKey<Value> {
   readonly key: string;

@@ -1,30 +1,14 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
-import type { installAll } from "@r_masseater/vpa";
+import { layer } from "@effect/vitest";
 import { lintFiles, testRepository } from "@r_masseater/vpa-lintframe/testing";
 import { checkTool } from "@r_masseater/vpa/run";
-import {
-  Array as Arr,
-  Effect,
-  FileSystem,
-  ManagedRuntime,
-  Option,
-  String as Str,
-  pipe,
-} from "effect";
-import { afterAll, expect, test } from "vite-plus/test";
+import { Array as Arr, Effect, FileSystem, Option, String as Str, pipe } from "effect";
+import { expect } from "vite-plus/test";
 
 import { definePlugin, defineRule, linksOf, localTargetOf, proseNodes, y8 } from "./index.ts";
-
-type ToolError = Effect.Error<typeof installAll>;
+import type { Linted } from "./lint.test.fixture.ts";
 
 type Y8Settings = ReturnType<typeof y8>["settings"]["Type"];
-
-type Needs = Effect.Services<ReturnType<typeof lintFiles>>;
-
-/** @hime5 y8.test.lint.services */
-const services = ManagedRuntime.make(nodeServices);
-
-afterAll(() => services.dispose());
 
 /** @hime5 y8.test.lint.todo-rule */
 const noTodo = defineRule({
@@ -106,7 +90,7 @@ const messagesOf = (
   files: Readonly<Record<string, string | Uint8Array>>,
   rule: string,
   argumentsOf: readonly string[] = [],
-): Effect.Effect<readonly string[], ToolError, Needs> =>
+): Linted<readonly string[]> =>
   lintFiles(y8(), {
     files,
     settings: { plugins: { local }, rules: { [rule]: "error" } },
@@ -117,7 +101,7 @@ const checkLines = (
   files: Readonly<Record<string, string | Uint8Array>>,
   settings: Y8Settings,
   argumentsOf: readonly string[] = [],
-): Effect.Effect<readonly string[], ToolError, Needs> =>
+): Linted<readonly string[]> =>
   lintFiles(y8(), { files, settings, selected: argumentsOf }).pipe(
     Effect.map((findings) =>
       pipe(
@@ -128,118 +112,6 @@ const checkLines = (
       ),
     ),
   );
-
-test("a TypeScript rule visits the tree and reports UTF-16 columns", () =>
-  Effect.gen(function* columns() {
-    const found = yield* checkLines(
-      { "a.md": "# A\n\n😀 TODO now\n" },
-      { plugins: { local }, rules: { "local/no-todo": "error" } },
-    );
-
-    expect(found).toStrictEqual(["a.md:3:4 local/no-todo"]);
-  }).pipe(services.runPromise));
-
-test("a rule that is not turned on reports nothing", () =>
-  Effect.gen(function* off() {
-    const found = yield* checkLines(
-      { "a.md": "# A\n\nTODO\n" },
-      { plugins: { local }, rules: { "local/no-todo": "error", "local/frontmatter-title": "off" } },
-    );
-
-    expect(found).toStrictEqual(["a.md:3:1 local/no-todo"]);
-  }).pipe(services.runPromise));
-
-test("a run with 0 rules fails", () =>
-  Effect.gen(function* noRules() {
-    const { root } = yield* testRepository(y8(), {
-      "vite.config.ts": "export default { y8: {} };\n",
-      "a.md": "# A\n",
-    });
-    const failure = yield* checkTool(y8(), root).pipe(Effect.flip);
-
-    expect(failure.message).toContain("有効なルールが 0 個");
-  }).pipe(Effect.scoped, services.runPromise));
-
-test("rules read the parsed YAML frontmatter", () =>
-  Effect.gen(function* frontmatter() {
-    const found = yield* checkLines(
-      { "a.md": "---\ntitle: Hello\n---\n\n# A\n" },
-      { plugins: { local }, rules: { "local/frontmatter-title": "error" } },
-    );
-
-    expect(found).toStrictEqual(["a.md:1:undefined local/frontmatter-title"]);
-  }).pipe(services.runPromise));
-
-test.each([
-  { form: "a file that ends at the fence", text: "---\ntitle: Hello\n---", title: "Hello" },
-  { form: "CRLF after a BOM", text: "\uFEFF---\r\ntitle: Hello\r\n---\r\n", title: "Hello" },
-  { form: "a wide space after a fence", text: "---\u3000\ntitle: Hello\n---\n", title: "Hello" },
-  { form: "an indented fence", text: "---\ntitle: |-\n  ---\n---\n", title: "---" },
-  { form: "TOML", text: "+++\ntitle = 'Hello'\n+++\n", title: "undefined" },
-  { form: "JSON", text: '{\n"title": "Hello"\n}\n', title: "undefined" },
-  { form: "a later line", text: "# A\n\n---\ntitle: Hello\n---\n", title: "undefined" },
-])("the frontmatter in $form gives $title", ({ text, title }) =>
-  Effect.gen(function* frontmatterForm() {
-    const messages = yield* messagesOf({ "a.md": text }, "local/frontmatter-title");
-
-    expect(messages).toStrictEqual([`a.md title ${title}`]);
-  }).pipe(services.runPromise),
-);
-
-test("a rule finds the package.json of a file that the run does not lint", () =>
-  Effect.gen(function* narrowed() {
-    const messages = yield* messagesOf(
-      {
-        "package.json": `{ "name": "root" }`,
-        "libs/b/package.json": `{ "name": "b" }`,
-        "libs/b/docs/guide.md": "# Guide\n",
-        "a.md": "# A\n",
-      },
-      "local/guide-manifest",
-      ["a.md"],
-    );
-
-    expect(messages).toStrictEqual(["a.md libs/b"]);
-  }).pipe(services.runPromise));
-
-test("a link reaches a file whose name holds the characters that a URL reserves", () =>
-  Effect.gen(function* reserved() {
-    const messages = yield* messagesOf(
-      { "docs/a#b?.md": "# B\n", "docs/index.md": "[t](a%23b%3F.md#top)\n" },
-      "local/link-target",
-    );
-
-    expect(messages).toStrictEqual(["docs/index.md docs/a#b?.md true"]);
-  }).pipe(services.runPromise));
-
-test("overrides change the rules only for the files they match", () =>
-  Effect.gen(function* overrides() {
-    const found = yield* checkLines(
-      { "a.md": "# A\n\nTODO\n", "docs/b.md": "# B\n\nTODO\n" },
-      {
-        plugins: { local },
-        rules: { "local/no-todo": "error" },
-        overrides: [{ files: ["docs/**"], rules: { "local/no-todo": "off" } }],
-      },
-    );
-
-    expect(found).toStrictEqual(["a.md:3:1 local/no-todo"]);
-  }).pipe(services.runPromise));
-
-test("a file that is not UTF-8 is reported instead of stopping the run", () =>
-  Effect.gen(function* notUtf8() {
-    const findings = yield* lintFiles(y8(), {
-      files: { "bad.md": Buffer.from("# \u00FF\n", "latin1"), "ok.md": "# A\n\nTODO\n" },
-      settings: { plugins: { local }, rules: { "local/no-todo": "error" } },
-    });
-
-    expect(
-      pipe(
-        findings,
-        Arr.map(({ file, rule }) => `${file} ${rule}`),
-      ),
-    ).toStrictEqual(["ok.md local/no-todo", "bad.md y8/utf8"]);
-  }).pipe(services.runPromise));
 
 /** @hime5 y8.test.lint.reading-rule */
 const readsPath = defineRule({
@@ -265,58 +137,6 @@ const LONGER_THAN_A_NAME = 300;
 /** @hime5 y8.test.lint.long-name */
 const LONG_NAME = Str.repeat(LONGER_THAN_A_NAME)("a");
 
-test.each([
-  { target: "a file", path: "b.txt", text: "Hello" },
-  { target: "a path that does not exist", path: "gone.txt", text: "no text" },
-  { target: "a directory", path: "docs", text: "no text" },
-  { target: "a path below a file", path: "b.txt/c.txt", text: "no text" },
-  { target: "a file that is not UTF-8", path: "latin1.txt", text: "no text" },
-  { target: "a name that no file can have", path: "a%00b.txt", text: "no text" },
-  { target: "a name that is too long", path: LONG_NAME, text: "no text" },
-])("readText of $target gives '$text'", ({ path, text }) =>
-  Effect.gen(function* reading() {
-    const findings = yield* lintFiles(y8(), {
-      files: {
-        "a.md": `[t](${path})\n`,
-        "b.txt": "Hello",
-        "docs/c.txt": "C",
-        "latin1.txt": Buffer.from("\u00FF", "latin1"),
-      },
-      settings: READING,
-    });
-
-    expect(
-      pipe(
-        findings,
-        Arr.map(({ message }) => message),
-      ),
-    ).toStrictEqual([text]);
-  }).pipe(services.runPromise),
-);
-
-test("readText of a file that cannot be read fails the run by its path", () =>
-  Effect.gen(function* unreadable() {
-    const fileSystem = yield* FileSystem.FileSystem;
-    const { root, lint } = yield* testRepository(y8(), { "a.md": "[t](loop.txt)\n" });
-    yield* fileSystem.symlink("loop.txt", `${root}/loop.txt`);
-    const failure = yield* lint(READING).pipe(Effect.flip);
-
-    expect(failure.message).toContain("loop.txt: ");
-  }).pipe(Effect.scoped, services.runPromise));
-
-test("extends layers its rules below the ones the config writes", () =>
-  Effect.gen(function* extended() {
-    const found = yield* checkLines(
-      { "a.md": "# A\n\nTODO\n" },
-      {
-        extends: [{ plugins: { local }, rules: { "local/no-todo": "error" } }],
-        rules: { "local/no-todo": "off", "local/frontmatter-title": "error" },
-      },
-    );
-
-    expect(found).toStrictEqual(["a.md:1:undefined local/frontmatter-title"]);
-  }).pipe(services.runPromise));
-
 const guideExists = (
   meta: Parameters<typeof defineRule>[0]["meta"],
 ): ReturnType<typeof defineRule> =>
@@ -340,15 +160,6 @@ const lintGuide = (meta: Parameters<typeof guideExists>[0]): ReturnType<typeof c
     },
   );
 
-test("a rule that reads other files without saying so fails the run by its name", () =>
-  Effect.gen(function* undeclared() {
-    const failure = yield* lintGuide({ description: "The guide exists" }).pipe(Effect.flip);
-    const declared = yield* lintGuide({ description: "The guide exists", readsOtherFiles: true });
-
-    expect(failure.message).toContain("guide/exists");
-    expect(declared).toStrictEqual(["a.md:1:undefined guide/exists"]);
-  }).pipe(services.runPromise));
-
 /** @hime5 y8.test.lint.finishing-rule */
 const finishTodo = defineRule({
   meta: { description: "Turns a TODO into a DONE" },
@@ -366,56 +177,306 @@ const finishTodo = defineRule({
   }),
 });
 
-test.each([
-  {
-    name: "after an emoji, in a file that starts with a byte order mark",
-    mark: "\uFEFF",
-    before: "# 😀\r\n\r\n",
-    lineBreak: "\r\n",
-  },
-  {
-    name: "after a byte order mark inside the text",
-    mark: "",
-    before: "# A\uFEFFB\n\n",
-    lineBreak: "\n",
-  },
-  { name: "in a file whose lines end with CR", mark: "", before: "# A\r\r", lineBreak: "\r" },
-])("a fix fits the file as it is written: $name", ({ mark, before, lineBreak }) =>
-  Effect.gen(function* fixes() {
-    const findings = yield* lintFiles(y8(), {
-      files: { "a.md": `${mark}${before}TODO now${lineBreak}` },
-      settings: {
-        plugins: { local: definePlugin({ rules: { "finish-todo": finishTodo } }) },
-        rules: { "local/finish-todo": "error" },
-      },
-    });
-
-    expect(
-      pipe(
-        findings,
-        Arr.map(({ fix }) => fix),
-      ),
-    ).toStrictEqual([
-      { start: before.length, end: before.length + "TODO".length, text: `DONE${lineBreak}` },
-    ]);
-  }).pipe(services.runPromise),
-);
+/** @hime5 y8.test.lint.inserts */
+const INSERTS = [
+  { at: 0, placed: 0 },
+  { at: 1, placed: 0 },
+  { at: 3, placed: 1 },
+  { at: 4, placed: 1 },
+  { at: 1000, placed: 3 },
+];
 
 /** @hime5 y8.test.lint.deep */
 const DEEP = 20_000;
 
-test("a document nested deeper than the call stack is linted", () =>
-  Effect.gen(function* deep() {
-    const findings = yield* lintFiles(y8(), {
-      files: { "a.md": `${Str.repeat(DEEP)(">")} TODO [a](b.md)\n` },
-      settings: { plugins: { local }, rules: { "local/nodes": "error", "local/no-todo": "error" } },
-    });
+layer(nodeServices)((it) => {
+  it.effect("a TypeScript rule visits the tree and reports UTF-16 columns", () =>
+    Effect.gen(function* columns() {
+      const found = yield* checkLines(
+        { "a.md": "# A\n\n😀 TODO now\n" },
+        { plugins: { local }, rules: { "local/no-todo": "error" } },
+      );
 
-    expect(
-      pipe(
-        findings,
-        Arr.map(({ message }) => message),
-        Arr.sortBy(Str.Order),
-      ),
-    ).toStrictEqual(["1 links and 2 texts", "TODO is left"]);
-  }).pipe(services.runPromise));
+      expect(found).toStrictEqual(["a.md:3:4 local/no-todo"]);
+    }),
+  );
+
+  it.effect("a rule that is not turned on reports nothing", () =>
+    Effect.gen(function* off() {
+      const found = yield* checkLines(
+        { "a.md": "# A\n\nTODO\n" },
+        {
+          plugins: { local },
+          rules: { "local/no-todo": "error", "local/frontmatter-title": "off" },
+        },
+      );
+
+      expect(found).toStrictEqual(["a.md:3:1 local/no-todo"]);
+    }),
+  );
+
+  it.effect("a run with 0 rules fails", () =>
+    Effect.gen(function* noRules() {
+      const { root } = yield* testRepository(y8(), {
+        "vite.config.ts": "export default { y8: {} };\n",
+        "a.md": "# A\n",
+      });
+      const failure = yield* checkTool(y8(), root).pipe(Effect.flip);
+
+      expect(failure.message).toContain("有効なルールが 0 個");
+    }),
+  );
+
+  it.effect("rules read the parsed YAML frontmatter", () =>
+    Effect.gen(function* frontmatter() {
+      const found = yield* checkLines(
+        { "a.md": "---\ntitle: Hello\n---\n\n# A\n" },
+        { plugins: { local }, rules: { "local/frontmatter-title": "error" } },
+      );
+
+      expect(found).toStrictEqual(["a.md:1:undefined local/frontmatter-title"]);
+    }),
+  );
+});
+
+layer(nodeServices)((it) => {
+  it.effect.each([
+    { form: "a file that ends at the fence", text: "---\ntitle: Hello\n---", title: "Hello" },
+    { form: "CRLF after a BOM", text: "\uFEFF---\r\ntitle: Hello\r\n---\r\n", title: "Hello" },
+    { form: "a wide space after a fence", text: "---\u3000\ntitle: Hello\n---\n", title: "Hello" },
+    { form: "an indented fence", text: "---\ntitle: |-\n  ---\n---\n", title: "---" },
+    { form: "TOML", text: "+++\ntitle = 'Hello'\n+++\n", title: "undefined" },
+    { form: "JSON", text: '{\n"title": "Hello"\n}\n', title: "undefined" },
+    { form: "a later line", text: "# A\n\n---\ntitle: Hello\n---\n", title: "undefined" },
+  ])("the frontmatter in $form gives $title", ({ text, title }) =>
+    Effect.gen(function* frontmatterForm() {
+      const messages = yield* messagesOf({ "a.md": text }, "local/frontmatter-title");
+
+      expect(messages).toStrictEqual([`a.md title ${title}`]);
+    }),
+  );
+
+  it.effect("a rule finds the package.json of a file that the run does not lint", () =>
+    Effect.gen(function* narrowed() {
+      const messages = yield* messagesOf(
+        {
+          "package.json": `{ "name": "root" }`,
+          "libs/b/package.json": `{ "name": "b" }`,
+          "libs/b/docs/guide.md": "# Guide\n",
+          "a.md": "# A\n",
+        },
+        "local/guide-manifest",
+        ["a.md"],
+      );
+
+      expect(messages).toStrictEqual(["a.md libs/b"]);
+    }),
+  );
+
+  it.effect("a link reaches a file whose name holds the characters that a URL reserves", () =>
+    Effect.gen(function* reserved() {
+      const messages = yield* messagesOf(
+        { "docs/a#b?.md": "# B\n", "docs/index.md": "[t](a%23b%3F.md#top)\n" },
+        "local/link-target",
+      );
+
+      expect(messages).toStrictEqual(["docs/index.md docs/a#b?.md true"]);
+    }),
+  );
+});
+
+layer(nodeServices)((it) => {
+  it.effect("overrides change the rules only for the files they match", () =>
+    Effect.gen(function* overrides() {
+      const found = yield* checkLines(
+        { "a.md": "# A\n\nTODO\n", "docs/b.md": "# B\n\nTODO\n" },
+        {
+          plugins: { local },
+          rules: { "local/no-todo": "error" },
+          overrides: [{ files: ["docs/**"], rules: { "local/no-todo": "off" } }],
+        },
+      );
+
+      expect(found).toStrictEqual(["a.md:3:1 local/no-todo"]);
+    }),
+  );
+
+  it.effect("a file that is not UTF-8 is reported instead of stopping the run", () =>
+    Effect.gen(function* notUtf8() {
+      const findings = yield* lintFiles(y8(), {
+        files: { "bad.md": Buffer.from("# \u00FF\n", "latin1"), "ok.md": "# A\n\nTODO\n" },
+        settings: { plugins: { local }, rules: { "local/no-todo": "error" } },
+      });
+
+      expect(
+        pipe(
+          findings,
+          Arr.map(({ file, rule }) => `${file} ${rule}`),
+        ),
+      ).toStrictEqual(["ok.md local/no-todo", "bad.md y8/utf8"]);
+    }),
+  );
+});
+
+layer(nodeServices)((it) => {
+  it.effect.each([
+    { target: "a file", path: "b.txt", text: "Hello" },
+    { target: "a path that does not exist", path: "gone.txt", text: "no text" },
+    { target: "a directory", path: "docs", text: "no text" },
+    { target: "a path below a file", path: "b.txt/c.txt", text: "no text" },
+    { target: "a file that is not UTF-8", path: "latin1.txt", text: "no text" },
+    { target: "a name that no file can have", path: "a%00b.txt", text: "no text" },
+    { target: "a name that is too long", path: LONG_NAME, text: "no text" },
+  ])("readText of $target gives '$text'", ({ path, text }) =>
+    Effect.gen(function* reading() {
+      const findings = yield* lintFiles(y8(), {
+        files: {
+          "a.md": `[t](${path})\n`,
+          "b.txt": "Hello",
+          "docs/c.txt": "C",
+          "latin1.txt": Buffer.from("\u00FF", "latin1"),
+        },
+        settings: READING,
+      });
+
+      expect(
+        pipe(
+          findings,
+          Arr.map(({ message }) => message),
+        ),
+      ).toStrictEqual([text]);
+    }),
+  );
+
+  it.effect("readText of a file that cannot be read fails the run by its path", () =>
+    Effect.gen(function* unreadable() {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const { root, lint } = yield* testRepository(y8(), { "a.md": "[t](loop.txt)\n" });
+      yield* fileSystem.symlink("loop.txt", `${root}/loop.txt`);
+      const failure = yield* lint(READING).pipe(Effect.flip);
+
+      expect(failure.message).toContain("loop.txt: ");
+    }),
+  );
+});
+
+layer(nodeServices)((it) => {
+  it.effect("extends layers its rules below the ones the config writes", () =>
+    Effect.gen(function* extended() {
+      const found = yield* checkLines(
+        { "a.md": "# A\n\nTODO\n" },
+        {
+          extends: [{ plugins: { local }, rules: { "local/no-todo": "error" } }],
+          rules: { "local/no-todo": "off", "local/frontmatter-title": "error" },
+        },
+      );
+
+      expect(found).toStrictEqual(["a.md:1:undefined local/frontmatter-title"]);
+    }),
+  );
+
+  it.effect("a rule that reads other files without saying so fails the run by its name", () =>
+    Effect.gen(function* undeclared() {
+      const failure = yield* lintGuide({ description: "The guide exists" }).pipe(Effect.flip);
+      const declared = yield* lintGuide({ description: "The guide exists", readsOtherFiles: true });
+
+      expect(failure.message).toContain("guide/exists");
+      expect(declared).toStrictEqual(["a.md:1:undefined guide/exists"]);
+    }),
+  );
+});
+
+layer(nodeServices)((it) => {
+  it.effect.each([
+    {
+      name: "after an emoji, in a file that starts with a byte order mark",
+      mark: "\uFEFF",
+      before: "# 😀\r\n\r\n",
+      lineBreak: "\r\n",
+    },
+    {
+      name: "after a byte order mark inside the text",
+      mark: "",
+      before: "# A\uFEFFB\n\n",
+      lineBreak: "\n",
+    },
+    { name: "in a file whose lines end with CR", mark: "", before: "# A\r\r", lineBreak: "\r" },
+  ])("a fix fits the file as it is written: $name", ({ mark, before, lineBreak }) =>
+    Effect.gen(function* fixes() {
+      const findings = yield* lintFiles(y8(), {
+        files: { "a.md": `${mark}${before}TODO now${lineBreak}` },
+        settings: {
+          plugins: { local: definePlugin({ rules: { "finish-todo": finishTodo } }) },
+          rules: { "local/finish-todo": "error" },
+        },
+      });
+
+      expect(
+        pipe(
+          findings,
+          Arr.map(({ fix }) => fix),
+        ),
+      ).toStrictEqual([
+        { start: before.length, end: before.length + "TODO".length, text: `DONE${lineBreak}` },
+      ]);
+    }),
+  );
+});
+
+layer(nodeServices)((it) => {
+  it.effect("every fix of a file is placed, also inside a character and past the end", () =>
+    Effect.gen(function* placedFixes() {
+      const inserts = defineRule({
+        meta: { description: "Inserts at fixed offsets" },
+        create: (context) => ({
+          document: (): void => {
+            for (const { at } of INSERTS) {
+              context.report({ message: "Insert", fix: { start: at, end: at, text: "" } });
+            }
+          },
+        }),
+      });
+      const findings = yield* lintFiles(y8(), {
+        files: { "a.md": "日本\n" },
+        settings: {
+          plugins: { local: definePlugin({ rules: { inserts } }) },
+          rules: { "local/inserts": "error" },
+        },
+      });
+
+      expect(
+        pipe(
+          findings,
+          Arr.map(({ fix }) => fix),
+        ),
+      ).toStrictEqual(
+        pipe(
+          INSERTS,
+          Arr.map(({ placed: at }) => ({ start: at, end: at, text: "" })),
+        ),
+      );
+    }),
+  );
+});
+
+layer(nodeServices)((it) => {
+  it.effect("a document nested deeper than the call stack is linted", () =>
+    Effect.gen(function* deep() {
+      const findings = yield* lintFiles(y8(), {
+        files: { "a.md": `${Str.repeat(DEEP)(">")} TODO [a](b.md)\n` },
+        settings: {
+          plugins: { local },
+          rules: { "local/nodes": "error", "local/no-todo": "error" },
+        },
+      });
+
+      expect(
+        pipe(
+          findings,
+          Arr.map(({ message }) => message),
+          Arr.sortBy(Str.Order),
+        ),
+      ).toStrictEqual(["1 links and 2 texts", "TODO is left"]);
+    }),
+  );
+});

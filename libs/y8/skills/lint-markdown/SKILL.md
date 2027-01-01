@@ -184,12 +184,3 @@ A finding that it can correct ends with `(y8 --fix で直る)`.
 1. Run `vp run y8` in the project; it exits 0 and prints no finding.
 2. Break one rule you changed on purpose in a scratch Markdown file and run `vp run y8 <that file>`; the finding appears with the rule id you configured.
 3. If the run stops with an id that no plugin has, the prefix is missing from `plugins` or misspelled in `rules` or `overrides`.
-
-## 出典
-
-- [README.md](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/README.md)
-- [linter.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8/src/linter.ts)
-- [lint.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8/src/lint.ts)
-- [recommended.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8-rules/src/recommended.ts)
-- [readme-preset.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8-rules/src/readme-preset.ts)
-- [lint.test.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8/src/lint.test.ts)

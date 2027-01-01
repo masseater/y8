@@ -94,10 +94,3 @@ Rule ids use the number: write `markdownlint/MD013`, not `markdownlint/line-leng
 
 1. Run `vp run y8`; the findings you expect appear with the rule ids you configured.
 2. Turn a rule off by its id from a finding and run again; that finding is gone and the others remain.
-
-## 出典
-
-- [index.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8-rules/src/index.ts)
-- [recommended.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8-rules/src/recommended.ts)
-- [markdownlint.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8-rules/src/markdownlint.ts)
-- [shapes.ts](https://github.com/masseater/y8/blob/08899d46c12f66f2317ea3f428c3adfdf317f62c/libs/y8-rules/src/shapes.ts)
