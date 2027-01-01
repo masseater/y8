@@ -2,7 +2,7 @@ import { once } from "@r_masseater/quinvaro";
 import { Array as Arr, Match, Option, pipe } from "effect";
 
 import type { MarkdownNode, Position, Visitors } from "#/config/index.ts";
-import { FIELD, NODE_WORDS, TAG, TAGS } from "#/native/index.ts";
+import { FIELD, NODE_WORDS, TAGS } from "#/native/index.ts";
 import type { NodeType, SourceView } from "#/native/index.ts";
 
 /** @hime5 y8.document.none */
@@ -27,15 +27,7 @@ const LABEL = 2;
 const HALF = 0.5;
 
 /** @hime5 y8.document.links */
-const LINKS = [
-  "inline",
-  "reference",
-  "collapsed",
-  "shortcut",
-  "autolink",
-  "email",
-  "wiki",
-] as const;
+const LINKS = ["inline", "reference", "collapsed", "shortcut", "autolink", "email"] as const;
 
 type Handler = NonNullable<Visitors[NodeType]>;
 
@@ -58,12 +50,23 @@ interface Fields {
   readonly second: number;
 }
 
+const nameIn =
+  <Name extends string>(names: readonly Name[], kind: string) =>
+  (code: number): Name =>
+    pipe(
+      Arr.get(names, code),
+      Option.getOrThrowWith(
+        () =>
+          new RangeError(`The addon of y8 sent an unknown ${kind} with the code ${String(code)}`),
+      ),
+    );
+
+const linkKindOf = nameIn(LINKS, "link kind");
+
+const nodeTypeOf = nameIn(TAGS, "node type");
+
 const linkData = ({ view, first, second }: Fields): Data => ({
-  link: pipe(
-    LINKS,
-    Arr.get(first),
-    Option.getOrElse(() => LINKS[NONE]),
-  ),
+  link: linkKindOf(first),
   destination: view.stringAt(second),
   title: view.stringAt(second + TITLE),
   label: view.stringAt(second + LABEL),
@@ -167,7 +170,7 @@ const treeOf = (view: SourceView): Tree => {
   const made = new Map<number, MarkdownNode>();
   const tree: Tree = {
     field: (id, field) => view.nodes[id * NODE_WORDS + field] ?? NONE,
-    typeAt: (id) => TAGS[tree.field(id, FIELD.tag)] ?? TAG.other,
+    typeAt: (id) => nodeTypeOf(tree.field(id, FIELD.tag)),
     at: (id) => made.getOrInsertComputed(id, () => nodeOf(tree, view, id)),
   };
   return tree;
