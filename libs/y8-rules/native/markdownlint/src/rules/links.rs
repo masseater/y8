@@ -5,7 +5,7 @@ use memchr::{memchr, memmem};
 use regex::Regex;
 use y8_core::{Kind, LinkKind, Tag};
 
-use crate::facts::{Facts, LineCursor, defined_destination, resource, unescape, utf16_len};
+use crate::facts::{Facts, LineCursor, Link, Resource, defined_destination, unescape, utf16_len};
 use crate::rule::{Options, Report, Rule, RuleMeta, rule};
 
 rule!(Md011, "MD011", "Reversed link syntax");
@@ -108,21 +108,20 @@ fn collapse_ws(text: &str) -> String {
     out
 }
 
+fn text_links<'f, 'doc>(facts: &'f Facts<'doc>) -> impl Iterator<Item = &'f Link<'doc>> {
+    facts
+        .links()
+        .iter()
+        .filter(|link| matches!(link.node.kind, Kind::Link { .. }))
+}
+
 impl Rule for Md039 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
     fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
-        for (_, node) in facts.tree.of(Tag::Link) {
-            let Kind::Link { link, .. } = &node.kind else {
-                continue;
-            };
-            if matches!(link, LinkKind::Autolink | LinkKind::Email) {
-                continue;
-            }
-            let Some((start, end)) = facts.label_range(node.start, node.end) else {
-                continue;
-            };
+        for link in text_links(facts) {
+            let (start, end) = link.label;
             let text = &facts.source.text[start..end];
             if text.trim().len() == text.len() {
                 continue;
@@ -164,28 +163,15 @@ impl Rule for Md042 {
         &Self::META
     }
     fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
-        for (_, node) in facts.tree.of(Tag::Link) {
-            let Kind::Link {
-                link, destination, ..
-            } = &node.kind
-            else {
-                continue;
-            };
-            if matches!(link, LinkKind::Autolink | LinkKind::Email) {
-                continue;
-            }
-            let empty = match link {
-                LinkKind::Inline => {
-                    let raw = &facts.source.text[node.start..node.end];
-                    let resource = raw.rfind("](").map_or("", |p| &raw[p + 2..raw.len() - 1]);
-                    let dest = resource.trim();
-                    let dest = dest
-                        .strip_prefix('<')
-                        .and_then(|d| d.split_once('>'))
-                        .map_or_else(|| dest.split_whitespace().next().unwrap_or(""), |(d, _)| d);
-                    dest.is_empty() || dest.trim() == "#"
+        for link in text_links(facts) {
+            let node = link.node;
+            let empty = match (&link.resource, &node.kind) {
+                (Some(Resource { destination, .. }), _) => {
+                    let written = facts.source.text[destination.0..destination.1].trim();
+                    written.is_empty() || written == "#"
                 }
-                _ => destination == "#",
+                (None, Kind::Link { destination, .. }) => destination == "#",
+                _ => false,
             };
             if empty {
                 let text = &facts.source.text[node.start..node.end];
@@ -242,29 +228,6 @@ fn defined_destinations<'doc>(facts: &Facts<'doc>) -> HashMap<&'doc str, &'doc s
         .collect()
 }
 
-fn written_destination(
-    facts: &Facts<'_>,
-    start: usize,
-    end: usize,
-    link: LinkKind,
-    destination: &str,
-    defined: &HashMap<&str, &str>,
-) -> String {
-    let text = &facts.source.text;
-    match link {
-        LinkKind::Autolink | LinkKind::Email => text[start + 1..end - 1].to_owned(),
-        LinkKind::Inline => facts
-            .label_range(start, end)
-            .and_then(|(_, label_end)| {
-                text[label_end + 1..end]
-                    .strip_prefix('(')
-                    .and_then(resource)
-            })
-            .map_or_else(|| destination.to_owned(), |(raw, _)| raw.to_owned()),
-        _ => (*defined.get(destination).unwrap_or(&destination)).to_owned(),
-    }
-}
-
 impl Rule for Md054 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
@@ -280,7 +243,10 @@ impl Rule for Md054 {
             return;
         }
         let defined = defined_destinations(facts);
-        for (_, node) in facts.tree.of([Tag::Link, Tag::Image]) {
+        for (id, node) in facts.tree.of([Tag::Link, Tag::Image]) {
+            if facts.math().hold(node.start) {
+                continue;
+            }
             let (link, destination, title, image) = match &node.kind {
                 Kind::Link {
                     link,
@@ -296,18 +262,18 @@ impl Rule for Md054 {
                 } => (link, destination, title, true),
                 _ => continue,
             };
+            let text = &facts.source.text;
+            let read = facts.link(id);
+            let resource = read.and_then(|read| read.resource.as_ref());
+            let label = read.map(|read| &text[read.label.0..read.label.1]);
+            let inside = resource.map(|resource| {
+                let (start, end) = resource.destination;
+                &text[start..end]
+            });
             let error = match link {
                 LinkKind::Autolink | LinkKind::Email => !autolink && !destination.is_empty(),
                 LinkKind::Inline => {
-                    let Some((label_start, label_end)) = facts.label_range(node.start, node.end)
-                    else {
-                        continue;
-                    };
-                    let label = &facts.source.text[label_start..label_end];
-                    let Some((raw, titled)) = facts.source.text[label_end + 1..node.end]
-                        .strip_prefix('(')
-                        .and_then(resource)
-                    else {
+                    let (Some(raw), Some(resource)) = (inside, resource) else {
                         continue;
                     };
                     !raw.is_empty()
@@ -315,8 +281,8 @@ impl Rule for Md054 {
                             || (!url_inline
                                 && autolink
                                 && !image
-                                && !titled
-                                && label == raw
+                                && !resource.has_title
+                                && label == Some(raw)
                                 && autolink_able(raw)))
                 }
                 LinkKind::Reference => !destination.is_empty() && !full,
@@ -326,33 +292,31 @@ impl Rule for Md054 {
             if !error {
                 continue;
             }
-            let text = &facts.source.text[node.start..node.end];
-            let first_line = text.split(['\n', '\r']).next().unwrap_or("");
-            let written =
-                written_destination(facts, node.start, node.end, *link, destination, &defined);
-            let can_autolink = autolink && !image && autolink_able(&written);
+            let whole = &text[node.start..node.end];
+            let first_line = whole.split(['\n', '\r']).next().unwrap_or("");
+            let written = match link {
+                LinkKind::Autolink | LinkKind::Email => &whole[1..whole.len() - 1],
+                LinkKind::Inline => inside.unwrap_or(destination),
+                _ => defined.get(&**destination).unwrap_or(&&**destination),
+            };
+            let can_autolink = autolink && !image && autolink_able(written);
             let rewritten = if inline && (url_inline || !can_autolink) {
-                let label = match facts.label_range(node.start, node.end) {
-                    Some((start, end)) if !matches!(link, LinkKind::Autolink | LinkKind::Email) => {
-                        &facts.source.text[start..end]
-                    }
-                    _ => written.as_str(),
-                };
+                let label = label.unwrap_or(written);
                 (!label.is_empty()).then(|| {
                     format!(
                         "{}[{}]({})",
                         if image { "!" } else { "" },
                         escaped(&BRACKET, label),
-                        escaped(&PARENTHESIS, &written)
+                        escaped(&PARENTHESIS, written)
                     )
                 })
             } else {
-                can_autolink.then(|| format!("<{}>", unescape(&written)))
+                can_autolink.then(|| format!("<{}>", unescape(written)))
             };
             let finding =
                 report.context(facts.source.line_of(node.start), first_line, false, false);
-            if first_line.len() == text.len() {
-                finding.range(facts.column_of(node.start), utf16_len(text));
+            if first_line.len() == whole.len() {
+                finding.range(facts.column_of(node.start), utf16_len(whole));
                 if let Some(link) = rewritten
                     && title.is_empty()
                     && !written.contains(char::is_whitespace)
@@ -390,26 +354,15 @@ impl Rule for Md059 {
         if prohibited.is_empty() {
             return;
         }
-        for (id, node) in facts.tree.of(Tag::Link) {
-            let Kind::Link { link, .. } = &node.kind else {
-                continue;
-            };
-            if facts.math().hold(node.start) {
-                continue;
-            }
-            if matches!(link, LinkKind::Autolink | LinkKind::Email) {
-                continue;
-            }
+        for link in text_links(facts) {
             if facts
                 .tree
-                .children(id)
+                .children(link.id)
                 .any(|(_, child)| matches!(child.kind, Kind::Code | Kind::InlineHtml))
             {
                 continue;
             }
-            let Some((start, end)) = facts.label_range(node.start, node.end) else {
-                continue;
-            };
+            let (start, end) = link.label;
             let text = &facts.source.text[start..end];
             if !prohibited.contains(&normalize_text(text)) {
                 continue;
@@ -423,6 +376,69 @@ impl Rule for Md059 {
             if !text.contains('\n') {
                 finding.range(facts.column_of(start), utf16_len(text));
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use crate::apply_fixes::{calls, found};
+
+    fn places(name: &str, options: &Value, text: &str) -> Vec<(Option<u32>, Option<u32>)> {
+        let found = found(&calls(&[(name, options.clone())]), text);
+        let places = found[0].iter().map(|one| (one.column, one.length));
+        places.collect()
+    }
+
+    #[test]
+    fn the_label_ends_after_what_stands_in_it() {
+        let inside = [
+            "<b c=\"]\">",
+            "<a title=\"]\">x</a>",
+            "<http://a.b/]> x",
+            "`]`",
+            "\\]",
+            "![](y])",
+            "[x]",
+            "",
+        ];
+        let only_references = json!({ "inline": false, "url_inline": false });
+        for inside in inside {
+            for (name, options, text) in [
+                ("MD051", &json!({}), format!("[a {inside}](#nope)")),
+                ("MD054", &only_references, format!("[a {inside}](x)")),
+                ("MD042", &json!({}), format!("[a {inside}]()")),
+            ] {
+                let whole = (Some(1), Some(text.len() as u32));
+                let first = places(name, options, &text).first().copied();
+                assert_eq!(first, Some(whole), "{name} {text:?}");
+            }
+            let text = format!("[a{inside} ](x)");
+            let space = (Some(inside.len() as u32 + 3), Some(1));
+            assert_eq!(places("MD039", &json!({}), &text), [space], "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_link_is_empty_by_its_destination_alone() {
+        for (text, count) in [
+            ("[a](# \"x](y\")\n", 1),
+            ("[a](# \"x\")\n", 1),
+            ("[a](<>)\n", 1),
+            ("[a](<#\\>>)\n", 0),
+            ("[a](b \"](#\")\n", 0),
+        ] {
+            assert_eq!(places("MD042", &json!({}), text).len(), count, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn an_escaped_bracket_does_not_end_a_destination() {
+        let options = json!({ "ignored_pattern": "^x>y$" });
+        for text in ["[a](<#x\\>y>)\n", "[a]: <#x\\>y>\n"] {
+            assert_eq!(places("MD051", &options, text), [], "{text:?}");
         }
     }
 }

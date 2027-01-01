@@ -1,4 +1,4 @@
-use y8_core::Tag;
+use y8_core::Kind;
 
 use crate::facts::{Facts, attribute, utf16_len};
 use crate::rule::{Options, Report, Rule, RuleMeta, rule};
@@ -55,11 +55,9 @@ impl Rule for Md045 {
         &Self::META
     }
     fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
-        for (_, node) in facts.tree.of(Tag::Image) {
-            let Some((start, end)) = facts.label_range(node.start, node.end) else {
-                continue;
-            };
-            if start == end {
+        for link in facts.links() {
+            let node = link.node;
+            if matches!(node.kind, Kind::Image { .. }) && link.label.0 == link.label.1 {
                 let first = facts.source.line_of(node.start);
                 let last = facts.source.line_of(node.end - 1);
                 let finding = report.add(first);

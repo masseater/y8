@@ -6,9 +6,9 @@ use std::sync::LazyLock;
 use indexmap::IndexMap;
 use memchr::{memchr, memmem};
 use regex::Regex;
-use y8_core::{Kind, LinkKind, Tag};
+use y8_core::Kind;
 
-use crate::facts::{Facts, attribute, defined_destination, resource, unescape, utf16_len};
+use crate::facts::{Facts, attribute, defined_destination, unescape, utf16_len};
 use crate::patterns::cached_regex;
 use crate::rule::{Options, Report, Rule, RuleMeta, rule};
 
@@ -110,10 +110,6 @@ struct Target {
 
 fn fragment_targets(facts: &Facts<'_>) -> Vec<Target> {
     let source = &facts.source.text;
-    let holds_fragment = |start: usize, end: usize| {
-        let written = &source.as_bytes()[start..end];
-        memchr(b'#', written).is_some()
-    };
     let target = |start: usize, end: usize, raw: &str| {
         let text = unescape(raw);
         (text.len() > 1 && text.starts_with('#')).then(|| {
@@ -126,30 +122,19 @@ fn fragment_targets(facts: &Facts<'_>) -> Vec<Target> {
             }
         })
     };
-    let links = facts.tree.of(Tag::Link).filter_map(|(_, node)| {
-        let is_inline = matches!(
-            node.kind,
-            Kind::Link {
-                link: LinkKind::Inline,
-                ..
-            }
-        );
-        if !is_inline
-            || !holds_fragment(node.start, node.end)
-            || facts.math().hold(node.start)
-            || node.parent.is_some_and(|id| facts.is_docfx_tab(id))
-        {
+    let links = facts.links().iter().filter_map(|link| {
+        let (start, end) = (link.node.start, link.node.end);
+        let is_image = matches!(link.node.kind, Kind::Image { .. });
+        let is_tab = link.node.parent.is_some_and(|id| facts.is_docfx_tab(id));
+        let written = link.resource.as_ref()?.destination;
+        if is_image || is_tab {
             return None;
         }
-        let (_, label_end) = facts.label_range(node.start, node.end)?;
-        let written = source[label_end + 1..node.end].strip_prefix('(')?;
-        target(node.start, node.end, resource(written)?.0)
+        target(start, end, &source[written.0..written.1])
     });
     let definitions = facts.tree.definitions.iter().filter_map(|definition| {
-        if !holds_fragment(definition.start, definition.end) {
-            return None;
-        }
         let raw = &source[definition.start..definition.end];
+        memchr(b'#', raw.as_bytes())?;
         let end = definition.start + raw.trim_end().len();
         target(definition.start, end, defined_destination(raw)?)
     });

@@ -20,7 +20,7 @@ pub use containers::{first_column, is_indented_with_tab, offset_after_quotes};
 pub use headings::{AtxLine, Heading, HeadingStyle};
 pub use html::{HtmlTag, attribute, html_text_runs, without_markup};
 pub use lines::{LineCursor, LineSet, is_blank_line};
-pub use links::{defined_destination, resource, unescape};
+pub use links::{Link, Resource, defined_destination, unescape};
 pub use lists::{Item, List};
 pub use references::definition_label;
 pub use spans::Spans;
@@ -46,6 +46,7 @@ pub struct Facts<'doc> {
     references: OnceCell<ReferenceData>,
     tables: OnceCell<Vec<Table>>,
     lists: OnceCell<Vec<List>>,
+    links: OnceCell<Vec<Link<'doc>>>,
     code_lines: OnceCell<LineSet>,
     ignored_lines: OnceCell<LineSet>,
     definition_lines: OnceCell<LineSet>,
@@ -67,6 +68,7 @@ impl<'doc> Facts<'doc> {
             references: OnceCell::new(),
             tables: OnceCell::new(),
             lists: OnceCell::new(),
+            links: OnceCell::new(),
             code_lines: OnceCell::new(),
             ignored_lines: OnceCell::new(),
             definition_lines: OnceCell::new(),
