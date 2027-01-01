@@ -32,7 +32,7 @@ The version is an exact one such as `1.2.3` or a dist-tag such as `latest`, not 
 
 | Rule                            | Reports                                                                                                                        |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `readme/title`                  | no level 1 title first, or, when published, a title other than the package name                                                |
+| `readme/title`                  | no level 1 title first, past badges, images and comments, or, when published, a title other than the package name              |
 | `readme/summary`                | the first block after the title, past badges, images and quotes, is not a paragraph of at most 2 sentences                     |
 | `readme/usage`                  | a published README with no code block and no link whose text or URL has a word such as docs, documentation or guide            |
 | `readme/agent-skills`           | a published package that ships a `skills/**/SKILL.md` and whose README has no code that turns its `skills` on in `permissions` |

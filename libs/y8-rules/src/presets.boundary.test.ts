@@ -187,6 +187,7 @@ layer(nodeServices)("images above and in the opening of a README", (it) => {
     `${HTML_LOGO} ${HTML_LOGO}`,
     `<a href="https://example.com">${HTML_LOGO}</a>`,
     `<p align="center">\n  ${HTML_LOGO}\n</p>`,
+    `<div align="center">\n\n${MARKDOWN_LOGO}\n\n</div>`,
     `<picture>\n  <source srcset="dark.svg">\n  ${HTML_LOGO}\n</picture>`,
   ])("images above the title leave the title and the summary in place: %s", (images) =>
     Effect.gen(function* imagesAboveTitle() {
@@ -219,6 +220,10 @@ layer(nodeServices)("title and summary of a README", (it) => {
   it.effect.each([
     { logo: HTML_LOGO, expected: [] },
     { logo: MARKDOWN_LOGO, expected: [] },
+    {
+      logo: `<div align="center">\n\n${MARKDOWN_LOGO}\n\n</div>`,
+      expected: ["README.md:3 markdownlint/MD033"],
+    },
     { logo: `${HTML_LOGO}\n\n## Usage`, expected: ["README.md:1 readme/summary"] },
     { logo: `${MARKDOWN_LOGO}\n\n## Usage`, expected: ["README.md:1 readme/summary"] },
   ])(
