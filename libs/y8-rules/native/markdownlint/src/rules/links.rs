@@ -322,7 +322,6 @@ impl Rule for Md054 {
                 LinkKind::Reference => !destination.is_empty() && !full,
                 LinkKind::Collapsed => !destination.is_empty() && !collapsed,
                 LinkKind::Shortcut => !destination.is_empty() && !shortcut,
-                LinkKind::Wiki => false,
             };
             if !error {
                 continue;
@@ -398,7 +397,7 @@ impl Rule for Md059 {
             if facts.math().hold(node.start) {
                 continue;
             }
-            if matches!(link, LinkKind::Autolink | LinkKind::Email | LinkKind::Wiki) {
+            if matches!(link, LinkKind::Autolink | LinkKind::Email) {
                 continue;
             }
             if facts

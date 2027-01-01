@@ -6,7 +6,7 @@ use pulldown_cmark::{
     CodeBlockKind, Event, HeadingLevel, LinkType, Options, Parser, RefDefs, Tag as Start, TagEnd,
 };
 
-use crate::source::after_quotes;
+use super::source::after_quotes;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinkKind {
@@ -16,7 +16,6 @@ pub enum LinkKind {
     Shortcut,
     Autolink,
     Email,
-    Wiki,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -244,13 +243,12 @@ pub fn options() -> Options {
 
 const fn link_kind(link: LinkType) -> LinkKind {
     match link {
-        LinkType::Inline => LinkKind::Inline,
+        LinkType::Inline | LinkType::WikiLink { .. } => LinkKind::Inline,
         LinkType::Reference | LinkType::ReferenceUnknown => LinkKind::Reference,
         LinkType::Collapsed | LinkType::CollapsedUnknown => LinkKind::Collapsed,
         LinkType::Shortcut | LinkType::ShortcutUnknown => LinkKind::Shortcut,
         LinkType::Autolink => LinkKind::Autolink,
         LinkType::Email => LinkKind::Email,
-        LinkType::WikiLink { .. } => LinkKind::Wiki,
     }
 }
 

@@ -1,5 +1,4 @@
-use crate::source::Source;
-use crate::tree::{Kind, LinkKind, Tree};
+use crate::document::{Kind, LinkKind, Source, Tree};
 
 pub const HEADER_WORDS: usize = 7;
 pub const NODE_WORDS: usize = 8;
@@ -13,7 +12,6 @@ const fn link_code(link: LinkKind) -> u32 {
         LinkKind::Shortcut => 3,
         LinkKind::Autolink => 4,
         LinkKind::Email => 5,
-        LinkKind::Wiki => 6,
     }
 }
 
@@ -142,7 +140,7 @@ pub fn encode(tree: &Tree, source: &Source) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tree::Tag;
+    use crate::document::Tag;
 
     fn words(bytes: &[u8]) -> Vec<u32> {
         bytes

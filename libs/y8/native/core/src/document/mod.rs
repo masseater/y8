@@ -1,7 +1,10 @@
-use tracing::info_span;
+mod source;
+mod tree;
 
-use crate::source::Source;
-use crate::tree::Tree;
+pub use source::{Source, after_quotes};
+pub use tree::{Definition, Kind, Kinds, LinkKind, Node, Tag, Tree, UndefinedReference};
+
+use tracing::info_span;
 
 pub struct Document {
     pub source: Source,
