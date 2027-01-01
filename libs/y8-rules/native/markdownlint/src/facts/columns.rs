@@ -2,14 +2,8 @@ use super::Facts;
 
 const TAB_STOP: usize = 4;
 
-const COUNTED_IN_A_BYTE: usize = 128;
-
 pub fn utf16_len(text: &str) -> usize {
-    let units = |byte: &u8| u8::from(byte & 0xC0 != 0x80) + u8::from(*byte >= 0xF0);
-    text.as_bytes()
-        .chunks(COUNTED_IN_A_BYTE)
-        .map(|bytes| usize::from(bytes.iter().map(units).sum::<u8>()))
-        .sum()
+    text.encode_utf16().count()
 }
 
 pub fn columns_after(columns: usize, written: &str) -> usize {
@@ -25,21 +19,26 @@ pub fn columns_after(columns: usize, written: &str) -> usize {
 
 impl Facts<'_> {
     pub fn column_of(&self, offset: usize) -> usize {
-        let line = self.source.line_of(offset);
-        utf16_len(&self.source.text[self.source.line_starts[line]..offset]) + 1
+        self.places.place(offset..offset).column as usize
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{COUNTED_IN_A_BYTE, utf16_len};
+    use y8_core::Document;
+
+    use super::Facts;
 
     #[test]
-    fn counts_utf16_units_of_any_length() {
-        for written in ["a", "\u{e9}", "\u{8a9e}", "\u{1f600}", "a\u{1f600}\u{8a9e}"] {
-            for times in 0..=COUNTED_IN_A_BYTE + 2 {
-                let text = written.repeat(times);
-                assert_eq!(utf16_len(&text), text.encode_utf16().count(), "{text}");
+    fn a_column_counts_utf16_units_from_the_start_of_the_line() {
+        for line in ["a", "\u{e9}", "\u{8a9e}", "\u{1f600}", "a\u{1f600}\u{8a9e}"] {
+            let text = format!("{}\n\n", line.repeat(70)).repeat(3);
+            let document = Document::parse(&text);
+            let facts = Facts::new(&document);
+            for (offset, _) in text.char_indices() {
+                let start = text[..offset].rfind('\n').map_or(0, |at| at + 1);
+                let before = text[start..offset].encode_utf16().count();
+                assert_eq!(facts.column_of(offset), before + 1, "{offset} {line:?}");
             }
         }
     }

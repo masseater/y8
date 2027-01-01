@@ -28,6 +28,7 @@ pub use tables::{Piece, Row, Table};
 
 use std::cell::OnceCell;
 
+use vpa_lintframe::Lines;
 use y8_core::{Document, Source, Tree};
 
 use code::InlineSpans;
@@ -36,6 +37,7 @@ use references::ReferenceData;
 pub struct Facts<'doc> {
     pub source: &'doc Source,
     pub tree: &'doc Tree,
+    places: Lines<'doc>,
     sanitized: OnceCell<Option<String>>,
     headings: OnceCell<Vec<Heading>>,
     code_blocks: OnceCell<Vec<CodeBlock<'doc>>>,
@@ -52,10 +54,11 @@ pub struct Facts<'doc> {
 }
 
 impl<'doc> Facts<'doc> {
-    pub const fn new(document: &'doc Document) -> Self {
+    pub fn new(document: &'doc Document) -> Self {
         Self {
             source: &document.source,
             tree: &document.tree,
+            places: Lines::new(&document.source.text),
             sanitized: OnceCell::new(),
             headings: OnceCell::new(),
             code_blocks: OnceCell::new(),

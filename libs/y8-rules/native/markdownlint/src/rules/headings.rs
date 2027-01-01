@@ -377,15 +377,13 @@ impl Rule for Md023 {
     fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
         for heading in facts.headings() {
             let node = facts.tree.node(heading.id);
-            let (line_start, _) = facts.source.line_range(heading.first);
             let content = facts.content_start(heading.id, heading.first);
             if content < node.start {
                 let indent = &facts.source.text[content..node.start];
                 if indent.chars().all(|c| c == ' ' || c == '\t') {
-                    let column = utf16_len(&facts.source.text[line_start..content]) + 1;
                     report
                         .context(heading.first, facts.masked_line(heading.first), true, false)
-                        .range(column, utf16_len(indent))
+                        .range(facts.column_of(content), utf16_len(indent))
                         .replace(content, node.start, "")
                         .keeping_meaning();
                 }

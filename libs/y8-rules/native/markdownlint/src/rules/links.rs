@@ -85,7 +85,7 @@ impl Rule for Md011 {
             report
                 .add(index)
                 .detail(text)
-                .range(utf16_len(&line[..open]) + 1, utf16_len(text))
+                .range(facts.column_of(line_start + open), utf16_len(text))
                 .replace(line_start + open, from, link);
         }
     }
