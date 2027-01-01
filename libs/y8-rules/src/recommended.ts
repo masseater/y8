@@ -1,13 +1,11 @@
 import { markdownStyle, markdownlint } from "#/markdownlint/index.ts";
+import { readme } from "#/readme/index.ts";
 
 import { documents } from "./documents-preset.ts";
-import type { DocumentsOptions } from "./documents-preset.ts";
-import { readme } from "./readme-preset.ts";
 import type { Y8Settings } from "./y8-types.ts";
 
-/** @hime5 y8-rules.recommended.recommended-options */
-export type RecommendedOptions = DocumentsOptions;
+type DocumentsOptions = Parameters<typeof documents>[0];
 
-export const recommended = (options: RecommendedOptions = {}): Y8Settings => ({
+export const recommended = (options: DocumentsOptions = {}): Y8Settings => ({
   extends: [markdownlint(), markdownStyle(), documents(options), readme()],
 });

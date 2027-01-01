@@ -1,21 +1,17 @@
 import { defineRule, numberOption, proseNodes, subHeadingsOf, titleOf } from "@r_masseater/y8";
-import { Array as Arr, Option, String as Str, pipe } from "effect";
+import { Array as Arr, Number as Num, Option, String as Str, pipe } from "effect";
 
-type Rule = Parameters<typeof defineRule>[0];
+import { FIRST_LINE } from "#/first-line.ts";
+import type { Rule, RuleContext } from "#/y8-types.ts";
 
-type RuleContext = Parameters<Parameters<typeof defineRule>[0]["create"]>[0];
-
-/** @hime5 y8-rules.shapes.next-line */
-const NEXT_LINE = 1;
-
-/** @hime5 y8-rules.shapes.shouting */
+/** @hime5 y8-rules.rule-builders.shouting */
 const SHOUTING = /\b(?:MUST|CRITICAL|MANDATORY|IMPORTANT)\b/u;
 
-/** @hime5 y8-rules.shapes.expiring */
+/** @hime5 y8-rules.rule-builders.expiring */
 const EXPIRING =
   /\b(?:as of|currently|until (?:january|february|march|april|may|june|july|august|september|october|november|december|\d{4}))\b|\b(?:january|february|march|april|may|june|july|august|september|october|november|december) \d{4}\b|\b\d{4}-\d{2}-\d{2}\b|\d{4}年\d{1,2}月|現時点|現在のところ/iu;
 
-/** @hime5 y8-rules.shapes.banned-heading */
+/** @hime5 y8-rules.rule-builders.banned-heading */
 interface BannedHeading {
   readonly pattern: RegExp;
   readonly description: string;
@@ -38,7 +34,7 @@ export const bannedHeading = ({ pattern, description, message }: BannedHeading):
     }),
   });
 
-/** @hime5 y8-rules.shapes.max-lines */
+/** @hime5 y8-rules.rule-builders.max-lines */
 interface MaxLines {
   readonly fallback: number;
   readonly description: string;
@@ -53,7 +49,7 @@ export const maxLines = ({ fallback, description }: MaxLines): Rule =>
         const count = pipe(context.lines, Arr.reverse, Arr.dropWhile(Str.isEmpty)).length;
         if (count > max) {
           context.report({
-            line: max + NEXT_LINE,
+            line: Num.increment(max),
             message: `${String(count)} lines; keep it within ${String(max)}`,
           });
         }
@@ -61,7 +57,7 @@ export const maxLines = ({ fallback, description }: MaxLines): Rule =>
     }),
   });
 
-/** @hime5 y8-rules.shapes.no-shouting */
+/** @hime5 y8-rules.rule-builders.no-shouting */
 const NO_SHOUTING: Rule = defineRule({
   meta: { description: "No MUST, CRITICAL, MANDATORY or IMPORTANT in capitals as emphasis" },
   create: (context) => ({
@@ -82,7 +78,7 @@ const NO_SHOUTING: Rule = defineRule({
 
 export const noShouting = (): Rule => NO_SHOUTING;
 
-/** @hime5 y8-rules.shapes.no-time-sensitive */
+/** @hime5 y8-rules.rule-builders.no-time-sensitive */
 const NO_TIME_SENSITIVE: Rule = defineRule({
   meta: { description: "No wording that expires, such as dates or as of" },
   create: (context) => ({
@@ -100,7 +96,7 @@ const NO_TIME_SENSITIVE: Rule = defineRule({
 
 export const noTimeSensitive = (): Rule => NO_TIME_SENSITIVE;
 
-/** @hime5 y8-rules.shapes.title-rule */
+/** @hime5 y8-rules.rule-builders.title-rule */
 interface TitleRule {
   readonly description: string;
   readonly expected: (context: RuleContext) => Option.Option<string>;
@@ -114,7 +110,7 @@ export const titleRule = ({ description, expected, readsOtherFiles = false }: Ti
       document: (): void => {
         const title = titleOf(context);
         if (Option.isNone(title)) {
-          context.report({ line: NEXT_LINE, message: "Start with a level 1 title" });
+          context.report({ line: FIRST_LINE, message: "Start with a level 1 title" });
           return;
         }
         for (const name of Option.toArray(expected(context))) {

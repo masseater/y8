@@ -1,15 +1,10 @@
 import { afterPrefix, ancestors, below, stringsIn, trimSlashes } from "@r_masseater/quinvaro";
 import { joinPath, normalized } from "@r_masseater/y8";
-import type { defineRule } from "@r_masseater/y8";
 import { Array as Arr, Option, Predicate, String as Str, pipe } from "effect";
 import { Minimatch } from "minimatch";
 
-type RuleContext = Parameters<Parameters<typeof defineRule>[0]["create"]>[0];
-
-type PackageManifest = NonNullable<RuleContext["manifest"]>;
-
-/** @hime5 y8-rules.shipped-files.separator */
-const SEPARATOR = "/";
+import { PATH_SEPARATOR } from "#/path-separator.ts";
+import type { PackageManifest, RuleContext } from "#/y8-types.ts";
 
 /** @hime5 y8-rules.shipped-files.left-out-unless-named */
 const LEFT_OUT_UNLESS_NAMED = "!*/{.gitignore,.npmignore}";
@@ -52,10 +47,10 @@ const globOf = (entry: string, { matchBase }: { readonly matchBase: boolean }): 
 const lineOf = (entry: string): Line => ({
   glob: globOf(entry, { matchBase: true }),
   leadingTo: globOf(entry, { matchBase: false }),
-  onlyDirectories: Str.endsWith(SEPARATOR)(entry),
+  onlyDirectories: Str.endsWith(PATH_SEPARATOR)(entry),
 });
 
-const formsOf = (path: string): readonly string[] => [path, `${SEPARATOR}${path}`];
+const formsOf = (path: string): readonly string[] => [path, `${PATH_SEPARATOR}${path}`];
 
 const matchesFile =
   (file: string) =>
@@ -74,7 +69,7 @@ const matchesDirectory =
       Arr.some(
         (path) =>
           glob.match(path) ||
-          glob.match(`${path}${SEPARATOR}`) ||
+          glob.match(`${path}${PATH_SEPARATOR}`) ||
           (!glob.negate && leadingTo.match(path, true)),
       ),
     );
@@ -97,10 +92,10 @@ const isPacked = (lines: readonly Line[]): ((file: string) => boolean) => {
 
 const asRead = (entry: string): string => {
   const rooted = pipe(
-    afterPrefix(`.${SEPARATOR}`)(entry),
-    Option.match({ onNone: () => entry, onSome: (path) => `${SEPARATOR}${path}` }),
+    afterPrefix(`.${PATH_SEPARATOR}`)(entry),
+    Option.match({ onNone: () => entry, onSome: (path) => `${PATH_SEPARATOR}${path}` }),
   );
-  if (Str.endsWith(`${SEPARATOR}*`)(rooted)) {
+  if (Str.endsWith(`${PATH_SEPARATOR}*`)(rooted)) {
     return `${rooted}*`;
   }
   return rooted;
@@ -124,7 +119,7 @@ const commandsOf = ({ data }: PackageManifest): readonly string[] =>
           Option.liftPredicate(data["directories"], Predicate.hasProperty("bin")),
           Option.map(({ bin }) => bin),
           Option.filter(Predicate.isString),
-          Option.map((directory) => `${directory}${SEPARATOR}**`),
+          Option.map((directory) => `${directory}${PATH_SEPARATOR}**`),
           Option.toArray,
         ),
       onSome: stringsIn,
@@ -137,7 +132,7 @@ const requiredBy = (manifest: PackageManifest): readonly string[] =>
     [manifest.data["browser"], manifest.data["main"]],
     Arr.filter(Predicate.isString),
     Arr.appendAll(commandsOf(manifest)),
-    Arr.map((file) => `${SEPARATOR}${file}`),
+    Arr.map((file) => `${PATH_SEPARATOR}${file}`),
   );
 
 const linesOf = (
@@ -155,7 +150,7 @@ const linesOf = (
     Option.exists(pathOf(entry), (path) => exists(path) && !isDirectory(path));
   const withContents = (entry: string): readonly string[] => {
     if (Option.exists(pathOf(entry), isDirectory)) {
-      return [entry, `${entry}${SEPARATOR}**`];
+      return [entry, `${entry}${PATH_SEPARATOR}**`];
     }
     return [entry];
   };

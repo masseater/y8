@@ -8,3 +8,9 @@ export type Rule = Parameters<typeof defineRule>[0];
 
 /** @internal */
 export type RuleContext = Parameters<Rule["create"]>[0];
+
+/** @internal */
+export type PackageManifest = NonNullable<RuleContext["manifest"]>;
+
+/** @internal */
+export type MarkdownNode = RuleContext["root"];

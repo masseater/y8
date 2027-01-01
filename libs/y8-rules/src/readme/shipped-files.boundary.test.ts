@@ -5,7 +5,7 @@ import { y8 } from "@r_masseater/y8";
 import { Array as Arr, Effect, ManagedRuntime, Record as Rec, String as Str, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
-import { recommended } from "./index.ts";
+import { readme } from "./index.ts";
 
 type ToolError = Effect.Error<typeof installAll>;
 
@@ -55,7 +55,7 @@ const reportedLinks = (
       "libs/demo/README.md": `# demo\n\nDemo does one thing.\n\n${links}\n`,
       "libs/demo/package.json": `{ "name": "demo", ${fields} }`,
     },
-    settings: { extends: [recommended()] },
+    settings: { extends: [readme()] },
     selected: ["libs/demo/README.md"],
   }).pipe(
     Effect.map((findings) =>
