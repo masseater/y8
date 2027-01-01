@@ -84,6 +84,8 @@ Node types: `document`, `paragraph`, `heading`, `blockQuote`, `codeBlock`, `html
 | `math`                                    | `display`                                          |
 | `taskListMarker`                          | `checked`                                          |
 
+The type of `data` follows `node.type`: a visitor gets the `data` of its key, and for any other node compare `node.type` with a member of `tag()` before you read `data`.
+
 `node.children` and `node.parent` walk the tree.
 
 ### Read the text of a node
