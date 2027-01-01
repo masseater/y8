@@ -35,18 +35,23 @@ const DECIDED_BY_NPM: readonly string[] = [
 /** @hime5 y8-rules.shipped-files.line */
 interface Line {
   readonly glob: Minimatch;
+  readonly leadingTo: Minimatch;
   readonly onlyDirectories: boolean;
 }
 
 const withoutEndSlashes = trimSlashes({ trailing: true });
 
-const lineOf = (entry: string): Line => ({
-  glob: new Minimatch(withoutEndSlashes(entry), {
+const globOf = (entry: string, { matchBase }: { readonly matchBase: boolean }): Minimatch =>
+  new Minimatch(withoutEndSlashes(entry), {
     dot: true,
     flipNegate: true,
-    matchBase: true,
+    matchBase,
     nocase: true,
-  }),
+  });
+
+const lineOf = (entry: string): Line => ({
+  glob: globOf(entry, { matchBase: true }),
+  leadingTo: globOf(entry, { matchBase: false }),
   onlyDirectories: Str.endsWith(SEPARATOR)(entry),
 });
 
@@ -63,10 +68,15 @@ const matchesFile =
 
 const matchesDirectory =
   (directory: string) =>
-  ({ glob }: Line): boolean =>
+  ({ glob, leadingTo }: Line): boolean =>
     pipe(
       formsOf(directory),
-      Arr.some((path) => glob.match(path, !glob.negate) || glob.match(`${path}${SEPARATOR}`)),
+      Arr.some(
+        (path) =>
+          glob.match(path) ||
+          glob.match(`${path}${SEPARATOR}`) ||
+          (!glob.negate && leadingTo.match(path, true)),
+      ),
     );
 
 const isPacked = (lines: readonly Line[]): ((file: string) => boolean) => {
