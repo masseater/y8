@@ -19,15 +19,13 @@ use y8_core::{
 
 rule!(
     Md052,
-    ["MD052", "reference-links-images"],
-    "Reference links and images should use a label that is defined",
-    ["images", "links"]
+    "MD052",
+    "Reference links and images should use a label that is defined"
 );
 rule!(
     Md053,
-    ["MD053", "link-image-reference-definitions"],
-    "Link and image reference definitions should be needed",
-    ["images", "links"]
+    "MD053",
+    "Link and image reference definitions should be needed"
 );
 
 #[must_use]
@@ -329,18 +327,8 @@ impl Rule for Md053 {
     }
 }
 
-rule!(
-    Md054,
-    ["MD054", "link-image-style"],
-    "Link and image style",
-    ["images", "links"]
-);
-rule!(
-    Md059,
-    ["MD059", "descriptive-link-text"],
-    "Link text should be descriptive",
-    ["accessibility", "links"]
-);
+rule!(Md054, "MD054", "Link and image style");
+rule!(Md059, "MD059", "Link text should be descriptive");
 
 fn autolink_able(destination: &str) -> bool {
     static SCHEME: LazyLock<Regex> =
@@ -606,12 +594,7 @@ impl Rule for Md059 {
     }
 }
 
-rule!(
-    Md051,
-    ["MD051", "link-fragments"],
-    "Link fragments should be valid",
-    ["links"]
-);
+rule!(Md051, "MD051", "Link fragments should be valid");
 
 static ANCHOR: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\{(#[a-z\d]+(?:[-_]+[a-z\d]+)*)\}").expect("anchor"));

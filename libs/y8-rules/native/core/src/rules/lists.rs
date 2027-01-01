@@ -4,42 +4,16 @@ use super::move_block::move_block;
 use y8_core::utf16_len;
 use y8_core::{Context, Finding, Item, Kind, Kinds, List, Report, Rule, RuleMeta, Tag};
 
-rule!(
-    Md004,
-    ["MD004", "ul-style"],
-    "Unordered list style",
-    ["bullet", "ul"]
-);
+rule!(Md004, "MD004", "Unordered list style");
 rule!(
     Md005,
-    ["MD005", "list-indent"],
-    "Inconsistent indentation for list items at the same level",
-    ["bullet", "ul", "indentation"]
+    "MD005",
+    "Inconsistent indentation for list items at the same level"
 );
-rule!(
-    Md007,
-    ["MD007", "ul-indent"],
-    "Unordered list indentation",
-    ["bullet", "ul", "indentation"]
-);
-rule!(
-    Md029,
-    ["MD029", "ol-prefix"],
-    "Ordered list item prefix",
-    ["ol"]
-);
-rule!(
-    Md030,
-    ["MD030", "list-marker-space"],
-    "Spaces after list markers",
-    ["ol", "ul", "whitespace"]
-);
-rule!(
-    Md032,
-    ["MD032", "blanks-around-lists"],
-    "Lists should be surrounded by blank lines",
-    ["bullet", "ul", "ol", "blank_lines"]
-);
+rule!(Md007, "MD007", "Unordered list indentation");
+rule!(Md029, "MD029", "Ordered list item prefix");
+rule!(Md030, "MD030", "Spaces after list markers");
+rule!(Md032, "MD032", "Lists should be surrounded by blank lines");
 
 fn item(ctx: &Context<'_>, id: u32) -> Item {
     let bytes = ctx.source.text.as_bytes();
@@ -487,5 +461,74 @@ impl Rule for Md032 {
             blank_line_above(ctx, report, list.first);
             blank_line_below(ctx, report, list.last);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::apply_fixes::{defaults, fixed, found};
+
+    #[test]
+    fn a_fix_moves_an_item_with_all_that_stands_in_it() {
+        for (names, written, expected) in [
+            (
+                &["MD007"][..],
+                "- a\n    - b\n\n        more of b\n",
+                "- a\n  - b\n\n      more of b\n",
+            ),
+            (
+                &["MD007"],
+                "- a\n    - b\n\n      ```sh\n        x\n      ```\n",
+                "- a\n  - b\n\n    ```sh\n      x\n    ```\n",
+            ),
+            (
+                &["MD007"],
+                "> - a\n>     - b\n>       > c\n>\n>       d\n",
+                "> - a\n>   - b\n>     > c\n>\n>     d\n",
+            ),
+            (
+                &["MD007"],
+                "- a\n    - b\n        - c\n          lazy\n  d\n",
+                "- a\n  - b\n    - c\n      lazy\n  d\n",
+            ),
+            (
+                &["MD030"],
+                "1.  a\n\n        code\n",
+                "1. a\n\n       code\n",
+            ),
+            (
+                &["MD030"],
+                "1.  a\n\n    ```go\n    {\n    \tb\n    }\n    ```\n",
+                "1. a\n\n   ```go\n   {\n   \tb\n   }\n   ```\n",
+            ),
+            (
+                &["MD030"],
+                "*   a\n\n    *   b\n\n        ```sh\n        x\n        ```\n",
+                "* a\n\n  * b\n\n    ```sh\n    x\n    ```\n",
+            ),
+            (
+                &["MD007", "MD030"],
+                "*   a\n    *   b\n        *   c\n\n*   d\n",
+                "* a\n  * b\n    * c\n\n* d\n",
+            ),
+            (&["MD029"], "9. a\n10. b\n\n    c\n", "1. a\n2. b\n\n   c\n"),
+            (
+                &["MD005"],
+                "1. a\n  2. b\n\n     c\n",
+                "1. a\n2. b\n\n   c\n",
+            ),
+        ] {
+            assert_eq!(
+                fixed(&defaults(names), written).as_deref(),
+                Some(expected),
+                "{names:?} {written:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_tab_after_a_marker_is_read_as_spaces() {
+        let found = found(&defaults(&["MD007"]), ">\t- a\n");
+        assert!(found[0].is_empty(), "{found:?}");
     }
 }

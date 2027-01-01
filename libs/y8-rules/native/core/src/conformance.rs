@@ -2,27 +2,45 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use rayon::prelude::*;
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
+use vpa_lintframe::Call;
 
-use crate::fixing::fixed;
-use crate::inline_config::{InlineLinter, Severity};
-use crate::rules::builtin;
+use crate::apply_fixes::{calls, fixed, found};
 
-type Entry = (
-    String,
-    usize,
-    Option<String>,
-    Option<String>,
-    Option<(usize, usize)>,
-);
+type Expected = (String, Option<u32>, Option<u32>, Option<u32>, String);
 
-fn sorted(entries: Vec<Entry>) -> Vec<String> {
-    let mut keys: Vec<String> = entries
-        .into_iter()
-        .map(|e| serde_json::to_string(&e).expect("entry"))
-        .collect();
-    keys.sort();
-    keys
+#[derive(Deserialize)]
+struct LintCall {
+    id: String,
+    content: String,
+    rules: Map<String, Value>,
+    expect: Vec<Expected>,
+}
+
+impl LintCall {
+    fn calls(&self) -> Vec<Call> {
+        let rules: Vec<(&str, Value)> = self
+            .rules
+            .iter()
+            .map(|(name, options)| (name.as_str(), options.clone()))
+            .collect();
+        calls(&rules)
+    }
+}
+
+fn read(name: &str) -> String {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/markdownlint");
+    std::fs::read_to_string(directory.join(name)).expect("the fixture is there")
+}
+
+fn read_json<T: DeserializeOwned>(name: &str) -> T {
+    serde_json::from_str(&read(name)).expect("the fixture decodes")
+}
+
+fn line_of(expected: &Expected) -> String {
+    serde_json::to_string(expected).expect("a finding is JSON")
 }
 
 fn added_to<'l>(list: &'l str, id: &'l str) -> impl Iterator<Item = String> + 'l {
@@ -32,154 +50,50 @@ fn added_to<'l>(list: &'l str, id: &'l str) -> impl Iterator<Item = String> + 'l
 }
 
 #[test]
-fn matches_markdownlint_on_its_fixtures() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/markdownlint");
-    let added = std::fs::read_to_string(dir.join("added-findings.txt")).expect("added");
-    let expected: BTreeMap<String, Vec<Entry>> = serde_json::from_str(
-        &std::fs::read_to_string(dir.join("expected.json")).expect("expected.json"),
-    )
-    .expect("parse expected");
-    let linter = InlineLinter::new(builtin(), Map::new(), true);
-    let compare = |(name, want): (&String, &Vec<Entry>)| {
-        let text = std::fs::read_to_string(dir.join(name)).expect("fixture");
-        let actual: Vec<Entry> = linter
-            .lint(name, &text)
-            .iter()
-            .map(|(d, _)| {
-                (
-                    d.rule_names[0].to_owned(),
-                    d.line,
-                    d.detail.clone(),
-                    d.context.clone(),
-                    d.range,
-                )
-            })
-            .collect();
-        let mut want = sorted(want.clone());
-        want.extend(added_to(&added, name));
-        want.sort();
-        let got = sorted(actual);
-        (want != got).then(|| {
-            let missing: Vec<&String> = want.iter().filter(|k| !got.contains(k)).collect();
-            let extra: Vec<&String> = got.iter().filter(|k| !want.contains(k)).collect();
-            format!("{name}\n  missing {missing:?}\n  extra {extra:?}")
-        })
-    };
-    let mismatches: Vec<String> = expected.par_iter().filter_map(compare).collect();
-    assert!(
-        mismatches.is_empty(),
-        "{} files differ\n{}",
-        mismatches.len(),
-        mismatches
-            .iter()
-            .take(10)
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("\n")
-    );
-}
-
-type CallEntry = (
-    String,
-    usize,
-    Option<String>,
-    Option<String>,
-    Option<(usize, usize)>,
-    String,
-);
-
-#[derive(serde::Deserialize)]
-struct LintCall {
-    id: String,
-    name: String,
-    content: String,
-    config: Map<String, Value>,
-    inline: bool,
-    unsupported: Vec<String>,
-    expect: Vec<CallEntry>,
-}
-
-fn call_outcome(call: &LintCall) -> Vec<String> {
-    if !call.unsupported.is_empty() {
-        return vec![format!("not run: {}", call.unsupported.join(", "))];
-    }
-    let mut keys: Vec<String> = InlineLinter::new(builtin(), call.config.clone(), call.inline)
-        .lint(&call.name, &call.content)
-        .iter()
-        .map(|(d, severity)| {
-            let severity = match severity {
-                Severity::Error => "error",
-                Severity::Warning => "warning",
-            };
-            serde_json::to_string(&(
-                d.rule_names[0],
-                d.line,
-                &d.detail,
-                &d.context,
-                d.range,
-                severity,
-            ))
-            .expect("entry")
+fn finds_what_markdownlint_finds_in_every_document_of_its_tests() {
+    let added = read("added-findings.txt");
+    let differing: Vec<String> = read_json::<Vec<LintCall>>("lint-calls.json")
+        .par_iter()
+        .filter_map(|document| {
+            let mut want: Vec<String> = document
+                .expect
+                .iter()
+                .map(line_of)
+                .chain(added_to(&added, &document.id))
+                .collect();
+            want.sort();
+            let calls = document.calls();
+            let mut got: Vec<String> = calls
+                .iter()
+                .zip(found(&calls, &document.content))
+                .flat_map(|(call, findings)| {
+                    findings.into_iter().map(|finding| {
+                        line_of(&(
+                            call.name.clone(),
+                            finding.line,
+                            finding.column,
+                            finding.length,
+                            finding.message,
+                        ))
+                    })
+                })
+                .collect();
+            got.sort();
+            let missing: Vec<&String> = want.iter().filter(|one| !got.contains(one)).collect();
+            let extra: Vec<&String> = got.iter().filter(|one| !want.contains(one)).collect();
+            (want != got)
+                .then(|| format!("{}\n missing {missing:#?}\n extra {extra:#?}", document.id))
         })
         .collect();
-    keys.sort();
-    keys
-}
-
-#[test]
-fn matches_markdownlint_on_every_lint_call_of_its_tests() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/markdownlint");
-    let calls: Vec<LintCall> = serde_json::from_str(
-        &std::fs::read_to_string(dir.join("lint-calls.json")).expect("lint-calls.json"),
-    )
-    .expect("parse lint calls");
-    let added = std::fs::read_to_string(dir.join("added-findings.txt")).expect("added");
-    let known_text =
-        std::fs::read_to_string(dir.join("lint-calls-known-failures.txt")).expect("known");
-    let known: Vec<&str> = known_text
-        .lines()
-        .map(|line| line.split(" #").next().unwrap_or("").trim())
-        .filter(|id| !id.is_empty())
-        .collect();
-    let mut unexpected = Vec::new();
-    let mut failing = Vec::new();
-    for call in &calls {
-        let mut want: Vec<String> = call
-            .expect
-            .iter()
-            .map(|entry| serde_json::to_string(entry).expect("entry"))
-            .chain(added_to(&added, &call.id))
-            .collect();
-        want.sort();
-        let got = call_outcome(call);
-        if want != got {
-            failing.push(call.id.as_str());
-            if !known.contains(&call.id.as_str()) {
-                unexpected.push(format!("{}\n  want {want:?}\n  got {got:?}", call.id));
-            }
-        }
-    }
-    let fixed: Vec<&&str> = known.iter().filter(|id| !failing.contains(id)).collect();
     assert!(
-        unexpected.is_empty() && fixed.is_empty(),
-        "{} unexpected, fixed {fixed:?}\n{}",
-        unexpected.len(),
-        unexpected
-            .iter()
-            .take(15)
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("\n")
+        differing.is_empty(),
+        "{} documents differ\n{}",
+        differing.len(),
+        differing.join("\n")
     );
 }
 
 type FixEntry = (String, usize, usize, usize, String);
-
-#[derive(serde::Deserialize)]
-struct Fixes {
-    files: BTreeMap<String, Vec<FixEntry>>,
-    calls: BTreeMap<String, Vec<FixEntry>>,
-}
 
 fn plain(text: &str) -> String {
     text.trim_start_matches('\u{feff}')
@@ -219,60 +133,30 @@ fn with_every_edit(text: &str, edits: &[&FixEntry]) -> String {
     String::from_utf16_lossy(&fixed)
 }
 
-struct Fixed<'a> {
-    id: &'a str,
-    content: &'a str,
-    config: Map<String, Value>,
-    inline: bool,
-    edits: &'a [FixEntry],
-}
-
-fn rules_that_fix_differently(document: &Fixed<'_>) -> Vec<String> {
-    let text = plain(document.content);
-    builtin()
+fn rules_that_fix_differently(document: &LintCall, edits: &[FixEntry]) -> Vec<String> {
+    let text = plain(&document.content);
+    document
+        .calls()
         .into_iter()
-        .filter_map(|rule| {
-            let id = rule.meta().id();
-            let edits: Vec<&FixEntry> = document.edits.iter().filter(|e| e.0 == id).collect();
-            let linter = InlineLinter::new(vec![rule], document.config.clone(), document.inline);
+        .filter_map(|call| {
+            let edits: Vec<&FixEntry> = edits.iter().filter(|edit| edit.0 == call.name).collect();
+            let difference = format!("{} {}", document.id, call.name);
             let same =
-                fixed(&linter, &text).is_some_and(|got| got == with_every_edit(&text, &edits));
-            (!same).then(|| format!("{} {id}", document.id))
+                fixed(&[call], &text).is_some_and(|got| got == with_every_edit(&text, &edits));
+            (!same).then_some(difference)
         })
         .collect()
 }
 
 #[test]
 fn fixes_as_markdownlint_does() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/markdownlint");
-    let read = |name: &str| std::fs::read_to_string(dir.join(name)).expect("fixture");
-    let expected: Fixes = serde_json::from_str(&read("fixes.json")).expect("parse fixes");
-    let calls: Vec<LintCall> = serde_json::from_str(&read("lint-calls.json")).expect("parse calls");
-    let contents: BTreeMap<&String, String> = expected
-        .files
-        .keys()
-        .map(|name| (name, read(name)))
-        .collect();
-    let files = expected.files.iter().map(|(name, edits)| Fixed {
-        id: name,
-        content: &contents[name],
-        config: Map::new(),
-        inline: true,
-        edits,
-    });
-    let runnable = calls.iter().filter(|call| call.unsupported.is_empty());
-    let documents: Vec<Fixed<'_>> = files
-        .chain(runnable.map(|call| Fixed {
-            id: &call.id,
-            content: &call.content,
-            config: call.config.clone(),
-            inline: call.inline,
-            edits: expected.calls.get(&call.id).map_or(&[], Vec::as_slice),
-        }))
-        .collect();
-    let differences: Vec<String> = documents
+    let expected: BTreeMap<String, Vec<FixEntry>> = read_json("fixes.json");
+    let differences: Vec<String> = read_json::<Vec<LintCall>>("lint-calls.json")
         .par_iter()
-        .flat_map(rules_that_fix_differently)
+        .flat_map(|document| {
+            let edits = expected.get(&document.id).map_or(&[][..], Vec::as_slice);
+            rules_that_fix_differently(document, edits)
+        })
         .collect();
     let known_text = read("fixes-known-differences.txt");
     let known: Vec<&str> = known_text

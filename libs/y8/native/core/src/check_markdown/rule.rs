@@ -11,16 +11,8 @@ use crate::source::Source;
 use crate::tree::Tree;
 
 pub struct RuleMeta {
-    pub names: &'static [&'static str],
+    pub id: &'static str,
     pub description: &'static str,
-    pub tags: &'static [&'static str],
-}
-
-impl RuleMeta {
-    #[must_use]
-    pub const fn id(&self) -> &'static str {
-        self.names[0]
-    }
 }
 
 pub trait Rule: Send + Sync {

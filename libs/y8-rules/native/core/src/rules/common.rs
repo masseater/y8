@@ -419,3 +419,30 @@ pub fn cached_regex(pattern: &str) -> Option<Arc<Regex>> {
     }
     compiled
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::apply_fixes::{defaults, fixed};
+
+    #[test]
+    fn a_blank_line_stands_in_the_quotes_of_both_lines_around_it() {
+        for (name, written, expected) in [
+            ("MD022", "# a\n+ > # b\n", "# a\n\n+ > # b\n"),
+            ("MD022", "> # a\n> b\n", "> # a\n>\n> b\n"),
+            ("MD022", "- > a\n  > # b\n", "- > a\n  >\n  > # b\n"),
+            ("MD031", "a\n- > ```\n  > ```\n", "a\n\n- > ```\n  > ```\n"),
+            ("MD032", "> - a\n# b\n", "> - a\n\n# b\n"),
+            (
+                "MD058",
+                "> | a |\n> | - |\n- b\n",
+                "> | a |\n> | - |\n\n- b\n",
+            ),
+        ] {
+            assert_eq!(
+                fixed(&defaults(&[name]), written).as_deref(),
+                Some(expected),
+                "{name} {written:?}"
+            );
+        }
+    }
+}

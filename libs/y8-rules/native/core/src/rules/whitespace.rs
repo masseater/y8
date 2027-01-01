@@ -15,41 +15,15 @@ use super::lists::lists;
 use y8_core::utf16_len;
 use y8_core::{Context, Kind, LineCursor, LineSet, Report, Rule, RuleMeta, Spans, Tag};
 
-rule!(
-    Md009,
-    ["MD009", "no-trailing-spaces"],
-    "Trailing spaces",
-    ["whitespace"]
-);
-rule!(
-    Md010,
-    ["MD010", "no-hard-tabs"],
-    "Hard tabs",
-    ["whitespace", "hard_tab"]
-);
-rule!(
-    Md011,
-    ["MD011", "no-reversed-links"],
-    "Reversed link syntax",
-    ["links"]
-);
-rule!(
-    Md012,
-    ["MD012", "no-multiple-blanks"],
-    "Multiple consecutive blank lines",
-    ["whitespace", "blank_lines"]
-);
-rule!(
-    Md013,
-    ["MD013", "line-length"],
-    "Line length",
-    ["line_length"]
-);
+rule!(Md009, "MD009", "Trailing spaces");
+rule!(Md010, "MD010", "Hard tabs");
+rule!(Md011, "MD011", "Reversed link syntax");
+rule!(Md012, "MD012", "Multiple consecutive blank lines");
+rule!(Md013, "MD013", "Line length");
 rule!(
     Md047,
-    ["MD047", "single-trailing-newline"],
-    "Files should end with a single newline character",
-    ["blank_lines"]
+    "MD047",
+    "Files should end with a single newline character"
 );
 
 fn code_content_lines(ctx: &Context<'_>) -> LineSet {
@@ -492,6 +466,79 @@ impl Rule for Md047 {
                 .add(last)
                 .range(utf16_len(line), 1)
                 .replace(end, end, "\n");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::apply_fixes::{calls, defaults, fixed};
+
+    #[test]
+    fn a_tab_that_indents_becomes_spaces_up_to_its_tab_stop() {
+        for (names, written, expected) in [
+            (
+                &["MD010"][..],
+                "- a\n\t- b\n\t\t- c\n",
+                "- a\n    - b\n        - c\n",
+            ),
+            (
+                &["MD010", "MD007"],
+                "- a\n\t- b\n\t\t- c\n",
+                "- a\n  - b\n    - c\n",
+            ),
+            (
+                &["MD010", "MD030"],
+                "1.\ta\n\n\tmore\n\n2.\tb\n",
+                "1. a\n\n   more\n\n2. b\n",
+            ),
+            (&["MD010"], ">\t- a\n>\t- b\n", ">   - a\n>   - b\n"),
+            (&["MD010"], "a\tb\n\n\t\tc\td\n", "a b\n\n     c d\n"),
+            (&["MD010"], "a\t\t\nb \t\n", "a\nb\n"),
+            (&["MD010"], "a  \t\nb\t  \nc\n", "a\nb  \nc\n"),
+            (&["MD010"], "```\na\t\n```\n", "```\na \n```\n"),
+            (
+                &["MD010"],
+                "```md\n- a\n\t```\n\tb\n```\n",
+                "```md\n- a\n    ```\n b\n```\n",
+            ),
+            (
+                &["MD010"],
+                "- a\n\n\t```make\n\tall:\n\t\techo\n\t```\n",
+                "- a\n\n    ```make\n    all:\n     echo\n    ```\n",
+            ),
+            (
+                &["MD010"],
+                "<ul>\n\t<li>\n\t\ta\n</ul>\n",
+                "<ul>\n <li>\n  a\n</ul>\n",
+            ),
+        ] {
+            assert_eq!(
+                fixed(&defaults(names), written).as_deref(),
+                Some(expected),
+                "{names:?} {written:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_line_break_of_spaces_stays() {
+        for (br_spaces, written, expected) in [
+            (2, "a    \nb   \n", "a  \nb\n"),
+            (3, "a    \nb  \n", "a   \nb\n"),
+            (0, "a  \nb  \n", "a  \nb\n"),
+        ] {
+            assert_eq!(
+                fixed(
+                    &calls(&[("MD009", json!({ "br_spaces": br_spaces }))]),
+                    written
+                )
+                .as_deref(),
+                Some(expected),
+                "{br_spaces}"
+            );
         }
     }
 }

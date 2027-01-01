@@ -16,6 +16,7 @@ export default defineConfig({
         release: true,
         untrackedEnv: DOWNLOAD_ENV,
       })),
+      "record-markdownlint": { command: "node bin/record-markdownlint.ts", cache: false },
       test: {
         ...addonTest(),
         dependsOn: [...addonTest().dependsOn, { task: "native", from: ["devDependencies"] }],
