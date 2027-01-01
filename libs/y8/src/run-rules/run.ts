@@ -4,10 +4,11 @@ import type { defineLinter } from "@r_masseater/vpa-lintframe";
 import { Array as Arr, Option, String as Str, Struct, pipe } from "effect";
 import type { Effect } from "effect";
 
-import type { Document, Fix, Handler, MarkdownNode, VisitKey } from "#/native/index.ts";
+import type { Document, Fix, Handler, MarkdownNode, ToolError, VisitKey } from "#/native/index.ts";
 import type { Project } from "#/read-project/index.ts";
 
 import { frontmatterOf } from "./frontmatter.ts";
+import { namingRule } from "./naming-rule.ts";
 import type { Report, Rule, RuleContext, VisitedBy, Visitors } from "./rule.ts";
 
 /** @stability experimental */
@@ -64,13 +65,19 @@ const handlerOf = <Key extends VisitKey>(key: Key, given: Visitors[Key]): Option
     }),
   );
 
-const handlersIn = (given: readonly Visitors[]): ReadonlyMap<VisitKey, readonly Handler[]> => {
+/** @hime5 y8.run.created */
+interface Created {
+  readonly visitors: Visitors;
+  readonly asRule: (handler: Handler) => Handler;
+}
+
+const handlersIn = (given: readonly Created[]): ReadonlyMap<VisitKey, readonly Handler[]> => {
   const handlers = new Map<VisitKey, Handler[]>();
-  for (const visitors of given) {
+  for (const { visitors, asRule } of given) {
     for (const key of Struct.keys(visitors)) {
       handlers
         .getOrInsertComputed(key, () => [])
-        .push(...Option.toArray(handlerOf(key, visitors[key])));
+        .push(...pipe(handlerOf(key, visitors[key]), Option.map(asRule), Option.toArray));
     }
   }
   return handlers;
@@ -187,42 +194,59 @@ const otherFilesOf = (
   };
 };
 
-/** @stability experimental */
-export const runScriptRules = (input: ScriptInput): readonly Finding[] => {
-  const reported: Reported[] = [];
+const contextFor = (
+  input: ScriptInput,
+  rule: ActiveRule<Rule>,
+  {
+    frontmatter,
+    report,
+  }: Pick<RuleContext, "report"> & {
+    readonly frontmatter: () => RuleContext["frontmatter"];
+  },
+): RuleContext<never> => {
   const { document } = input;
-  const frontmatter = once(() => frontmatterOf(document.yaml));
-  const visitors = pipe(
-    input.rules,
-    Arr.map((rule) => {
-      const others = otherFilesOf(input, rule);
-      return rule.rule.create({
-        filename: input.path,
-        get frontmatter() {
-          return frontmatter();
-        },
-        exists: others.exists,
-        filesUnder: others.filesUnder,
-        get manifest() {
-          return others.manifest;
-        },
-        manifestOf: others.manifestOf,
-        readText: others.readText,
-        text: document.text,
-        get lines() {
-          return document.lines;
-        },
-        options: rule.options,
-        root: document.root,
-        textOf: document.textOf,
-        positionOf: document.positionOf,
-        report: (report) => {
-          reported.push({ rule: rule.id, report });
-        },
-      });
-    }),
-  );
-  const handlers = handlersIn(visitors);
-  document.walk((key) => handlers.get(key) ?? []);
-  return findingsOf(input, reported);
+  const others = otherFilesOf(input, rule);
+  return {
+    filename: input.path,
+    get frontmatter(): RuleContext["frontmatter"] {
+      return frontmatter();
+    },
+    exists: others.exists,
+    filesUnder: others.filesUnder,
+    get manifest(): RuleContext["manifest"] {
+      return others.manifest;
+    },
+    manifestOf: others.manifestOf,
+    readText: others.readText,
+    text: document.text,
+    get lines(): RuleContext["lines"] {
+      return document.lines;
+    },
+    options: rule.options,
+    root: document.root,
+    textOf: document.textOf,
+    positionOf: document.positionOf,
+    report,
+  };
 };
+
+/** @stability experimental */
+export const runScriptRules = (input: ScriptInput): Effect.Effect<readonly Finding[], ToolError> =>
+  namingRule(input.path, (running) => {
+    const reported: Reported[] = [];
+    const frontmatter = once(() => frontmatterOf(input.document.yaml));
+    const created = pipe(
+      input.rules,
+      Arr.map((rule): Created => {
+        const asRule = running(rule.id);
+        const report: RuleContext["report"] = (given) => {
+          reported.push({ rule: rule.id, report: given });
+        };
+        const context = contextFor(input, rule, { frontmatter, report });
+        return { visitors: asRule(rule.rule.create)(context), asRule };
+      }),
+    );
+    const handlers = handlersIn(created);
+    input.document.walk((key) => handlers.get(key) ?? []);
+    return findingsOf(input, reported);
+  });

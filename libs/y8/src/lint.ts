@@ -33,15 +33,6 @@ const NOT_UTF8_MESSAGE = "The file is not valid UTF-8, so y8 cannot read it";
 const UNDECLARED_READ =
   "Set readsOtherFiles: true in the meta of the rules that read other files, or y8 keeps their old findings when those files change";
 
-const isToolError = (defect: unknown): defect is ToolError =>
-  Predicate.isTagged(defect, "VpaError");
-
-const failWithToolError = (defect: unknown): Effect.Effect<never, ToolError> =>
-  pipe(
-    Option.liftPredicate(defect, isToolError),
-    Option.match({ onNone: () => Effect.die(defect), onSome: Effect.fail }),
-  );
-
 /** @hime5 y8.lint.group-input */
 interface GroupInput {
   readonly root: string;
@@ -92,12 +83,12 @@ const scriptFindings = (
   Effect.gen(function* runScripts() {
     const placeFixes = yield* fixPlacer;
     const undeclared = new Set<string>();
-    const findings = pipe(
+    const found = yield* Effect.forEach(
       files,
-      Arr.flatMap(({ path, text, document }) =>
-        pipe(
-          Option.toArray(document()),
-          Arr.flatMap((opened) =>
+      ({ path, text, document }) =>
+        Option.match(document(), {
+          onNone: () => Effect.succeed([]),
+          onSome: (opened) =>
             runScriptRules({
               path,
               placeFixes: (fixes) => placeFixes({ written: text ?? "", fixes }),
@@ -108,17 +99,15 @@ const scriptFindings = (
                 undeclared.add(rule);
               },
             }),
-          ),
-        ),
-      ),
+        }),
+      { concurrency: 1 },
     );
     return yield* Arr.match(Arr.fromIterable(undeclared), {
-      onEmpty: () => Effect.succeed(findings),
+      onEmpty: () => Effect.succeed(Arr.flatten(found)),
       onNonEmpty: (ids) =>
         Effect.fail(toolFailed("y8")(`${UNDECLARED_READ}: ${Arr.join(ids, ", ")}`)),
     });
   }).pipe(
-    Effect.catchDefect(failWithToolError),
     Effect.withSpan("y8.script_rules", {
       attributes: { "y8.files": files.length, "y8.rules": rules.length },
     }),
