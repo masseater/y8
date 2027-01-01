@@ -14,7 +14,7 @@ import {
 } from "@r_masseater/y8";
 import { Array as Arr, Option, Predicate, String as Str, pipe } from "effect";
 
-import { referenceProblem } from "./source-reference.ts";
+import { referenceProblem } from "./source-reference/index.ts";
 
 type MarkdownNode = Parameters<typeof descendants>[0];
 
