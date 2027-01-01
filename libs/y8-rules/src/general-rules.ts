@@ -2,14 +2,15 @@ import { includesAny } from "@r_masseater/quinvaro";
 import {
   characterAt,
   defineRule,
+  descendants,
   destinationOf,
   internalDestinationOf,
   linksOf,
   localTargetOf,
   proseNodes,
   stringsOption,
+  tag,
 } from "@r_masseater/y8";
-import type { descendants } from "@r_masseater/y8";
 import { Array as Arr, Option, String as Str, pipe } from "effect";
 
 import { referenceProblem } from "./source-reference.ts";
@@ -17,6 +18,8 @@ import { referenceProblem } from "./source-reference.ts";
 type MarkdownNode = Parameters<typeof descendants>[0];
 
 type Rule = Parameters<typeof defineRule>[0];
+
+type RuleContext = Parameters<Parameters<typeof defineRule>[0]["create"]>[0];
 
 /** @hime5 y8-rules.general-rules.backslash */
 const BACKSLASH = "\\";
@@ -34,7 +37,7 @@ const HOME_PREFIXES: readonly string[] = ["/home/", "/Users/"];
 const WINDOWS_HOME = ":\\Users\\";
 
 /** @hime5 y8-rules.general-rules.path-openers */
-const PATH_OPENERS = "`'\"(<[>=:,";
+const PATH_OPENERS = "`'\"(<[>=:,|;{";
 
 /** @hime5 y8-rules.general-rules.scheme-end */
 const SCHEME_END = "://";
@@ -77,6 +80,12 @@ const WORD_SEGMENTER = new Intl.Segmenter("en", { granularity: "word" });
 
 /** @hime5 y8-rules.general-rules.default-allowed-emails */
 const DEFAULT_ALLOWED_EMAILS: readonly string[] = ["git@github.com", "noreply@anthropic.com"];
+
+const textFrom = (context: RuleContext, node: MarkdownNode, start: number): string =>
+  context.textOf({ ...node, start });
+
+const followsSlash = (context: RuleContext, node: MarkdownNode): boolean =>
+  Str.startsWith(SLASH)(textFrom(context, node, Math.max(FIRST, node.start - NEXT_CHARACTER)));
 
 const allowedEmails = stringsOption({ key: "allow", fallback: DEFAULT_ALLOWED_EMAILS });
 
@@ -161,6 +170,29 @@ const opensHome = (text: string): boolean =>
 
 const hasLocalPath = (line: string): boolean =>
   hasHome(line) && pipe(outsideUrls(line), Arr.some(opensHome));
+
+const startsHome = (text: string): boolean => homeAt(text, FIRST) || windowsHomeAt(text, FIRST);
+
+const linesOpeningHome = (context: RuleContext): ReadonlySet<number> => {
+  if (!hasHome(context.text)) {
+    return new Set();
+  }
+  return pipe(
+    descendants(context.root),
+    Arr.filter((parent) => !followsSlash(context, parent)),
+    Arr.flatMap((parent) =>
+      pipe(
+        Arr.head(parent.children),
+        Option.filter(
+          ({ type, start }) => type === tag().text && startsHome(textFrom(context, parent, start)),
+        ),
+        Option.map(({ start }) => context.positionOf(start).line),
+        Option.toArray,
+      ),
+    ),
+    (lines) => new Set(lines),
+  );
+};
 
 const topLevelOf = (label: string): string =>
   Str.slice(FIRST, endOfRun(label, FIRST, isAsciiLetter))(label);
@@ -308,8 +340,9 @@ export const noLocalPath: Rule = defineRule({
   meta: { description: "No absolute path from a personal machine" },
   create: (context) => ({
     document: (): void => {
+      const opened = linesOpeningHome(context);
       for (const [index, line] of context.lines.entries()) {
-        if (hasLocalPath(line)) {
+        if (opened.has(index + NEXT_LINE) || hasLocalPath(line)) {
           context.report({
             line: index + NEXT_LINE,
             message: "Absolute path from a personal machine; use a path relative to the repository",
