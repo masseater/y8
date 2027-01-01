@@ -162,6 +162,7 @@ export const noLinksIntoSrc = defineRule({
 ```ts
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
+import { y8 } from "@r_masseater/y8";
 import { Effect } from "effect";
 import { expect, test } from "vite-plus/test";
 
