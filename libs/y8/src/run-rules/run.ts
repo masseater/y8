@@ -4,27 +4,28 @@ import type { defineLinter } from "@r_masseater/vpa-lintframe";
 import { Array as Arr, Option, String as Str, Struct, pipe } from "effect";
 import type { Effect } from "effect";
 
-import type { MarkdownNode, Project, Report, Rule, Visitors } from "#/config/index.ts";
-import type { SourceView } from "#/native/index.ts";
+import type { Document, Handler, MarkdownNode, VisitKey } from "#/native/index.ts";
+import type { Project } from "#/read-project/index.ts";
 
-import { documentOf } from "./document.ts";
-import type { Document } from "./document.ts";
 import { writtenEdit } from "./fix.ts";
 import { frontmatterOf } from "./frontmatter.ts";
+import type { Report, Rule, RuleContext, VisitedBy, Visitors } from "./rule.ts";
 
-type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
+/** @stability experimental */
+export type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
 
-type ActiveRule<Given> = Omit<
+/** @stability experimental */
+export type ActiveRule<Given> = Omit<
   Effect.Success<ReturnType<ReturnType<typeof defineLinter>["resolve"]>>[number],
   "rule"
 > &
   Readonly<{ rule: Given }>;
 
+/** @hime5 y8.run.exit */
+const EXIT = ":exit";
+
 /** @hime5 y8.run.first-line */
 const FIRST_LINE = 1;
-
-/** @hime5 y8.run.line-break */
-const LINE_BREAK = "\n";
 
 /**
  * @hime5 y8.run.script-input
@@ -33,26 +34,44 @@ const LINE_BREAK = "\n";
 export interface ScriptInput {
   readonly path: string;
   readonly written: string;
-  readonly source: SourceView;
+  readonly document: Document;
   readonly rules: readonly ActiveRule<Rule>[];
   readonly project: Project;
   readonly noteUndeclared: (rule: string) => void;
 }
 
 type OtherFiles = Pick<
-  Parameters<Rule["create"]>[0],
+  RuleContext,
   "exists" | "filesUnder" | "manifest" | "manifestOf" | "readText"
 >;
 
-/** @hime5 y8.run.handler */
-type Handler = (node: MarkdownNode) => void;
+const isVisitedBy = <Key extends VisitKey>(
+  key: Key,
+): ((node: MarkdownNode) => node is MarkdownNode & VisitedBy<Key>) => {
+  const type = Str.replace(EXIT, "")(key);
+  return (node): node is MarkdownNode & VisitedBy<Key> => node.type === type;
+};
 
-const handlersIn = (visitors: readonly Visitors[]): ReadonlyMap<string, readonly Handler[]> => {
-  const handlers = new Map<string, Handler[]>();
-  for (const visitor of visitors) {
-    for (const key of Struct.keys(visitor)) {
-      const given = Option.fromNullishOr(visitor[key]);
-      handlers.getOrInsertComputed(key, () => []).push(...Option.toArray(given));
+const handlerOf = <Key extends VisitKey>(key: Key, given: Visitors[Key]): Option.Option<Handler> =>
+  pipe(
+    Option.fromNullishOr(given),
+    Option.map((visit): Handler => {
+      const isVisited = isVisitedBy(key);
+      return (node) => {
+        if (isVisited(node)) {
+          visit(node);
+        }
+      };
+    }),
+  );
+
+const handlersIn = (given: readonly Visitors[]): ReadonlyMap<VisitKey, readonly Handler[]> => {
+  const handlers = new Map<VisitKey, Handler[]>();
+  for (const visitors of given) {
+    for (const key of Struct.keys(visitors)) {
+      handlers
+        .getOrInsertComputed(key, () => [])
+        .push(...Option.toArray(handlerOf(key, visitors[key])));
     }
   }
   return handlers;
@@ -154,16 +173,16 @@ const otherFilesOf = (
   };
 };
 
-const runOn = (input: ScriptInput, document: Document): readonly Finding[] => {
+/** @stability experimental */
+export const runScriptRules = (input: ScriptInput): readonly Finding[] => {
   const found: Finding[] = [];
-  const text = input.source.text();
+  const { document } = input;
   const reporting: Reporting = {
     path: input.path,
     document,
     written: once(() => writtenEdit(input.written, document.positionOf)),
   };
-  const lines = once(() => Str.split(text, LINE_BREAK));
-  const frontmatter = once(() => frontmatterOf(input.source.yaml()));
+  const frontmatter = once(() => frontmatterOf(document.yaml));
   const visitors = pipe(
     input.rules,
     Arr.map((rule) => {
@@ -181,9 +200,9 @@ const runOn = (input: ScriptInput, document: Document): readonly Finding[] => {
         },
         manifestOf: others.manifestOf,
         readText: others.readText,
-        text,
+        text: document.text,
         get lines() {
-          return lines();
+          return document.lines;
         },
         options: rule.options,
         root: document.root,
@@ -199,12 +218,3 @@ const runOn = (input: ScriptInput, document: Document): readonly Finding[] => {
   document.walk((key) => handlers.get(key) ?? []);
   return found;
 };
-
-/** @stability experimental */
-export const runScriptRules = (input: ScriptInput): readonly Finding[] =>
-  pipe(
-    documentOf(input.source),
-    Option.filter(() => Arr.isReadonlyArrayNonEmpty(input.rules)),
-    Option.map((document) => runOn(input, document)),
-    Option.getOrElse((): readonly Finding[] => []),
-  );

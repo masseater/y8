@@ -1,17 +1,28 @@
-import { ancestors } from "@r_masseater/quinvaro";
-import { toolFailed } from "@r_masseater/vpa";
-import type { defineTool, installAll } from "@r_masseater/vpa";
-import { Array as Arr, Effect, Option, Predicate, Result, Schema, identity, pipe } from "effect";
+import { ancestors, join } from "@r_masseater/quinvaro";
+import { Array as Arr, Effect, Option, Predicate, Schema, pipe } from "effect";
 
-import type { PackageManifest, Project } from "#/config/index.ts";
-import { native } from "#/native/index.ts";
-import { joinPath } from "#/paths.ts";
+import { textReader } from "#/native/index.ts";
+import type { ToolError, ToolServices } from "#/native/index.ts";
 
 import { listNames } from "./list-names.ts";
 import { listedFiles } from "./listed-files.ts";
 
 /** @hime5 y8.project.manifest */
 const MANIFEST = "package.json";
+
+/** @hime5 y8.project.package-manifest */
+export interface PackageManifest {
+  readonly directory: string;
+  readonly data: Readonly<Record<string, unknown>>;
+}
+
+/** @hime5 y8.project.project */
+export interface Project {
+  readonly readText: (path: string) => string | undefined;
+  readonly exists: (path: string) => boolean;
+  readonly under: (directory: string) => readonly string[];
+  readonly manifestOf: (file: string) => PackageManifest | undefined;
+}
 
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
 
@@ -30,29 +41,17 @@ export interface ProjectInput {
   readonly files: readonly string[];
 }
 
-type ToolError = Effect.Error<typeof installAll>;
-
-type ToolServices = Effect.Services<
-  ReturnType<NonNullable<Parameters<typeof defineTool>[0]["check"]>>
->;
-
 /** @stability experimental */
 export const readProject: (input: ProjectInput) => Effect.Effect<Project, ToolError, ToolServices> =
   Effect.fn(function* readProject({ root, files }) {
-    const addon = yield* native;
+    const textOf = yield* textReader(root);
     const names = yield* listNames(root);
     const listed = listedFiles([...names, ...files]);
     const manifests = new Map<string, Option.Option<PackageManifest>>();
-    const textOf = (path: string): Option.Option<string> =>
-      pipe(
-        Result.try({ try: () => addon.readText(root, path), catch: toolFailed("y8") }),
-        Result.getOrThrowWith(identity),
-        Option.fromNullishOr,
-      );
     const manifestIn = (directory: string): Option.Option<PackageManifest> =>
       manifests.getOrInsertComputed(directory, () =>
         pipe(
-          Option.liftPredicate(joinPath(directory, MANIFEST), listed.lists),
+          Option.liftPredicate(join(directory)(MANIFEST), listed.lists),
           Option.flatMap(textOf),
           Option.flatMap(manifestFrom(directory)),
         ),

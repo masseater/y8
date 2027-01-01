@@ -1,8 +1,8 @@
 import { Array as Arr, Option, String as Str, pipe } from "effect";
 
-import type { Report } from "#/config/index.ts";
+import type { Document } from "#/native/index.ts";
 
-import type { Document } from "./document.ts";
+import type { Report } from "./rule.ts";
 
 type Edit = NonNullable<Report["fix"]>;
 

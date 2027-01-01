@@ -1,23 +1,15 @@
 import { toolFailed } from "@r_masseater/vpa";
-import type { mergeOutcomes, installAll, defineTool } from "@r_masseater/vpa";
 import type { defineLinter } from "@r_masseater/vpa-lintframe";
-import { callAddon, checkNative, isNativeRule } from "@r_masseater/vpa-lintframe/addon";
+import { checkNative, isNativeRule } from "@r_masseater/vpa-lintframe/addon";
 import { Array as Arr, Effect, Option, Predicate, pipe } from "effect";
 
-import type { Project, Rule } from "#/config/index.ts";
-import { native, sourceView } from "#/native/index.ts";
-import type { ReadOutput } from "#/native/index.ts";
+import { readDocuments } from "#/native/index.ts";
+import type { ReadDocument, ToolError, ToolServices } from "#/native/index.ts";
 import { readProject } from "#/read-project/index.ts";
+import type { Project } from "#/read-project/index.ts";
 import { runScriptRules } from "#/run-rules/index.ts";
+import type { ActiveRule, Finding, Rule } from "#/run-rules/index.ts";
 import type { OwnSchema } from "#/settings.ts";
-
-type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
-
-type ToolError = Effect.Error<typeof installAll>;
-
-type ToolServices = Effect.Services<
-  ReturnType<NonNullable<Parameters<typeof defineTool>[0]["check"]>>
->;
 
 type LintCall = Parameters<
   Parameters<typeof defineLinter<Rule, typeof OwnSchema.fields>>[0]["lint"]
@@ -26,8 +18,6 @@ type LintCall = Parameters<
 type LintGroup = LintCall["groups"][number];
 
 type Active = LintGroup["rules"][number];
-
-type ActiveRule<Given> = Omit<Active, "rule"> & Readonly<{ rule: Given }>;
 
 type NativeRule = Parameters<ReturnType<typeof checkNative>>[0][number]["rule"];
 
@@ -60,9 +50,9 @@ const isNative = (active: Active): active is ActiveRule<NativeRule> => isNativeR
 
 const isScript = (active: Active): active is ActiveRule<Rule> => !isNativeRule(active.rule);
 
-const notUtf8In = (outputs: readonly ReadOutput[]): readonly Finding[] =>
+const notUtf8In = (files: readonly ReadDocument[]): readonly Finding[] =>
   pipe(
-    outputs,
+    files,
     Arr.filter(({ text }) => Predicate.isUndefined(text)),
     Arr.map(({ path }) => ({
       rule: NOT_UTF8_RULE,
@@ -74,13 +64,13 @@ const notUtf8In = (outputs: readonly ReadOutput[]): readonly Finding[] =>
 
 const nativeFindings = (
   { root }: GroupInput,
-  outputs: readonly ReadOutput[],
+  files: readonly ReadDocument[],
   rules: readonly ActiveRule<NativeRule>[],
 ): Effect.Effect<readonly Finding[], ToolError> =>
   checkNative({
     root,
     files: pipe(
-      outputs,
+      files,
       Arr.flatMap(({ path, text }) =>
         pipe(
           Option.fromNullishOr(text),
@@ -94,21 +84,21 @@ const nativeFindings = (
 
 const scriptFindings = (
   { project }: GroupInput,
-  outputs: readonly ReadOutput[],
+  files: readonly ReadDocument[],
   rules: readonly ActiveRule<Rule>[],
 ): Effect.Effect<readonly Finding[], ToolError> =>
   Effect.suspend(() => {
     const undeclared = new Set<string>();
     const findings = pipe(
-      outputs,
-      Arr.flatMap((output) =>
+      files,
+      Arr.flatMap(({ path, text, document }) =>
         pipe(
-          Option.fromNullishOr(output.source),
-          Option.map((source) =>
+          Option.toArray(document()),
+          Arr.flatMap((opened) =>
             runScriptRules({
-              path: output.path,
-              written: output.text ?? "",
-              source: sourceView(source),
+              path,
+              written: text ?? "",
+              document: opened,
               rules,
               project,
               noteUndeclared: (rule) => {
@@ -116,7 +106,6 @@ const scriptFindings = (
               },
             }),
           ),
-          Option.getOrElse((): readonly Finding[] => []),
         ),
       ),
     );
@@ -128,7 +117,7 @@ const scriptFindings = (
   }).pipe(
     Effect.catchDefect(failWithToolError),
     Effect.withSpan("y8.script_rules", {
-      attributes: { "y8.files": outputs.length, "y8.rules": rules.length },
+      attributes: { "y8.files": files.length, "y8.rules": rules.length },
     }),
   );
 
@@ -137,23 +126,12 @@ const lintGroup =
   (group: LintGroup): Effect.Effect<readonly Finding[], ToolError, ToolServices> =>
     Effect.gen(function* lintGroupOf() {
       const scripts = pipe(group.rules, Arr.filter(isScript));
-      const outputs = yield* callAddon({
-        addon: native,
-        name: "y8",
-        files: group.files.length,
-        call: (addon) =>
-          addon.readSources(input.root, group.files, {
-            tree: Arr.isReadonlyArrayNonEmpty(scripts),
-          }),
-        failWith: toolFailed,
+      const files = yield* readDocuments(input.root, group.files, {
+        tree: Arr.isReadonlyArrayNonEmpty(scripts),
       });
-      const natives = yield* nativeFindings(
-        input,
-        outputs,
-        pipe(group.rules, Arr.filter(isNative)),
-      );
-      const scripted = yield* scriptFindings(input, outputs, scripts);
-      return [...natives, ...scripted, ...notUtf8In(outputs)];
+      const natives = yield* nativeFindings(input, files, pipe(group.rules, Arr.filter(isNative)));
+      const scripted = yield* scriptFindings(input, files, scripts);
+      return [...natives, ...scripted, ...notUtf8In(files)];
     });
 
 /** @stability experimental */

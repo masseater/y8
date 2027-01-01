@@ -1,8 +1,5 @@
-import { once } from "@r_masseater/quinvaro";
-import { Array as Arr, String as Str, pipe } from "effect";
-
-/** @hime5 y8.listed-files.separator */
-const SEPARATOR = "/";
+import { joinAll, once, segments } from "@r_masseater/quinvaro";
+import { Array as Arr, pipe } from "effect";
 
 /** @hime5 y8.listed-files.listed-files */
 export interface ListedFiles {
@@ -12,10 +9,10 @@ export interface ListedFiles {
 }
 
 const directoriesOf = (path: string): readonly string[] => {
-  const names = Str.split(path, SEPARATOR);
+  const names = segments(path);
   return pipe(
     names,
-    Arr.map((_name, depth) => Arr.join(Arr.take(names, depth), SEPARATOR)),
+    Arr.map((_name, depth) => joinAll(Arr.take(names, depth))),
     Arr.dedupe,
   );
 };

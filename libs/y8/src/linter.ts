@@ -1,7 +1,7 @@
 import { defineTool } from "@r_masseater/vpa";
 import { defineLinter } from "@r_masseater/vpa-lintframe";
 
-import type { Rule } from "#/config/index.ts";
+import type { Rule } from "#/run-rules/index.ts";
 import manifest from "#package.json" with { type: "json" };
 
 import { lint } from "./lint.ts";

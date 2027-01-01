@@ -4,8 +4,8 @@ import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
 import { Array as Arr, Effect, ManagedRuntime, String as Str, pipe } from "effect";
 import { afterAll, describe, expect, test } from "vite-plus/test";
 
-import type { Rule } from "#/config/index.ts";
 import { definePlugin, defineRule, headingOf, numberOption, y8 } from "#/index.ts";
+import type { Rule } from "#/run-rules/index.ts";
 
 import {
   HEADING_DOCUMENT,

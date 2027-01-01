@@ -2,7 +2,7 @@ import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { Array as Arr, Effect, Option, pipe } from "effect";
 import { array, constantFrom, record } from "fast-check";
 
-import { linksIn } from "./links.ts";
+import { linksIn } from "./links-in.ts";
 
 /** @hime5 y8.test.links.runs */
 const RUNS = 200;
@@ -51,7 +51,7 @@ const block = constantFrom(...BLOCKS);
 
 oracleProperty({
   id: "y8.links-in",
-  owns: ["src/run-rules/links.ts#linksIn"],
+  owns: ["src/links/links-in.ts#linksIn"],
   law: {
     statement:
       "linksIn lists the destination and the line of every link and autolink of a file in the order they are written, and nothing written in code, in a comment or as an image.",

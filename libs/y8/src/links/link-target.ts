@@ -1,30 +1,27 @@
+import { join, joinAll, parent, segments } from "@r_masseater/quinvaro";
 import { Array as Arr, Option, String as Str, pipe } from "effect";
 
-/** @hime5 y8.paths.separator */
+/** @hime5 y8.link-target.separator */
 const SEPARATOR = "/";
 
-/** @hime5 y8.paths.parent */
-const PARENT = "..";
+/** @hime5 y8.link-target.above */
+const ABOVE = "..";
 
-/** @hime5 y8.paths.current */
+/** @hime5 y8.link-target.current */
 const CURRENT = ".";
 
-/** @hime5 y8.paths.last */
-const LAST = 1;
-
-/** @hime5 y8.paths.suffix */
+/** @hime5 y8.link-target.suffix */
 const SUFFIX = /[#?]/u;
 
-export const directoryOf = (file: string): string =>
-  pipe(Str.split(file, SEPARATOR), Arr.dropRight(LAST), Arr.join(SEPARATOR));
+export const directoryOf: (file: string) => string = parent;
 
 export const joinPath = (...parts: readonly string[]): string =>
-  pipe(parts, Arr.filter(Str.isNonEmpty), Arr.join(SEPARATOR));
+  pipe(parts, Arr.filter(Str.isNonEmpty), joinAll);
 
 export const normalized = (path: string): Option.Option<string> => {
   const kept: string[] = [];
-  for (const part of Str.split(path, SEPARATOR)) {
-    if (part === PARENT) {
+  for (const part of segments(path)) {
+    if (part === ABOVE) {
       if (Arr.isArrayEmpty(kept)) {
         return Option.none();
       }
@@ -33,7 +30,7 @@ export const normalized = (path: string): Option.Option<string> => {
       kept.push(part);
     }
   }
-  return Option.some(Arr.join(kept, SEPARATOR));
+  return Option.some(joinAll(kept));
 };
 
 const withoutSuffix = (destination: string): string =>
@@ -47,7 +44,7 @@ const nameFrom = (written: string): string =>
   );
 
 const pathFrom = (destination: string): string =>
-  pipe(Str.split(withoutSuffix(destination), SEPARATOR), Arr.map(nameFrom), Arr.join(SEPARATOR));
+  pipe(segments(withoutSuffix(destination)), Arr.map(nameFrom), joinAll);
 
 export const linkTarget =
   (file: string) =>
@@ -55,5 +52,5 @@ export const linkTarget =
     pipe(
       Option.liftPredicate(pathFrom(destination), Str.isNonEmpty),
       Option.filter((path) => !Str.startsWith(SEPARATOR)(path)),
-      Option.flatMap((path) => normalized(joinPath(directoryOf(file), path))),
+      Option.flatMap((path) => normalized(join(parent(file))(path))),
     );
