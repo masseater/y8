@@ -118,7 +118,7 @@ fn read_html_tags<'a>(facts: &Facts<'a>) -> Vec<HtmlTag<'a>> {
     for (id, node) in facts.tree.of([Tag::InlineHtml, Tag::HtmlBlock]) {
         let text = &source.text[node.start..node.end];
         if matches!(node.kind, Kind::InlineHtml) {
-            if tag_length(text) == Some(text.len()) {
+            if tag_length(text) == Some(text.len()) && !facts.math().hold(node.start) {
                 tags.extend(HtmlTag::read(
                     node.start,
                     text,

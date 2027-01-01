@@ -173,6 +173,9 @@ mod tests {
             ("MD030", "1.  a\n\n     ```sh\n    \tb\n     ```\n"),
             ("MD030", "1)  1. a\n    #\n   b\n"),
             ("MD049", "*a*_b_\n"),
+            ("MD027", ">>a```\n>     >#```\n"),
+            ("MD027", ">>$a\n>     >b$\n"),
+            ("MD027", ">>a <b\n>     >c>\n"),
         ] {
             assert_eq!(
                 fixed(&defaults(&[name]), written).as_deref(),

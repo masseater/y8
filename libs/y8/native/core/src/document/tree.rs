@@ -1,12 +1,13 @@
-use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::ops::Range;
 
 use pulldown_cmark::{
     CodeBlockKind, Event, HeadingLevel, LinkType, Options, Parser, RefDefs, Tag as Start, TagEnd,
 };
 
-use super::source::after_quotes;
+use super::math;
+
+const MOST_READINGS: usize = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinkKind {
@@ -238,7 +239,6 @@ pub fn options() -> Options {
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TASKLISTS
         | Options::ENABLE_GFM
-        | Options::ENABLE_MATH
 }
 
 const fn link_kind(link: LinkType) -> LinkKind {
@@ -343,8 +343,6 @@ fn leaf_kind(event: Event<'_>) -> Kind {
         Event::FootnoteReference(label) => Kind::FootnoteReference {
             label: label.into_string(),
         },
-        Event::InlineMath(_) => Kind::Math { display: false },
-        Event::DisplayMath(_) => Kind::Math { display: true },
         Event::TaskListMarker(checked) => Kind::TaskListMarker { checked },
         _ => Kind::Other,
     }
@@ -357,7 +355,7 @@ fn marker_at(text: &str, start: usize) -> usize {
 
 fn text_unlike_source<'event>(event: &'event Event<'_>, written: &str) -> Option<&'event str> {
     match event {
-        Event::Text(text) | Event::Code(text) => {
+        Event::Text(text) | Event::Code(text) | Event::InlineHtml(text) => {
             Some(text.as_ref()).filter(|text| *text != written)
         }
         _ => None,
@@ -427,25 +425,198 @@ fn definitions_in(written: &RefDefs<'_>, base: usize) -> Vec<Definition> {
 
 const BYTES_PER_NODE: usize = 16;
 
-impl Tree {
-    pub(crate) fn parse(text: &str, base: usize) -> Self {
-        let mut ends = BTreeMap::new();
-        loop {
-            let (masked, math) = mask_math(&text[base..], &ends);
-            let (tree, misread) = Self::read(text, base, &masked, &math);
-            match misread {
-                Some(block) if ends.insert(block.start, block.end) != Some(block.end) => {}
-                _ => return tree,
+const WITHOUT_MATH: Kinds = Kinds::of([
+    Tag::Emphasis,
+    Tag::Link,
+    Tag::Image,
+    Tag::CodeBlock,
+    Tag::HtmlBlock,
+]);
+
+struct Reading<'body> {
+    body: &'body str,
+    base: usize,
+    has_dollars: bool,
+    nodes: Vec<Node>,
+    tags: Vec<Tag>,
+    parsed_texts: Vec<(u32, String)>,
+    open: Vec<(u32, Kinds)>,
+    unsettled: Vec<math::Part>,
+}
+
+impl<'body> Reading<'body> {
+    fn new(body: &'body str, base: usize) -> Self {
+        let expected = body.len() / BYTES_PER_NODE + 1;
+        let mut nodes = Vec::with_capacity(expected);
+        nodes.push(Node {
+            kind: Kind::Document,
+            start: base,
+            end: base + body.len(),
+            parent: None,
+            above: Kinds::default(),
+            after: 1,
+        });
+        let mut tags = Vec::with_capacity(expected);
+        tags.push(Tag::Document);
+        Self {
+            body,
+            base,
+            has_dollars: body.contains('$'),
+            nodes,
+            tags,
+            parsed_texts: Vec::new(),
+            open: vec![(0, Tag::Document.into())],
+            unsettled: Vec::new(),
+        }
+    }
+
+    fn above(&self) -> (u32, Kinds) {
+        *self.open.last().expect("root")
+    }
+
+    fn push(&mut self, kind: Kind, range: Range<usize>) -> (u32, Kinds) {
+        let (parent, above) = self.above();
+        let id = self.nodes.len() as u32;
+        let tag = kind.tag();
+        self.tags.push(tag);
+        self.nodes.push(Node {
+            kind,
+            start: range.start + self.base,
+            end: range.end + self.base,
+            parent: Some(parent),
+            above,
+            after: id + 1,
+        });
+        (id, above.with(tag))
+    }
+
+    fn push_part(&mut self, part: math::Part) {
+        let (id, _) = self.push(part.kind, part.range);
+        self.parsed_texts.extend(part.parsed.map(|text| (id, text)));
+    }
+
+    fn open(&mut self, kind: Kind, range: Range<usize>) {
+        self.settle();
+        let opened = self.push(kind, range);
+        self.open.push(opened);
+    }
+
+    fn close(&mut self) {
+        self.settle();
+        if let Some((closed, _)) = self.open.pop() {
+            self.nodes[closed as usize].after = self.nodes.len() as u32;
+        }
+    }
+
+    fn part(&self, event: Event<'_>, range: Range<usize>) -> math::Part {
+        let written = &self.body[range.clone()];
+        let parsed = text_unlike_source(&event, written).map(str::to_owned);
+        let kind = match event {
+            Event::HardBreak if !breaks_the_line(written) => Kind::SoftBreak,
+            event => leaf_kind(event),
+        };
+        math::Part {
+            kind,
+            range,
+            parsed,
+        }
+    }
+
+    fn is_plain(&self, part: &math::Part) -> bool {
+        match part.kind {
+            Kind::Text | Kind::SoftBreak => true,
+            Kind::InlineHtml => self.body[part.range.clone()].starts_with("<!--"),
+            _ => false,
+        }
+    }
+
+    fn leaf(&mut self, event: Event<'_>, range: Range<usize>) {
+        let part = self.part(event, range);
+        if self.has_dollars && !self.above().1.meets(WITHOUT_MATH) && self.is_plain(&part) {
+            self.unsettled.push(part);
+        } else {
+            self.settle();
+            self.push_part(part);
+        }
+    }
+
+    fn settle(&mut self) {
+        if !self.unsettled.is_empty() {
+            let leaves = std::mem::take(&mut self.unsettled);
+            for part in math::split(self.body, leaves, math::in_text) {
+                self.push_part(part);
             }
         }
     }
 
-    fn read(
-        text: &str,
-        base: usize,
-        body: &str,
-        math: &[Range<usize>],
-    ) -> (Self, Option<Range<usize>>) {
+    fn event(&mut self, event: Event<'_>, range: Range<usize>) {
+        match event {
+            Event::Start(tag) => {
+                let range = match tag {
+                    Start::List(_) | Start::Item => marker_at(self.body, range.start)..range.end,
+                    _ => range,
+                };
+                self.open(container(tag, self.body, &range), range);
+            }
+            Event::End(_) => self.close(),
+            leaf => self.leaf(leaf, range),
+        }
+    }
+
+    fn paragraph(&mut self, range: Range<usize>, events: Vec<(Event<'_>, Range<usize>)>) {
+        self.open(Kind::Paragraph, range);
+        let math = self.only_math(&events);
+        if math.is_empty() {
+            for (event, range) in events {
+                self.event(event, range);
+            }
+        } else {
+            for part in math {
+                self.push_part(part);
+            }
+        }
+        self.close();
+    }
+
+    fn only_math(&self, events: &[(Event<'_>, Range<usize>)]) -> Vec<math::Part> {
+        let mut leaves = Vec::new();
+        for (event, range) in events {
+            if matches!(
+                event,
+                Event::Start(Start::Emphasis | Start::Strong | Start::Strikethrough)
+                    | Event::End(TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough)
+            ) {
+                continue;
+            }
+            let part = self.part(event.clone(), range.clone());
+            if !self.is_plain(&part) && part.kind != Kind::HardBreak {
+                return Vec::new();
+            }
+            leaves.push(part);
+        }
+        let parts = math::split(self.body, leaves, math::in_a_whole_paragraph);
+        let holds_math = parts
+            .iter()
+            .any(|part| matches!(part.kind, Kind::Math { .. }));
+        if holds_math { parts } else { Vec::new() }
+    }
+}
+
+impl Tree {
+    pub(crate) fn parse(text: &str, base: usize) -> Self {
+        let mut refused = BTreeSet::new();
+        for _ in 0..MOST_READINGS {
+            let (masked, blocks) = math::hide_blocks(&text[base..], &refused);
+            let (tree, misread) = Self::read(text, base, &masked, &blocks);
+            if misread.is_empty() {
+                return tree;
+            }
+            refused.extend(misread);
+        }
+        Self::read(text, base, &text[base..], &[]).0
+    }
+
+    fn read(text: &str, base: usize, body: &str, math: &[Range<usize>]) -> (Self, Vec<usize>) {
         let broken = std::cell::RefCell::new(Vec::new());
         let mut callback = |link: pulldown_cmark::BrokenLink<'_>| {
             if let Some(reference) = undefined_reference(&link, body, base) {
@@ -455,84 +626,43 @@ impl Tree {
         };
         let parser = Parser::new_with_broken_link_callback(body, options(), Some(&mut callback));
         let definitions = definitions_in(parser.reference_definitions(), base);
-        let expected = body.len() / BYTES_PER_NODE + 1;
-        let mut nodes = Vec::with_capacity(expected);
-        nodes.push(Node {
-            kind: Kind::Document,
-            start: base,
-            end: text.len(),
-            parent: None,
-            above: Kinds::default(),
-            after: 1,
-        });
-        let mut tags = Vec::with_capacity(expected);
-        tags.push(Tag::Document);
-        let mut stack: Vec<(u32, Kinds)> = vec![(0, Tag::Document.into())];
-        let mut push =
-            |nodes: &mut Vec<Node>, stack: &[(u32, Kinds)], kind: Kind, range: Range<usize>| {
-                let &(parent, above) = stack.last().expect("root");
-                let id = nodes.len() as u32;
-                let tag = kind.tag();
-                tags.push(tag);
-                nodes.push(Node {
-                    kind,
-                    start: range.start + base,
-                    end: range.end + base,
-                    parent: Some(parent),
-                    above,
-                    after: id + 1,
-                });
-                (id, above.with(tag))
-            };
-        let mut math_ends = BTreeMap::new();
-        let mut parsed_texts = Vec::new();
-        let mut in_math = false;
-        for (event, range) in parser.into_offset_iter() {
-            if in_math {
-                in_math = event != Event::End(TagEnd::HtmlBlock);
-                continue;
-            }
-            match event {
-                Event::Start(Start::HtmlBlock)
-                    if math
-                        .binary_search_by_key(&range.start, |block| block.start)
-                        .is_ok() =>
-                {
-                    math_ends.insert(range.start, range.end);
-                    push(&mut nodes, &stack, Kind::MathBlock, range);
-                    in_math = true;
-                }
-                Event::Start(tag) => {
-                    let range = match tag {
-                        Start::List(_) | Start::Item => marker_at(body, range.start)..range.end,
-                        _ => range,
-                    };
-                    let kind = container(tag, body, &range);
-                    let opened = push(&mut nodes, &stack, kind, range);
-                    stack.push(opened);
-                }
-                Event::End(_) => {
-                    if let Some((closed, _)) = stack.pop() {
-                        nodes[closed as usize].after = nodes.len() as u32;
-                    }
-                }
-                Event::HardBreak if !breaks_the_line(&body[range.clone()]) => {
-                    push(&mut nodes, &stack, Kind::SoftBreak, range);
-                }
-                leaf => {
-                    if let Some(text) = text_unlike_source(&leaf, &body[range.clone()]) {
-                        parsed_texts.push((nodes.len() as u32, text.to_owned()));
-                    }
-                    push(&mut nodes, &stack, leaf_kind(leaf), range);
-                }
+        let mut reading = Reading::new(body, base);
+        let mut read_as_math = vec![false; math.len()];
+        let mut events = parser.into_offset_iter();
+        while let Some((event, range)) = events.next() {
+            let block = matches!(event, Event::Start(Start::HtmlBlock))
+                .then(|| math.binary_search_by_key(&range.start, |block| block.start));
+            if let Some(Ok(index)) = block {
+                read_as_math[index] = range.end >= math[index].end;
+                reading.settle();
+                reading.push(Kind::MathBlock, range);
+                events.find(|(event, _)| *event == Event::End(TagEnd::HtmlBlock));
+            } else if matches!(event, Event::Start(Start::Paragraph))
+                && math::is_between_dollars(&body[range.clone()])
+            {
+                let inside = events
+                    .by_ref()
+                    .take_while(|(event, _)| *event != Event::End(TagEnd::Paragraph))
+                    .collect();
+                reading.paragraph(range, inside);
+            } else {
+                reading.event(event, range);
             }
         }
+        let Reading {
+            mut nodes,
+            tags,
+            parsed_texts,
+            ..
+        } = reading;
         nodes[0].after = nodes.len() as u32;
         extend_collapsed(&mut nodes, text);
-        let misread = math.iter().find_map(|block| {
-            let end = math_ends.get(&block.start).copied().unwrap_or(block.start);
-            (end < block.end).then_some(block.start..end)
-        });
+        let misread = math
+            .iter()
+            .zip(read_as_math)
+            .filter(|&(_, is_math)| !is_math)
+            .map(|(block, _)| block.start)
+            .collect();
         (
             Self {
                 in_order: nodes.is_sorted_by_key(|node| node.start),
@@ -622,102 +752,6 @@ impl Tree {
     }
 }
 
-fn after_containers(line: &str) -> &str {
-    let text = after_quotes(line);
-    let unnumbered = text.trim_start_matches(|c: char| c.is_ascii_digit());
-    let after_marker = if unnumbered.len() < text.len() {
-        unnumbered.strip_prefix(['.', ')'])
-    } else {
-        text.strip_prefix(['-', '+', '*'])
-    };
-    match after_marker {
-        Some(rest) if rest.starts_with([' ', '\t']) => after_containers(rest),
-        _ => text,
-    }
-}
-
-enum Inside {
-    Nothing,
-    Fence(char, usize),
-    Math(usize),
-}
-
-const MATH_OPENING: &[u8] = b"<?";
-const MATH_CLOSING: &[u8] = b"?>";
-
-fn mask_math<'body>(
-    body: &'body str,
-    known_ends: &BTreeMap<usize, usize>,
-) -> (Cow<'body, str>, Vec<Range<usize>>) {
-    if !body.contains("$$") {
-        return (Cow::Borrowed(body), Vec::new());
-    }
-    let mut masked = body.as_bytes().to_vec();
-    let mut blocks: Vec<Range<usize>> = Vec::new();
-    let mut inside = Inside::Nothing;
-    let mut line_start = 0;
-    for line in body.split_inclusive('\n') {
-        let content = line.trim_end();
-        let end = line_start + content.len();
-        if let (Inside::Math(_), Some(block)) = (&inside, blocks.last())
-            && known_ends
-                .get(&block.start)
-                .is_some_and(|&known| line_start >= known)
-        {
-            inside = Inside::Nothing;
-        }
-        match inside {
-            Inside::Math(length) => {
-                let text = after_quotes(content);
-                let closes = text.len() >= length && text.chars().all(|c| c == '$');
-                hide_closings(&mut masked[line_start..end]);
-                if closes {
-                    masked[end - text.len()..][..MATH_CLOSING.len()].copy_from_slice(MATH_CLOSING);
-                    inside = Inside::Nothing;
-                }
-                if let Some(block) = blocks.last_mut().filter(|_| !text.is_empty()) {
-                    block.end = end;
-                }
-            }
-            Inside::Fence(mark, length) => {
-                let text = after_quotes(content);
-                if text.chars().count() >= length && text.chars().all(|c| c == mark) {
-                    inside = Inside::Nothing;
-                }
-            }
-            Inside::Nothing => {
-                let text = after_containers(content);
-                let start = end - text.len();
-                let mark = text.chars().next().unwrap_or(' ');
-                let rest = text.trim_start_matches(mark);
-                let length = text.len() - rest.len();
-                if matches!(mark, '`' | '~') && length >= 3 && !(mark == '`' && rest.contains(mark))
-                {
-                    inside = Inside::Fence(mark, length);
-                } else if mark == '$'
-                    && length >= 2
-                    && !rest.contains(mark)
-                    && known_ends.get(&start) != Some(&start)
-                {
-                    hide_closings(&mut masked[start..end]);
-                    masked[start..][..MATH_OPENING.len()].copy_from_slice(MATH_OPENING);
-                    blocks.push(start..end);
-                    inside = Inside::Math(length);
-                }
-            }
-        }
-        line_start += line.len();
-    }
-    let masked = String::from_utf8(masked).map_or(Cow::Borrowed(body), Cow::Owned);
-    (masked, blocks)
-}
-
-fn hide_closings(line: &mut [u8]) {
-    for byte in line.iter_mut().filter(|byte| **byte == b'?') {
-        *byte = b'x';
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::{Kind, Tag, Tree};
@@ -780,11 +814,16 @@ mod tests {
             ("`` `a` ``", vec![Some("`a`")]),
             ("| `a\\|b` |\n|-|", vec![Some("a|b")]),
             ("$$\nx?\n$$\n\na?", vec![None]),
+            (
+                "a $b$ &amp; $c$",
+                vec![None, None, None, Some("&"), None, None],
+            ),
+            ("> $a\n> b$", vec![Some("$a\nb$")]),
+            ("> <b\n> c>", vec![Some("<b\nc>")]),
         ] {
             let tree = Tree::parse(text, 0);
             let found: Vec<Option<&str>> = tree
-                .iter()
-                .filter(|(_, node)| matches!(node.kind, Kind::Text | Kind::Code))
+                .of([Tag::Text, Tag::Code, Tag::Math, Tag::InlineHtml])
                 .map(|(id, _)| tree.parsed_text(id))
                 .collect();
             assert_eq!(found, parsed, "{text:?}");
@@ -833,14 +872,17 @@ mod tests {
             ("$$\nx\n$$\n[a](b)\n", format!("MathBlock {LINK}")),
             ("[a](b)\n$$\nx\n$$\n", format!("{LINK} MathBlock")),
             ("$$\n\n?>\n[a](b)\n$$\n[a](b)", format!("MathBlock {LINK}")),
-            ("$$\n[a](b)\n\n[a](b)\n", "MathBlock".to_owned()),
+            (
+                "$$\n[a](b)\n\n[a](b)\n",
+                format!("Paragraph(Text SoftBreak Link(Text)) {LINK}"),
+            ),
             (
                 "$$\nx\n$$$\n[a](b)\n$$\n[a](b)\n",
-                format!("MathBlock {LINK} MathBlock"),
+                "MathBlock Paragraph(Link(Text) SoftBreak Text SoftBreak Link(Text))".to_owned(),
             ),
             (
                 "> $$\n> x\n\n[a](b)\n",
-                format!("BlockQuote(MathBlock) {LINK}"),
+                format!("BlockQuote(Paragraph(Text SoftBreak Text)) {LINK}"),
             ),
             (
                 "> $$\n> x\n> $$\n> [a](b)\n",
@@ -848,7 +890,7 @@ mod tests {
             ),
             (
                 "- $$\n  x\n- [a](b)\n",
-                "List(ListItem(MathBlock) ListItem(Link(Text)))".to_owned(),
+                "List(ListItem(Text SoftBreak Text) ListItem(Link(Text)))".to_owned(),
             ),
             (
                 "1.  a\n\n    $$\n    x\n    $$\n    [a](b)\n",
@@ -859,6 +901,15 @@ mod tests {
                 format!("List(ListItem(CodeBlock(Text))) {LINK}"),
             ),
             ("    $$\n\n[a](b)\n", format!("CodeBlock(Text) {LINK}")),
+            ("$$1\n+ 2\n+ 3$$\n\n[a](b)\n", format!("MathBlock {LINK}")),
+            (
+                "$$ a\n\n[a](b)\n\n$$\n",
+                format!("Paragraph(Text) {LINK} Paragraph(Text)"),
+            ),
+            (
+                "- $$\n  x\n- $$\n  y\n  $$\n",
+                "List(ListItem(Text SoftBreak Text) ListItem(MathBlock))".to_owned(),
+            ),
             (
                 "<div>\n$$\n</div>\n\n[a](b)\n",
                 format!("HtmlBlock(Html Html Html) {LINK}"),
@@ -874,11 +925,27 @@ mod tests {
     }
 
     #[test]
+    fn a_document_of_math_that_never_closes_is_read() {
+        for item in [
+            "- $$\n",
+            "> $$\n\n",
+            "- a\n\n  $$\n\n",
+            "    $$\n\nx\n\n",
+            "- $$ a\n  $$ a\n",
+        ] {
+            let text = format!("{}z $$\n\n[a](b)\n", item.repeat(2_000));
+            let tree = Tree::parse(&text, 0);
+            assert_eq!(tree.of(Tag::Link).count(), 1, "{item:?}");
+        }
+    }
+
+    #[test]
     fn a_math_block_ends_with_its_closing_line() {
         for (base, text, math) in [
             (0, "a\n\n$$\nx\n$$\nb\n", "$$\nx\n$$"),
             (0, "> a\n> $$\n> x\n> $$\n", "$$\n> x\n> $$"),
-            (13, "---\na: 1\n---\n$$\nx", "$$\nx"),
+            (0, "$$ x\n+ y $$\n", "$$ x\n+ y $$"),
+            (13, "---\na: 1\n---\n$$\nx\n$$", "$$\nx\n$$"),
         ] {
             let written: Vec<&str> = Tree::parse(text, base)
                 .nodes

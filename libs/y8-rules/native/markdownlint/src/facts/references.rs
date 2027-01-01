@@ -68,7 +68,16 @@ pub fn definition_label(text: &str) -> Option<(&str, &str)> {
     (!label.is_empty() && !label.ends_with('\\')).then_some((label, rest))
 }
 
-fn add_usage(data: &mut ReferenceData, shortcut: bool, label: &str, start: usize, end: usize) {
+fn add_usage(
+    facts: &Facts<'_>,
+    data: &mut ReferenceData,
+    shortcut: bool,
+    label: &str,
+    (start, end): (usize, usize),
+) {
+    if facts.math().hold(start) {
+        return;
+    }
     let map = if shortcut {
         &mut data.shortcuts
     } else {
@@ -90,7 +99,7 @@ fn read_references(facts: &Facts<'_>) -> ReferenceData {
 
 fn collect_usages(facts: &Facts<'_>, data: &mut ReferenceData) {
     let mut add = |shortcut: bool, label: &str, start: usize, end: usize| {
-        add_usage(data, shortcut, label, start, end);
+        add_usage(facts, data, shortcut, label, (start, end));
     };
     let usages = facts.tree.of([
         Tag::Link,
@@ -169,7 +178,7 @@ fn collect_undefined_footnotes(facts: &Facts<'_>, data: &mut ReferenceData) {
         if let Some(label) = label
             && pair[0].cell == pair[1].cell
         {
-            add_usage(data, true, label, start, end);
+            add_usage(facts, data, true, label, (start, end));
             data.undefined_footnotes.insert(normalize_label(label));
         }
     }
@@ -177,7 +186,7 @@ fn collect_undefined_footnotes(facts: &Facts<'_>, data: &mut ReferenceData) {
 
 fn collect_undefined(facts: &Facts<'_>, data: &mut ReferenceData) {
     let mut add = |shortcut: bool, label: &str, start: usize, end: usize| {
-        add_usage(data, shortcut, label, start, end);
+        add_usage(facts, data, shortcut, label, (start, end));
     };
     for reference in &facts.tree.undefined_references {
         let (start, end) = (reference.start, reference.end);

@@ -213,10 +213,16 @@ impl Reader<'_> {
             }
             Kind::CodeBlock { .. } => self.read_lines(id),
             Kind::HtmlBlock if is_verbatim(written) => self.read_lines(id),
-            Kind::Code | Kind::Math { .. } | Kind::MathBlock | Kind::InlineHtml => {
+            Kind::Code | Kind::Math { .. } | Kind::InlineHtml => {
                 let shape = Shape::of(&node.kind);
                 self.open(shape);
-                let mut lines = written.trim_matches('`').split('\n');
+                self.say(self.tree.parsed_text(id).unwrap_or(written));
+                self.close(shape);
+            }
+            Kind::MathBlock => {
+                let shape = Shape::of(&node.kind);
+                self.open(shape);
+                let mut lines = written.split('\n');
                 self.say(lines.next().unwrap_or_default());
                 for line in lines {
                     self.is_apart = true;

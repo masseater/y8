@@ -1,5 +1,7 @@
+use std::collections::{HashMap, VecDeque};
+
 use memchr::memchr;
-use y8_core::{Kind, Node, Tag, after_quotes};
+use y8_core::{Kind, Kinds, Node, Tag, after_quotes};
 
 use super::{Facts, LineSet, Spans};
 
@@ -115,11 +117,8 @@ fn read_inline_spans(facts: &Facts<'_>) -> InlineSpans {
     if memchr(b'$', bytes).is_some() {
         math.extend(verbatim.iter().filter(|span| bytes[span.0] == b'$'));
         let read = Spans::new(verbatim.clone());
-        for (_, leaf) in facts
-            .tree
-            .of([Tag::Paragraph, Tag::Heading, Tag::TableCell])
-        {
-            pair_dollars(&dollar_runs(bytes, leaf, &read), &mut math);
+        for text in texts(facts) {
+            pair_dollars(&dollar_runs(bytes, text, &read), &mut math);
         }
         verbatim.extend_from_slice(&math);
     }
@@ -129,36 +128,94 @@ fn read_inline_spans(facts: &Facts<'_>) -> InlineSpans {
     }
 }
 
-fn dollar_runs(bytes: &[u8], leaf: &Node, read: &Spans) -> Vec<(usize, usize)> {
+const BLOCKS: Kinds = Kinds::of([
+    Tag::Paragraph,
+    Tag::Heading,
+    Tag::BlockQuote,
+    Tag::CodeBlock,
+    Tag::HtmlBlock,
+    Tag::List,
+    Tag::ThematicBreak,
+    Tag::Table,
+    Tag::MathBlock,
+    Tag::FootnoteDefinition,
+]);
+
+fn texts(facts: &Facts<'_>) -> Vec<(usize, usize)> {
+    let mut texts: Vec<(usize, usize)> = facts
+        .tree
+        .of([Tag::Paragraph, Tag::Heading, Tag::TableCell])
+        .map(|(_, leaf)| (leaf.start, leaf.end))
+        .collect();
+    for (item, _) in facts.tree.of(Tag::ListItem) {
+        let mut is_open = false;
+        for (_, child) in facts.tree.children(item) {
+            let is_inline = !BLOCKS.has(child.kind.tag());
+            match texts.last_mut().filter(|_| is_open && is_inline) {
+                Some(text) => text.1 = child.end,
+                None if is_inline => texts.push((child.start, child.end)),
+                None => {}
+            }
+            is_open = is_inline;
+        }
+    }
+    texts
+}
+
+struct DollarRun {
+    start: usize,
+    end: usize,
+    is_escaped: bool,
+}
+
+impl DollarRun {
+    fn opening(&self) -> (usize, usize) {
+        let start = self.start + usize::from(self.is_escaped);
+        (start, self.end - start)
+    }
+}
+
+fn dollar_runs(bytes: &[u8], (from, end): (usize, usize), read: &Spans) -> Vec<DollarRun> {
     let mut runs = Vec::new();
-    let mut at = leaf.start;
-    while let Some(found) = bytes.get(at..leaf.end).and_then(|rest| memchr(b'$', rest)) {
+    let mut at = from;
+    while let Some(found) = bytes.get(at..end).and_then(|rest| memchr(b'$', rest)) {
         let start = at + found;
         if let Some(end) = read.end_of(start) {
             at = end;
             continue;
         }
-        let run = bytes[start..leaf.end].iter();
-        let length = run.take_while(|&&byte| byte == b'$').count();
-        if start == 0 || bytes[start - 1] != b'\\' {
-            runs.push((start, length));
-        }
-        at = start + length;
+        let run = bytes[start..end].iter();
+        let before = bytes[from..start].iter().rev();
+        at = start + run.take_while(|&&byte| byte == b'$').count();
+        runs.push(DollarRun {
+            start,
+            end: at,
+            is_escaped: before.take_while(|&&byte| byte == b'\\').count() % 2 == 1,
+        });
     }
     runs
 }
 
-fn pair_dollars(runs: &[(usize, usize)], spans: &mut Vec<(usize, usize)>) {
-    let mut used = vec![false; runs.len()];
-    for open in 0..runs.len() {
-        if used[open] {
-            continue;
+fn pair_dollars(runs: &[DollarRun], spans: &mut Vec<(usize, usize)>) {
+    let mut places: HashMap<usize, VecDeque<usize>> = HashMap::new();
+    for (place, run) in runs.iter().enumerate() {
+        let of_length = places.entry(run.end - run.start).or_default();
+        of_length.push_back(place);
+    }
+    let mut next = 0;
+    while let Some(run) = runs.get(next) {
+        let (start, length) = run.opening();
+        let close = places.get_mut(&length).and_then(|places| {
+            while places.front().is_some_and(|&place| place <= next) {
+                places.pop_front();
+            }
+            places.pop_front()
+        });
+        if let Some(close) = close.filter(|_| length > 0) {
+            spans.push((start, runs[close].end));
+            next = close;
         }
-        let close = (open + 1..runs.len()).find(|&at| !used[at] && runs[at].1 == runs[open].1);
-        if let Some(close) = close {
-            used[close] = true;
-            spans.push((runs[open].0, runs[close].0 + runs[close].1));
-        }
+        next += 1;
     }
 }
 
@@ -190,5 +247,32 @@ impl<'doc> Facts<'doc> {
             .find(['`', '~'])
             .map_or(block.node.start, |p| block.node.start + p);
         &self.source.text[start..end]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::apply_fixes::{defaults, found};
+
+    #[test]
+    fn what_stands_between_two_dollar_signs_is_read_as_markdownlint_reads_it() {
+        for (name, inside) in [
+            ("MD033", "<b>"),
+            ("MD034", "http://a.b"),
+            ("MD052", "[a][b]"),
+        ] {
+            for (written, findings) in [
+                (format!("$ {inside} $\n"), 0),
+                (format!("- $ {inside} $\n- a\n"), 0),
+                (format!("$ {inside} \\$\n"), 0),
+                (format!("\\$ {inside} $\n"), 1),
+                (format!("\\\\$ {inside} $\n"), 0),
+                (format!("$ {inside} $$\n"), 1),
+                (format!("$ a $ {inside} $\n"), 1),
+            ] {
+                let found = found(&defaults(&[name]), &written);
+                assert_eq!(found[0].len(), findings, "{name} {written:?}");
+            }
+        }
     }
 }

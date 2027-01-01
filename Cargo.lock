@@ -1870,6 +1870,7 @@ dependencies = [
  "memchr",
  "pulldown-cmark",
  "regex",
+ "serde_json",
  "tracing",
 ]
 

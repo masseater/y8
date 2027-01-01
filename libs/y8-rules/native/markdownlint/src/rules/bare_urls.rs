@@ -165,7 +165,8 @@ impl Rule for Md034 {
                         .or_insert_with(|| Labels::new(facts, *leaf))
                         .is_open_at(facts, at)
                 }) {
-                    if text[..s].ends_with('<') && text[e..].starts_with('>') {
+                    let is_marked = text[..s].ends_with('<') && text[e..].starts_with('>');
+                    if is_marked || facts.math().hold(s) {
                         continue;
                     }
                     let url = &text[s..e];
