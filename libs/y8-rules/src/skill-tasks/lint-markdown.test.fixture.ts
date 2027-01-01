@@ -1,4 +1,4 @@
-/** @hime5 y8.test.skill-tasks.preset-repository */
+/** @hime5 y8-rules.test.skill-tasks.preset-repository */
 export const PRESET_REPOSITORY: Readonly<Record<string, string>> = {
   "package.json": `{ "name": "@scope/demo", "files": ["dist"] }`,
   "dist/index.js": "",
@@ -10,11 +10,11 @@ export const PRESET_REPOSITORY: Readonly<Record<string, string>> = {
   "logo.svg": "<svg/>",
 };
 
-/** @hime5 y8.test.skill-tasks.preset-expected */
+/** @hime5 y8-rules.test.skill-tasks.preset-expected */
 export const PRESET_EXPECTED: readonly string[] = [
   "docs/notes.md docs/no-placeholder",
   "docs/notes.md docs/link-target-exists",
 ];
 
-/** @hime5 y8.test.skill-tasks.maintainer */
+/** @hime5 y8-rules.test.skill-tasks.maintainer */
 export const MAINTAINER = "maintainer@example.com";

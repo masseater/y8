@@ -329,9 +329,6 @@ importers:
       '@r_masseater/vpa-lintframe':
         specifier: 'catalog:'
         version: 0.15.3(7f2ef090d4f30eb1c34cefe38e349e06)
-      '@r_masseater/y8-rules':
-        specifier: workspace:*
-        version: link:../y8-rules
       '@tanstack/oracles':
         specifier: 'catalog:'
         version: 0.0.11(fast-check@4.11.1)(vitest@5.1.2)
