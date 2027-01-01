@@ -51,7 +51,7 @@ impl<R: Fn(&str) -> Meaning> Checked<'_, R> {
     }
 
     fn bisect(&mut self, given: &[usize]) -> Vec<usize> {
-        if given.len() == 1 {
+        if given.len() < 2 {
             return given.to_vec();
         }
         let mut refused = Vec::new();
@@ -110,7 +110,12 @@ impl<R: Fn(&str) -> Meaning> Checked<'_, R> {
                 .skip(first)
                 .step_by(MOST_GROUPS)
                 .collect();
-            refused.extend(self.sift(&apart));
+            let blamed = self.sift(&apart);
+            refused.extend(if blamed.len() <= MOST_GROUPS {
+                self.bisect(&blamed)
+            } else {
+                blamed
+            });
         }
         refused.sort_unstable();
         refused
@@ -267,6 +272,15 @@ mod tests {
         assert_eq!(
             kept("-  -  - # a\n", &[(1, 3, " "), (4, 6, " ")]),
             [true, true]
+        );
+    }
+
+    #[test]
+    fn an_edit_blamed_for_one_far_away_is_kept() {
+        let quoted = format!("{}>     ```\n>     #\n", ">     >\n".repeat(6));
+        assert_eq!(
+            fixed(&defaults(&["MD027"]), &format!(">a\n{quoted}>  c\n")),
+            Some(format!(">a\n{quoted}> c\n"))
         );
     }
 
