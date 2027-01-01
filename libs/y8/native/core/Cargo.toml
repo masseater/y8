@@ -11,7 +11,7 @@ publish = false
 indexmap = "=2.15.0"
 memchr = "=2.8.4"
 pulldown-cmark = { version = "=0.13.6", default-features = false }
-serde_json = { version = "=1.0.157", features = ["preserve_order"] }
+serde_json = { version = "=1.0.158", features = ["preserve_order"] }
 tracing = "=0.1.45"
 
 [dev-dependencies]
