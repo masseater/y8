@@ -1,5 +1,4 @@
-use crate::source::Source;
-use crate::tree::{Kind, LinkKind, Tree};
+use crate::document::{Kind, LinkKind, Source, Tree};
 
 pub const HEADER_WORDS: usize = 7;
 pub const NODE_WORDS: usize = 8;
@@ -13,7 +12,6 @@ const fn link_code(link: LinkKind) -> u32 {
         LinkKind::Shortcut => 3,
         LinkKind::Autolink => 4,
         LinkKind::Email => 5,
-        LinkKind::Wiki => 6,
     }
 }
 
@@ -98,9 +96,13 @@ pub fn encode(tree: &Tree, source: &Source) -> Vec<u8> {
     let mut strings = Strings::default();
     let mut records = Vec::with_capacity(nodes.len() * NODE_WORDS);
     for (id, node) in tree.iter() {
-        let (first, second) = match tree.parsed_text(id) {
-            Some(text) => (strings.add(text) + 1, NONE),
-            None => fields(&node.kind, &mut strings),
+        let (first, second) = match &node.kind {
+            Kind::Text | Kind::Code => (
+                tree.parsed_text(id)
+                    .map_or(NONE, |text| strings.add(text) + 1),
+                NONE,
+            ),
+            kind => fields(kind, &mut strings),
         };
         records.extend_from_slice(&[
             node.kind.tag() as u32,
@@ -142,7 +144,7 @@ pub fn encode(tree: &Tree, source: &Source) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tree::Tag;
+    use crate::document::Tag;
 
     fn words(bytes: &[u8]) -> Vec<u32> {
         bytes

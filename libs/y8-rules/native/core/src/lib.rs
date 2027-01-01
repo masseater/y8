@@ -1,63 +1,38 @@
-mod agnix;
-mod markdown;
-mod rules;
-
-#[cfg(test)]
-mod apply_fixes;
-#[cfg(test)]
-mod conformance;
-
-use std::cell::LazyCell;
-
 use rayon::prelude::*;
 use serde::de::IgnoredAny;
-use vpa_lintframe::{Call, File, Finding, Fix, Input, Meta};
-use y8_core::{Edit, Written};
-
-use agnix::Agents;
-use markdown::Markdown;
+use vpa_lintframe::{Call, File, Finding, Input, Meta};
+use y8_rules_agnix::Agents;
+use y8_rules_markdownlint::Markdownlint;
 
 #[must_use]
 pub fn described() -> Vec<Meta> {
-    let markdown = markdown::described();
-    let agents = agnix::described();
-    markdown.into_iter().chain(agents).collect()
-}
-
-struct Found {
-    call: usize,
-    finding: Finding,
-}
-
-fn fixes_in(file: &File) -> impl Fn(&Edit) -> Fix {
-    let written = LazyCell::new(|| Written::new(&file.text));
-    move |edit| {
-        let edit = written.edit(edit);
-        file.fix(edit.start..edit.end, edit.text)
-    }
+    let mut rules = y8_rules_markdownlint::described();
+    rules.append(&mut y8_rules_agnix::described());
+    rules
 }
 
 pub fn run(input: &Input<IgnoredAny>, calls: &[Call]) -> Result<Vec<Vec<Finding>>, String> {
-    let markdown = Markdown::new(calls);
-    let agents = Agents::new(calls, &input.root)?;
+    let known = described();
     if let Some(unknown) = calls
         .iter()
-        .find(|call| !markdown.knows(&call.name) && !agnix::knows(&call.name))
+        .find(|call| !known.iter().any(|rule| rule.name == call.name))
     {
         return Err(format!("no rule {}", unknown.name));
     }
+    let markdownlint = Markdownlint::new(calls);
+    let agents = Agents::new(calls, &input.root)?;
     let check = |file: &File| {
-        let mut found = markdown.check(file, &fixes_in(file));
+        let mut found = markdownlint.check(file);
         found.append(&mut agents.check(file)?);
         Ok(found)
     };
-    let per_file: Vec<Vec<Found>> = input
+    let per_file: Vec<Vec<(usize, Finding)>> = input
         .files
         .par_iter()
         .map(check)
         .collect::<Result<_, String>>()?;
     let mut findings: Vec<Vec<Finding>> = calls.iter().map(|_| Vec::new()).collect();
-    for Found { call, finding } in per_file.into_iter().flatten() {
+    for (call, finding) in per_file.into_iter().flatten() {
         findings[call].push(finding);
     }
     Ok(findings)
@@ -106,95 +81,8 @@ mod tests {
     }
 
     #[test]
-    fn each_rule_of_agnix_reports_its_place() {
-        let calls = [call("CC-SK-008"), call("CC-SK-035"), call("REF-001")];
-        let found = run(&agent_documents(), &calls).expect("the rules run");
-        let places: Vec<(&str, Option<u32>, Option<u32>)> = found
-            .iter()
-            .flatten()
-            .map(|finding| (finding.file.as_str(), finding.line, finding.column))
-            .collect();
-        assert_eq!(
-            places,
-            [
-                ("skills/a/SKILL.md", Some(3), Some(1)),
-                ("skills/a/SKILL.md", Some(10), Some(1)),
-                ("AGENTS.md", Some(3), Some(6)),
-            ]
-        );
-    }
-
-    #[test]
     fn a_rule_that_does_not_exist_is_an_error() {
         let outcome = run(&agent_documents(), &[call("MD000")]);
         assert_eq!(outcome.err().as_deref(), Some("no rule MD000"));
-    }
-
-    #[test]
-    fn finds_what_generated_documents_showed() {
-        let cases = [
-            ("MD001", json!({}), "---\ntitle: x\n---\n\n### A\n"),
-            (
-                "MD009",
-                json!({ "strict": true, "code_blocks": true }),
-                "```\n \n```\n",
-            ),
-            ("MD020", json!({}), "# A#\u{a0}\n"),
-            ("MD022", json!({}), "> a\n> # B\n> c\n"),
-            ("MD038", json!({}), "``)`\u{a0}``\n"),
-            ("MD038", json!({}), "`` \u{3000}` a``\n"),
-            ("MD038", json!({}), "` a  \n`\n"),
-            ("MD007", json!({}), "[^\u{8a9e}]: - a\n"),
-            ("MD011", json!({}), "(a)[ (b)[\n(c)[d]\n"),
-            ("MD034", json!({}), "\\` [ http://a.bc ` http://c.de\n"),
-            ("MD051", json!({}), "[#]: \u{3000}\n"),
-            (
-                "MD052",
-                json!({ "shortcut_syntax": true }),
-                "[*\u{8a9e}]\\[]\n",
-            ),
-            (
-                "MD054",
-                json!({ "full": false }),
-                "[x][b]\n\n[a]: a&#98;\n[b]: ab\n[c]: ab\n[d]: ab\n",
-            ),
-        ];
-        let found = cases.map(|(name, options, text)| {
-            let input = serde_json::from_value(json!({
-                "root": "/",
-                "files": [{ "path": "a.md", "text": text }],
-                "read": {},
-            }))
-            .expect("the input decodes");
-            let name = name.to_owned();
-            let found = run(&input, &[Call { name, options }]).expect("the rule runs");
-            json!(
-                found[0]
-                    .iter()
-                    .map(|one| json!([one.line, one.column, one.length, one.fix]))
-                    .collect::<Vec<_>>()
-            )
-        });
-        assert_eq!(
-            json!(found),
-            json!([
-                [[5, null, null, null]],
-                [[2, 1, 1, { "start": 4, "end": 5, "text": "" }]],
-                [[1, 3, 2, { "start": 0, "end": 5, "text": "# A #" }]],
-                [
-                    [2, null, null, { "start": 3, "end": 3, "text": "\n>" }],
-                    [2, null, null, { "start": 9, "end": 9, "text": "\n>" }]
-                ],
-                [],
-                [[1, 3, 1, { "start": 2, "end": 3, "text": "" }]],
-                [[1, 4, 2, { "start": 3, "end": 5, "text": "" }]],
-                [[1, 1, 8, null]],
-                [[2, 1, 6, { "start": 10, "end": 16, "text": "[c](d)" }]],
-                [[1, 20, 11, { "start": 19, "end": 30, "text": "<http://c.de>" }]],
-                [],
-                [[1, 1, 4, null]],
-                [[1, 1, 6, { "start": 0, "end": 6, "text": "[x](a&#98;)" }]],
-            ])
-        );
     }
 }
