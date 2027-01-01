@@ -1,69 +1,79 @@
-import { Array as Arr, Option, Predicate, String as Str, pipe } from "effect";
+import { Array as Arr, Predicate, String as Str, pipe } from "effect";
 import { parseFragment } from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 
-import { TAG, descendants } from "#/native/index.ts";
+import { TAG } from "#/native/index.ts";
 import type { MarkdownNode } from "#/native/index.ts";
 import type { RuleContext } from "#/run-rules/index.ts";
 
 /** @hime5 y8.leading-blocks.word */
 const WORD = /[\p{Letter}\p{Number}]/u;
 
-const isImage = (node: MarkdownNode): boolean => node.type === TAG.image;
-
-const isInBadge = (node: MarkdownNode): boolean => {
-  if (node.type === TAG.text) {
-    return !WORD.test(node.data.text) || Option.exists(Option.fromNullishOr(node.parent), isImage);
+const htmlChildren = (
+  node: DefaultTreeAdapterTypes.Node,
+): readonly DefaultTreeAdapterTypes.Node[] => {
+  if ("childNodes" in node) {
+    return node.childNodes;
   }
-  return (
-    isImage(node) ||
-    pipe(
-      [TAG.link, TAG.softBreak, TAG.hardBreak],
-      Arr.some((type) => type === node.type),
-    )
-  );
+  return [];
 };
 
-const isBadge = (node: MarkdownNode): boolean => {
-  const inside = descendants(node);
-  return (
-    node.type === TAG.paragraph &&
-    pipe(inside, Arr.some(isImage)) &&
-    pipe(inside, Arr.every(isInBadge))
-  );
-};
+const holdsHtmlImage = (node: DefaultTreeAdapterTypes.Node): boolean =>
+  node.nodeName === "img" || pipe(htmlChildren(node), Arr.some(holdsHtmlImage));
 
-const isBlankText = (node: DefaultTreeAdapterTypes.ChildNode): boolean =>
-  node.nodeName === "#text" && "value" in node && Str.isEmpty(Str.trim(node.value));
+const holdsHtmlWord = (node: DefaultTreeAdapterTypes.Node): boolean =>
+  ("value" in node && WORD.test(node.value)) || pipe(htmlChildren(node), Arr.some(holdsHtmlWord));
 
-const holdsOnly =
-  (name: string) =>
-  (html: string): boolean => {
-    const written = pipe(parseFragment(html).childNodes, Arr.filter(Predicate.not(isBlankText)));
+const holdsImage =
+  (context: RuleContext) =>
+  (node: MarkdownNode): boolean =>
+    node.type === TAG.image ||
+    ((node.type === TAG.inlineHtml || node.type === TAG.htmlBlock) &&
+      holdsHtmlImage(parseFragment(context.textOf(node)))) ||
+    pipe(node.children, Arr.some(holdsImage(context)));
+
+const holdsWord =
+  (context: RuleContext) =>
+  (node: MarkdownNode): boolean => {
+    if (node.type === TAG.htmlBlock) {
+      return holdsHtmlWord(parseFragment(context.textOf(node)));
+    }
+    if (node.type === TAG.text || node.type === TAG.code) {
+      return WORD.test(node.data.text);
+    }
     return (
-      Arr.isArrayNonEmpty(written) &&
-      pipe(
-        written,
-        Arr.every(({ nodeName }) => nodeName === name),
-      )
+      node.type === TAG.math ||
+      (node.type !== TAG.image && pipe(node.children, Arr.some(holdsWord(context))))
     );
   };
-
-const isHtmlOf = (name: string): ((context: RuleContext) => (node: MarkdownNode) => boolean) => {
-  const isOnly = holdsOnly(name);
-  return (context) => (node) => node.type === TAG.htmlBlock && isOnly(context.textOf(node));
-};
-
-const isHtmlImages = isHtmlOf("img");
-
-const isHtmlComments = isHtmlOf("#comment");
 
 export const isImageBlock =
   (context: RuleContext) =>
   (node: MarkdownNode): boolean =>
-    isBadge(node) || isHtmlImages(context)(node);
+    (node.type === TAG.paragraph || node.type === TAG.htmlBlock) &&
+    holdsImage(context)(node) &&
+    !holdsWord(context)(node);
+
+const isHtmlComment =
+  (context: RuleContext) =>
+  (node: MarkdownNode): boolean => {
+    if (node.type !== TAG.htmlBlock) {
+      return false;
+    }
+    const written = pipe(
+      parseFragment(context.textOf(node)).childNodes,
+      Arr.filter((child) => !("value" in child) || Str.isNonEmpty(Str.trim(child.value))),
+    );
+    return (
+      Arr.isArrayNonEmpty(written) &&
+      pipe(
+        written,
+        Arr.every(({ nodeName }) => nodeName === "#comment"),
+      )
+    );
+  };
 
 export const leadingBlocks = (context: RuleContext): readonly MarkdownNode[] => {
-  const isShown = Predicate.not(isHtmlComments(context));
+  const isShown = Predicate.not(isHtmlComment(context));
   return pipe(context.root.children, Arr.filter(isShown), Arr.dropWhile(isImageBlock(context)));
 };
