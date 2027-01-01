@@ -19,8 +19,8 @@ const PATH_OPENERS = "`'\"(<[>=:,|;{";
 /** @hime5 y8-rules.no-local-path.scheme-end */
 const SCHEME_END = "://";
 
-/** @hime5 y8-rules.no-local-path.file-scheme */
-const FILE_SCHEME = "file";
+/** @hime5 y8-rules.no-local-path.file-url-start */
+const FILE_URL_START = "file://";
 
 /** @hime5 y8-rules.no-local-path.url-symbols */
 const URL_SYMBOLS = "-._~%!$&*+,;=:@/?#";
@@ -72,7 +72,7 @@ const outsideUrls = (line: string): readonly string[] => {
   const afterSchemes = pipe(
     Arr.zip(parts, Arr.tailNonEmpty(parts)),
     Arr.map(([before, after]) => {
-      if (Str.endsWith(FILE_SCHEME)(Str.toLowerCase(before))) {
+      if (Str.endsWith(FILE_URL_START)(`${Str.toLowerCase(before)}${SCHEME_END}`)) {
         return after;
       }
       return Str.slice(leadingRun(isUrlCharacter)(after).length)(after);

@@ -30,6 +30,14 @@ const Y8: ReturnType<typeof defineTool<"y8", Frame["settings"]["Type"], unknown>
   rules: linter.rules,
 });
 
+type Y8Settings = (typeof Y8)["settings"]["Type"];
+
+declare module "vite" {
+  interface UserConfig {
+    readonly y8?: Y8Settings;
+  }
+}
+
 /** @stability experimental */
 export const y8 = (): typeof Y8 => Y8;
 

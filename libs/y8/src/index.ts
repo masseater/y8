@@ -1,13 +1,3 @@
-import type { y8 as tool } from "./linter.ts";
-
-type Y8Settings = ReturnType<typeof tool>["settings"]["Type"];
-
-declare module "vite" {
-  interface UserConfig {
-    readonly y8?: Y8Settings;
-  }
-}
-
 export { y8, defineRule, definePlugin, nativePlugin } from "./linter.ts";
 export {
   destinationOf,

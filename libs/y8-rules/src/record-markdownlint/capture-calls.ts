@@ -1,8 +1,6 @@
+import { SCRIPT_EXTENSIONS } from "@r_masseater/glossary";
 import { run } from "@r_masseater/node-repo/process";
 import { Array as Arr, Effect, Equal, FileSystem, Path, Schema, String as Str, pipe } from "effect";
-
-/** @hime5 y8-rules.record-markdownlint.test-module-ending */
-const TEST_MODULE_ENDING = ".mjs";
 
 /** @hime5 y8-rules.record-markdownlint.capture */
 const CAPTURE = String.raw`
@@ -43,11 +41,16 @@ const addCapture = Effect.fn(function* addCapture(checkout: string) {
   yield* fileSystem.writeFileString(linter, `${renamed}${CAPTURE}`);
 });
 
+const isModule = (word: string): boolean =>
+  pipe(
+    SCRIPT_EXTENSIONS,
+    Arr.some((extension) => Str.endsWith(extension)(word)),
+  );
+
 const testModules = Effect.fn(function* testModules(checkout: string) {
   const printed = yield* run("npm", ["pkg", "get", "scripts.test"], { cwd: checkout });
   const script = yield* decodeScript(printed);
-  const isTestModule = Str.endsWith(TEST_MODULE_ENDING);
-  return pipe(Str.split(script, " "), Arr.filter(isTestModule));
+  return pipe(Str.split(script, " "), Arr.filter(isModule));
 });
 
 type Capture = Effect.Effect<
