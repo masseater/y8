@@ -109,3 +109,26 @@ impl Rule for Md053 {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::apply_fixes::{defaults, found};
+
+    #[test]
+    fn a_second_definition_is_found_in_any_container() {
+        for again in [
+            "[a]: c",
+            "> [a]: c",
+            "- [a]: c",
+            "1. [a]: c",
+            "- > [a]: c",
+            "> - [a]: c",
+            "- - [a]: c",
+        ] {
+            let text = format!("[a]: b\n\n{again}\n\n[a]\n");
+            let found = found(&defaults(&["MD053"]), &text);
+            let lines: Vec<_> = found[0].iter().filter_map(|one| one.line).collect();
+            assert_eq!(lines, [3], "{again:?}");
+        }
+    }
+}

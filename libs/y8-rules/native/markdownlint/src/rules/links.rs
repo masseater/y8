@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -309,12 +310,11 @@ impl Rule for Md054 {
             };
             let can_autolink = autolink && !image && autolink_able(written);
             let rewritten = if inline && (url_inline || !can_autolink) {
-                let label = label.unwrap_or(written);
+                let label = label.map_or_else(|| escaped(&BRACKET, written).into(), Cow::Borrowed);
                 (!label.is_empty()).then(|| {
                     format!(
-                        "{}[{}]({})",
+                        "{}[{label}]({})",
                         if image { "!" } else { "" },
-                        escaped(&BRACKET, label),
                         escaped(&PARENTHESIS, written)
                     )
                 })
@@ -390,7 +390,7 @@ impl Rule for Md059 {
 mod tests {
     use serde_json::{Value, json};
 
-    use crate::apply_fixes::{calls, found};
+    use crate::apply_fixes::{calls, fixed, found};
 
     fn places(name: &str, options: &Value, text: &str) -> Vec<(Option<u32>, Option<u32>)> {
         let found = found(&calls(&[(name, options.clone())]), text);
@@ -424,6 +424,21 @@ mod tests {
             let text = format!("[a{inside} ](x)");
             let space = (Some(inside.len() as u32 + 3), Some(1));
             assert_eq!(places("MD039", &json!({}), &text), [space], "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_link_made_inline_holds_what_stood_in_it() {
+        let options = json!({ "full": false });
+        for inside in ["![a](b)", "![][b]", "`[a]`", "a \\[b\\]"] {
+            let definition = "\n\n[c]: d\n[b]: <>\n";
+            assert_eq!(
+                fixed(
+                    &calls(&[("MD054", options.clone())]),
+                    &format!("[{inside}][c]{definition}")
+                ),
+                Some(format!("[{inside}](d){definition}")),
+            );
         }
     }
 

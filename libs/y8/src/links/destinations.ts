@@ -6,8 +6,14 @@ import type { RuleContext } from "#/run-rules/index.ts";
 
 import { linkTarget } from "./link-target.ts";
 
+/** @hime5 y8.destinations.link-data */
+type LinkData = NodeOf<typeof TAG.link | typeof TAG.image>["data"];
+
 /** @hime5 y8.destinations.protocol-relative */
 const PROTOCOL_RELATIVE = "//";
+
+/** @hime5 y8.destinations.implied-schemes */
+const IMPLIED_SCHEMES: Readonly<Partial<Record<LinkData["link"], string>>> = { email: "mailto:" };
 
 const isExternal = (destination: string): boolean =>
   URL.canParse(destination) || Str.startsWith(PROTOCOL_RELATIVE)(destination);
@@ -15,10 +21,13 @@ const isExternal = (destination: string): boolean =>
 const isLink = (node: MarkdownNode): node is NodeOf<typeof TAG.link | typeof TAG.image> =>
   node.type === TAG.link || node.type === TAG.image;
 
+export const destinationIn = ({ link, destination }: LinkData): string =>
+  `${IMPLIED_SCHEMES[link] ?? ""}${destination}`;
+
 export const destinationOf = (node: MarkdownNode): Option.Option<string> =>
   pipe(
     Option.liftPredicate(node, isLink),
-    Option.map(({ data }) => data.destination),
+    Option.map(({ data }) => destinationIn(data)),
   );
 
 export const externalDestinationOf = (node: MarkdownNode): Option.Option<string> =>

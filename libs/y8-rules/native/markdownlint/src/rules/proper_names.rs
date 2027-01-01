@@ -159,10 +159,13 @@ impl Rule for Md044 {
             return;
         }
         let segments = segments(facts, self.code_blocks, self.html_elements);
+        let runs = facts.text_runs();
         let urls = segments
             .iter()
             .filter(|s| s.2)
-            .flat_map(|&(start, end, _)| {
+            .map(|&(start, end, _)| (start, end))
+            .chain(runs.iter().map(|run| (run.start, run.end)))
+            .flat_map(|(start, end)| {
                 bare_urls(&facts.source.text[start..end])
                     .into_iter()
                     .map(move |(s, e)| (start + s, start + e))
@@ -191,6 +194,31 @@ impl Rule for Md044 {
                 }
             }
             read.add(matched);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::apply_fixes::{calls, fixed};
+
+    #[test]
+    fn a_name_in_a_url_is_left_as_it_is() {
+        for url in [
+            "http://a.b/~github/c",
+            r"http://a.b/c\_d/github",
+            "http://a.b/?c=d&amp;github",
+            "http://a.b/[github",
+        ] {
+            assert_eq!(
+                fixed(
+                    &calls(&[("MD044", json!({ "names": ["GitHub"] }))]),
+                    &format!("github {url} github\n")
+                ),
+                Some(format!("GitHub {url} GitHub\n"))
+            );
         }
     }
 }

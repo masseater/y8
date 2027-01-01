@@ -51,7 +51,7 @@ impl<R: Fn(&str) -> Meaning> Checked<'_, R> {
     }
 
     fn bisect(&mut self, given: &[usize]) -> Vec<usize> {
-        if given.len() == 1 {
+        if given.len() < 2 {
             return given.to_vec();
         }
         let mut refused = Vec::new();
@@ -110,7 +110,12 @@ impl<R: Fn(&str) -> Meaning> Checked<'_, R> {
                 .skip(first)
                 .step_by(MOST_GROUPS)
                 .collect();
-            refused.extend(self.sift(&apart));
+            let blamed = self.sift(&apart);
+            refused.extend(if blamed.len() <= MOST_GROUPS {
+                self.bisect(&blamed)
+            } else {
+                blamed
+            });
         }
         refused.sort_unstable();
         refused
@@ -271,6 +276,15 @@ mod tests {
     }
 
     #[test]
+    fn an_edit_blamed_for_one_far_away_is_kept() {
+        let quoted = format!("{}>     ```\n>     #\n", ">     >\n".repeat(6));
+        assert_eq!(
+            fixed(&defaults(&["MD027"]), &format!(">a\n{quoted}>  c\n")),
+            Some(format!(">a\n{quoted}> c\n"))
+        );
+    }
+
+    #[test]
     fn an_edit_that_changes_the_meaning_is_dropped_also_where_another_is_kept() {
         assert_eq!(kept("a\n\n\nb\n", &[(1, 4, ""), (2, 3, "")]), [false, true]);
     }
@@ -303,6 +317,8 @@ mod tests {
             ("MD027", ">>a```\n>     >#```\n"),
             ("MD027", ">>$a\n>     >b$\n"),
             ("MD027", ">>a <b\n>     >c>\n"),
+            ("MD027", ">  >*\t```\n>>\t\tz\n>>\t```\n"),
+            ("MD010", "a\\\t\nb\n"),
         ] {
             assert_eq!(
                 fixed(&defaults(&[name]), written).as_deref(),

@@ -284,7 +284,7 @@ layer(nodeServices)("email addresses", (it) => {
       );
       const diagnostics = yield* lintRepository({
         "package.json": PACKAGE,
-        "thanks.md": `# Thanks\n\nThanks to ${people} and one@example.org.\n`,
+        "thanks.md": `# Thanks\n\nThanks to ${people} and <one@example.org>.\n`,
       });
 
       expect(

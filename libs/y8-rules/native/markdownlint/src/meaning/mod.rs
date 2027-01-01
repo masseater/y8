@@ -195,9 +195,10 @@ impl Reader<'_> {
         let node = self.tree.node(id);
         let mut written = String::with_capacity(node.end - node.start);
         let mut pieces = Vec::new();
-        for (_, piece) in self.tree.children(id) {
+        for (child, piece) in self.tree.children(id) {
             pieces.push((written.len(), piece.start));
-            written.push_str(&self.source.text[piece.start..piece.end]);
+            let in_source = &self.source.text[piece.start..piece.end];
+            written.push_str(self.tree.parsed_text(child).unwrap_or(in_source));
         }
         self.open_named(&node.kind, node.start);
         let mut from = 0;
@@ -280,6 +281,7 @@ mod tests {
             ("a\nb\n", "a \n  b\n"),
             ("- a\n\n      code\n", "-  a\n\n       code\n"),
             ("- a\n\n\t  code\n", "- a\n\n      code\n"),
+            ("- a\n\n\t\tcode\n", "- a\n\n        code\n"),
             ("```\na \n\n```\n", "~~~\na\n~~~\n"),
             ("> a\n", ">  a\n"),
             ("<p>\n  a\n</p>\n", "<p>\na\n</p>\n"),
@@ -321,6 +323,7 @@ mod tests {
             ("- [ ] a\n", "- [x] a\n"),
             ("> `a\n> b`\n", "> `a > b`\n"),
             ("```a\n```\n", "```b\n```\n"),
+            (">  >*\t```\n>>\t\tz\n", "> >*\t```\n>>\t\tz\n"),
         ] {
             assert_ne!(Meaning::of_text(one), Meaning::of_text(other), "{one:?}");
         }

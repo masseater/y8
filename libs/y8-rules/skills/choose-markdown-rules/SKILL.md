@@ -31,7 +31,7 @@ Check: `vp run y8` exits 0, or prints each finding with its rule id, message and
 
 - `recommended()` extends `markdownlint()`, `markdownStyle()`, `documents()` and `readme()`; this is the usual start.
 - `markdownlint()` turns on every markdownlint rule as `markdownlint/MD001` and so on, with markdownlint's defaults.
-- `markdownStyle()` adjusts them for prose that keeps one sentence per line: it turns off `MD013` and `MD034` and sets options for `MD024` and `MD033`.
+- `markdownStyle()` adjusts them for prose that keeps one sentence per line: it turns off `MD013` and sets options for `MD024` and `MD033`.
 - `documents()` turns on the `docs/*` rules for every file.
 - `readme()` registers the `readme/*` rules, off at the top level and on for `**/README.md`.
 - `agnix()` turns on these rules of agnix for agent files such as `SKILL.md` and `AGENTS.md`; the package has no other rule of agnix. agnix looks at other files and at environment variables such as `HOME` to tell what a file is. y8 cannot tell when those variables change, so on a file with a rule of agnix, every rule that reads other files runs at each check.

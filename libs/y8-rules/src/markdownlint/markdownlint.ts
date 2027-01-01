@@ -27,7 +27,7 @@ export const agnix = (): Y8Settings => ({
 
 export const markdownStyle = (): Y8Settings => ({
   rules: {
-    ...turnedByName("off")(MARKDOWNLINT, ["MD013", "MD034"]),
+    ...turnedByName("off")(MARKDOWNLINT, ["MD013"]),
     ...adjusted("MD024", { siblings_only: true }),
     ...adjusted("MD033", { allowed_elements: ["img"] }),
   },

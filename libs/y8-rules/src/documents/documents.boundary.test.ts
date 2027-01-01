@@ -63,6 +63,7 @@ layer(nodeServices)("docs/no-email", (it) => {
     { text: "Ask alice@example.sh.", email: "alice@example.sh" },
     { text: "[a](https://example.com/?email=alice@example.com)", email: "alice@example.com" },
     { text: "[a](mailto:alice@example.com)", email: "alice@example.com" },
+    { text: "Ask <alice@example.com>.", email: "alice@example.com" },
   ])("an email address is reported wherever it is written: $text", ({ text, email }) =>
     Effect.gen(function* address() {
       const found = yield* messagesIn(text);

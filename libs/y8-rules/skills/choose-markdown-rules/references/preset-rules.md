@@ -4,7 +4,7 @@
 
 ## `markdownlint/*` settings
 
-`markdownStyle()` turns off `MD013` and `MD034` and sets options for `MD024` and `MD033`.
+`markdownStyle()` turns off `MD013` and sets options for `MD024` and `MD033`.
 An entry of your own for one of these rules replaces its options, so repeat the ones to keep, such as `allowed_elements: ["img"]` of `MD033`.
 
 Every other markdownlint rule keeps markdownlint's default and is on.
