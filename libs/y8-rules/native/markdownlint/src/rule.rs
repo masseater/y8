@@ -1,13 +1,9 @@
-use std::cell::OnceCell;
 use std::fmt::Display;
 
 use serde_json::Value;
-use y8_core::{Edit, Source, Tree};
+use y8_core::{Edit, Source};
 
-use crate::columns::utf16_len;
-use crate::comments::without_comment_text;
-use crate::lines::LineSet;
-use crate::parsed::{CodeBlock, Heading, HtmlTag, InlineSpans, List, ReferenceData, Table};
+use crate::facts::Facts;
 
 pub struct RuleMeta {
     pub id: &'static str,
@@ -16,94 +12,58 @@ pub struct RuleMeta {
 
 pub trait Rule: Send + Sync {
     fn meta(&self) -> &'static RuleMeta;
-    fn check(&self, ctx: &Context<'_>, report: &mut Report);
+    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report);
 }
 
-#[derive(Default)]
-pub struct Cache<'a> {
-    sanitized: OnceCell<Option<String>>,
-    pub headings: OnceCell<Vec<Heading>>,
-    pub code_blocks: OnceCell<Vec<CodeBlock<'a>>>,
-    pub html_tags: OnceCell<Vec<HtmlTag<'a>>>,
-    pub spans: OnceCell<InlineSpans>,
-    pub references: OnceCell<ReferenceData>,
-    pub tables: OnceCell<Vec<Table>>,
-    pub lists: OnceCell<Vec<List>>,
-    pub code_lines: OnceCell<LineSet>,
-    pub ignored_lines: OnceCell<LineSet>,
-    pub definition_lines: OnceCell<LineSet>,
-    pub quotes: OnceCell<[Vec<usize>; 2]>,
-    pub title: OnceCell<bool>,
+macro_rules! rule {
+    ($ty:ident, $id:literal, $description:literal) => {
+        pub struct $ty;
+        impl $ty {
+            const META: $crate::rule::RuleMeta = $crate::rule::RuleMeta {
+                id: $id,
+                description: $description,
+            };
+        }
+    };
 }
+pub(crate) use rule;
 
-pub struct Context<'a> {
-    pub source: &'a Source,
-    pub tree: &'a Tree,
-    pub options: &'a Value,
-    pub cache: &'a Cache<'a>,
-}
+pub struct Options<'call>(pub &'call Value);
 
-impl Context<'_> {
-    #[must_use]
-    pub fn option(&self, key: &str) -> Option<&Value> {
-        self.options.get(key).filter(|v| !v.is_null())
+impl Options<'_> {
+    pub fn get(&self, key: &str) -> Option<&Value> {
+        self.0.get(key).filter(|value| !value.is_null())
     }
 
-    #[must_use]
-    pub fn str_option<'b>(&'b self, key: &str, default: &'b str) -> &'b str {
-        self.option(key).and_then(Value::as_str).unwrap_or(default)
+    pub fn text(&self, key: &str) -> Option<&str> {
+        self.get(key).and_then(Value::as_str)
     }
 
-    #[must_use]
-    pub fn uint_option(&self, key: &str, default: u64) -> u64 {
-        self.option(key)
-            .and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f as u64)))
+    pub fn str<'b>(&'b self, key: &str, default: &'b str) -> &'b str {
+        self.text(key).unwrap_or(default)
+    }
+
+    pub fn uint(&self, key: &str, default: u64) -> u64 {
+        self.get(key)
+            .and_then(|value| {
+                value
+                    .as_u64()
+                    .or_else(|| value.as_f64().map(|number| number as u64))
+            })
             .unwrap_or(default)
     }
 
-    #[must_use]
-    pub fn bool_option(&self, key: &str, default: bool) -> bool {
-        self.option(key).and_then(Value::as_bool).unwrap_or(default)
+    pub fn bool(&self, key: &str, default: bool) -> bool {
+        self.get(key).and_then(Value::as_bool).unwrap_or(default)
     }
 
-    #[must_use]
-    pub fn strings_option(&self, key: &str) -> Option<Vec<String>> {
-        self.option(key).and_then(Value::as_array).map(|items| {
+    pub fn strings(&self, key: &str) -> Option<Vec<String>> {
+        self.get(key).and_then(Value::as_array).map(|items| {
             items
                 .iter()
                 .filter_map(|item| item.as_str().map(str::to_owned))
                 .collect()
         })
-    }
-
-    #[must_use]
-    pub fn masked_line(&self, index: usize) -> &str {
-        let (start, end) = self.source.line_range(index);
-        &self.sanitized()[start..end]
-    }
-
-    #[must_use]
-    pub fn sanitized(&self) -> &str {
-        self.cache
-            .sanitized
-            .get_or_init(|| without_comment_text(self.source))
-            .as_deref()
-            .unwrap_or(&self.source.text)
-    }
-
-    #[must_use]
-    pub fn column_of(&self, offset: usize) -> usize {
-        let line = self.source.line_of(offset);
-        utf16_len(&self.source.text[self.source.line_starts[line]..offset]) + 1
-    }
-
-    #[must_use]
-    pub fn last_written(&self, start: usize, end: usize) -> usize {
-        start
-            + self.source.text[start..end]
-                .trim_end()
-                .len()
-                .saturating_sub(1)
     }
 }
 
@@ -193,7 +153,6 @@ impl Finding {
 
 const ELLIPSIS_LIMIT: usize = 30;
 
-#[must_use]
 pub fn ellipsify(text: &str, start: bool, end: bool) -> String {
     let head = |count: usize| {
         text.char_indices()

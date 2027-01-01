@@ -95,8 +95,10 @@ pub fn keep_the_meaning<'f>(document: &Document, findings: impl Iterator<Item = 
 #[cfg(test)]
 mod tests {
     use super::keep_the_meaning;
-    use crate::rule::Finding;
     use y8_core::{Document, Edit};
+
+    use crate::apply_fixes::{defaults, fixed};
+    use crate::rule::Finding;
 
     fn kept(text: &str, edits: &[(usize, usize, &str)]) -> Vec<bool> {
         let document = Document::parse(text);
@@ -156,5 +158,49 @@ mod tests {
             kept("a  \nb\n", &[(1, 3, ""), (2, 3, ""), (3, 4, "\n\n")]),
             [false; 3]
         );
+    }
+
+    #[test]
+    fn a_fix_that_would_change_the_document_is_not_given() {
+        for (name, written) in [
+            ("MD007", "*   a\n\n    * b\n"),
+            ("MD012", "<pre>\na\n\n\nb\n</pre>\n"),
+            ("MD022", "-\n  # a\n"),
+            ("MD029", "   10. a\n"),
+            ("MD030", "+  >~~~\n   >\ta\n"),
+            ("MD007", " +    \ta\n"),
+            ("MD007", " +\n     \ta\n"),
+            ("MD030", "1.  a\n\n     ```sh\n    \tb\n     ```\n"),
+            ("MD030", "1)  1. a\n    #\n   b\n"),
+            ("MD049", "*a*_b_\n"),
+        ] {
+            assert_eq!(
+                fixed(&defaults(&[name]), written).as_deref(),
+                Some(written),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_fixes_of_two_rules_keep_the_document_together() {
+        for (names, written, expected) in [
+            (
+                ["MD007", "MD030"],
+                " -  a\n  ```\n  b\n  ```\n",
+                "-  a\n  ```\n  b\n  ```\n",
+            ),
+            (
+                ["MD005", "MD030"],
+                "1.  a\n 2.  b\n   ```\n   c\n   ```\n",
+                "1. a\n2.  b\n   ```\n   c\n   ```\n",
+            ),
+        ] {
+            assert_eq!(
+                fixed(&defaults(&names), written).as_deref(),
+                Some(expected),
+                "{names:?} {written:?}"
+            );
+        }
     }
 }

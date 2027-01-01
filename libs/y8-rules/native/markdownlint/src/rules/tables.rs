@@ -1,151 +1,26 @@
-use memchr::memchr2;
 use unicode_width::UnicodeWidthStr;
+use y8_core::Edit;
 
-use super::common::{blank_line_above, blank_line_below};
-use super::headings::{content_start, rule};
-use crate::parsed::{Row, Table};
-use crate::rule::{Context, Report, Rule, RuleMeta};
-use y8_core::{Edit, Tag, after_quotes};
+use super::blank_lines::{blank_line_above, blank_line_below};
+use crate::facts::{Facts, Piece, Row};
+use crate::rule::{Options, Report, Rule, RuleMeta, rule};
 
 rule!(Md055, "MD055", "Table pipe style");
+
 rule!(Md056, "MD056", "Table column count");
+
 rule!(Md058, "MD058", "Tables should be surrounded by blank lines");
+
 rule!(Md060, "MD060", "Table column style");
 
-const fn is_ws(byte: u8) -> bool {
-    byte == b' ' || byte == b'\t'
-}
-
-#[derive(Clone, Copy)]
-enum Piece {
-    Divider(usize),
-    Whitespace(usize, usize),
-    Content,
-}
-
-fn pieces(ctx: &Context<'_>, from: usize, end: usize) -> Vec<Piece> {
-    let bytes = ctx.source.text.as_bytes();
-    let skip = |mut at: usize| {
-        while at < end && is_ws(bytes[at]) {
-            at += 1;
-        }
-        at
-    };
-    let mut at = skip(from);
-    let mut pieces = Vec::new();
-    while at < end {
-        if bytes[at] == b'|' {
-            pieces.push(Piece::Divider(at));
-            at += 1;
-        } else if is_ws(bytes[at]) {
-            pieces.push(Piece::Whitespace(at, skip(at)));
-            at = skip(at);
-        } else {
-            let mut last = at;
-            while at < end && bytes[at] != b'|' {
-                if bytes[at] == b'\\' && at + 1 < end {
-                    at += 1;
-                }
-                if !is_ws(bytes[at]) {
-                    last = at;
-                }
-                at += 1;
-            }
-            pieces.push(Piece::Content);
-            if last + 1 < at {
-                pieces.push(Piece::Whitespace(last + 1, at));
-            }
-        }
-    }
-    pieces
-}
-
-fn dividers(ctx: &Context<'_>, row: &Row) -> impl Iterator<Item = usize> {
-    pieces(ctx, row.start, row.end)
-        .into_iter()
-        .filter_map(|piece| match piece {
-            Piece::Divider(at) => Some(at),
-            _ => None,
-        })
-}
-
-fn row(ctx: &Context<'_>, line: usize, region: usize, delimiter: bool) -> Row {
-    let end = ctx.source.line_range(line).1;
-    let written = &ctx.source.text[region..end];
-    let text = written.trim_start_matches([' ', '\t']);
-    let bytes = text.as_bytes();
-    let mut dividers = 0;
-    let mut last = None;
-    let mut at = 0;
-    while let Some(found) = bytes.get(at..).and_then(|rest| memchr2(b'|', b'\\', rest)) {
-        at += found;
-        if bytes[at] == b'\\' {
-            at += 2;
-        } else {
-            dividers += 1;
-            last = Some(at);
-            at += 1;
-        }
-    }
-    let leading = text.starts_with('|');
-    let trailing = last.is_some_and(|last| {
-        text[last + 1..].trim_start_matches([' ', '\t']).is_empty() && (dividers > 1 || !leading)
-    });
-    Row {
-        line,
-        start: if delimiter { region } else { end - text.len() },
-        end,
-        leading,
-        trailing,
-        cells: dividers + usize::from(!leading) - usize::from(trailing),
-    }
-}
-
-#[must_use]
-pub fn tables<'c>(ctx: &Context<'c>) -> &'c [Table] {
-    ctx.cache.tables.get_or_init(|| compute_tables(ctx))
-}
-
-fn compute_tables(ctx: &Context<'_>) -> Vec<Table> {
-    ctx.tree
-        .of(Tag::Table)
-        .map(|(id, node)| {
-            let first = ctx.source.line_of(node.start);
-            let last = ctx.source.line_of(ctx.last_written(node.start, node.end));
-            let last = (first + 2..=last)
-                .find(|&line| after_quotes(ctx.source.line(line)).starts_with(":::"))
-                .map_or(last, |line| line - 1);
-            let rows = (first..=last)
-                .map(|line| {
-                    let region = if line == first {
-                        node.start
-                    } else {
-                        content_start(ctx, id, line)
-                    };
-                    let (line_start, line_end) = ctx.source.line_range(line);
-                    row(
-                        ctx,
-                        line,
-                        region.clamp(line_start, line_end),
-                        line == first + 1,
-                    )
-                })
-                .collect();
-            Table { first, last, rows }
-        })
-        .collect()
-}
-
-fn column(ctx: &Context<'_>, offset: usize) -> usize {
-    ctx.column_of(offset)
-}
+pub const RULES: &[&dyn Rule] = &[&Md055, &Md056, &Md058, &Md060];
 
 impl Rule for Md055 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        let style = ctx.str_option("style", "consistent");
+    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
+        let style = options.str("style", "consistent");
         let style = if style.is_empty() {
             "consistent"
         } else {
@@ -156,7 +31,7 @@ impl Rule for Md055 {
             expected != "no_leading_or_trailing" && expected != "trailing_only";
         let mut expected_trailing =
             expected != "no_leading_or_trailing" && expected != "leading_only";
-        for table in tables(ctx) {
+        for table in facts.tables() {
             if style == "per_table" {
                 expected = "consistent";
             }
@@ -183,7 +58,7 @@ impl Rule for Md055 {
                         .detail(format!(
                             "Expected: {expected}; Actual: {actual}; {which} leading pipe"
                         ))
-                        .range(column(ctx, row.start), 1);
+                        .range(facts.column_of(row.start), 1);
                 }
                 if row.trailing != expected_trailing {
                     let which = if expected_trailing {
@@ -196,7 +71,7 @@ impl Rule for Md055 {
                         .detail(format!(
                             "Expected: {expected}; Actual: {actual}; {which} trailing pipe"
                         ))
-                        .range(column(ctx, row.end) - 1, 1);
+                        .range(facts.column_of(row.end) - 1, 1);
                 }
             }
         }
@@ -207,8 +82,8 @@ impl Rule for Md056 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        for table in tables(ctx) {
+    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+        for table in facts.tables() {
             let mut expected = 0;
             for row in &table.rows {
                 let actual = row.cells;
@@ -218,7 +93,7 @@ impl Rule for Md056 {
                 if actual == expected {
                     continue;
                 }
-                let end = column(ctx, row.end) - 1;
+                let end = facts.column_of(row.end) - 1;
                 let finding = report.add(row.line);
                 if actual < expected {
                     finding
@@ -226,8 +101,8 @@ impl Rule for Md056 {
                         .range(end, 1);
                 } else {
                     let opening = (!row.leading).then_some(row.start);
-                    let cell = opening.into_iter().chain(dividers(ctx, row)).nth(expected);
-                    let start = column(ctx, cell.unwrap_or(row.end));
+                    let cell = opening.into_iter().chain(facts.dividers(row)).nth(expected);
+                    let start = facts.column_of(cell.unwrap_or(row.end));
                     finding
                         .detail(format!("Expected: {expected}; Actual: {actual}; Too many cells, extra data will be missing"))
                         .range(start, end - start + 1);
@@ -241,19 +116,19 @@ impl Rule for Md058 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        for table in tables(ctx) {
-            blank_line_above(ctx, report, table.first);
-            blank_line_below(ctx, report, table.last);
+    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+        for table in facts.tables() {
+            blank_line_above(facts, report, table.first);
+            blank_line_below(facts, report, table.last);
         }
     }
 }
 
-fn divider_columns(ctx: &Context<'_>, row: &Row) -> impl Iterator<Item = (usize, usize)> {
-    let mut measured = ctx.source.line_range(row.line).0;
+fn divider_columns(facts: &Facts<'_>, row: &Row) -> impl Iterator<Item = (usize, usize)> {
+    let mut measured = facts.source.line_range(row.line).0;
     let mut width = 0;
-    dividers(ctx, row).map(move |at| {
-        width += ctx.source.text[measured..at].width();
+    facts.dividers(row).map(move |at| {
+        width += facts.source.text[measured..at].width();
         measured = at;
         (at, width)
     })
@@ -267,8 +142,8 @@ struct Misplaced {
     fix: Option<Edit>,
 }
 
-fn space_at(ctx: &Context<'_>, row: &Row, at: usize) -> Option<Edit> {
-    let before = &ctx.source.text[ctx.source.line_range(row.line).0..at];
+fn space_at(facts: &Facts<'_>, row: &Row, at: usize) -> Option<Edit> {
+    let before = &facts.source.text[facts.source.line_range(row.line).0..at];
     let lead = before.trim_start_matches(|c: char| c == '>' || c.is_whitespace());
     (!matches!(lead, "-" | "+" | "*")).then(|| Edit {
         start: at,
@@ -285,17 +160,17 @@ const fn removed(start: usize, end: usize) -> Edit {
     }
 }
 
-fn check_aligned(ctx: &Context<'_>, rows: &[Row], detail: &'static str) -> Vec<Misplaced> {
+fn check_aligned(facts: &Facts<'_>, rows: &[Row], detail: &'static str) -> Vec<Misplaced> {
     let mut errors = Vec::new();
     let Some((header, rest)) = rows.split_first() else {
         return errors;
     };
-    let header_columns: Vec<usize> = divider_columns(ctx, header)
+    let header_columns: Vec<usize> = divider_columns(facts, header)
         .map(|(_, width)| width)
         .collect();
     for row in rest {
         let mut unmatched = header_columns.len();
-        for (at, width) in divider_columns(ctx, row) {
+        for (at, width) in divider_columns(facts, row) {
             if unmatched == 0 {
                 break;
             }
@@ -315,12 +190,12 @@ fn check_aligned(ctx: &Context<'_>, rows: &[Row], detail: &'static str) -> Vec<M
 }
 
 fn check_pieces(
-    ctx: &Context<'_>,
+    facts: &Facts<'_>,
     row: &Row,
     compact: &mut Vec<Misplaced>,
     tight: &mut Vec<Misplaced>,
 ) {
-    let pieces = pieces(ctx, row.start, row.end);
+    let pieces = facts.pieces(row.start, row.end);
     for (index, piece) in pieces.iter().enumerate() {
         let Piece::Divider(at) = *piece else { continue };
         let push = |target: &mut Vec<Misplaced>, detail: &'static str, fix: Option<Edit>| {
@@ -349,7 +224,7 @@ fn check_pieces(
                 push(
                     compact,
                     "Table pipe is missing space to the left for style \"compact\"",
-                    space_at(ctx, row, at),
+                    space_at(facts, row, at),
                 );
             }
         }
@@ -373,7 +248,7 @@ fn check_pieces(
                 push(
                     compact,
                     "Table pipe is missing space to the right for style \"compact\"",
-                    space_at(ctx, row, at + 1),
+                    space_at(facts, row, at + 1),
                 );
             }
         }
@@ -384,18 +259,18 @@ impl Rule for Md060 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        let style = ctx.str_option("style", "any");
+    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
+        let style = options.str("style", "any");
         let style = if style.is_empty() { "any" } else { style };
         let aligned_allowed = style == "any" || style == "aligned";
         let compact_allowed = style == "any" || style == "compact";
         let tight_allowed = style == "any" || style == "tight";
-        let aligned_delimiter = ctx.bool_option("aligned_delimiter", false);
-        for table in tables(ctx) {
+        let aligned_delimiter = options.bool("aligned_delimiter", false);
+        for table in facts.tables() {
             let rows = &table.rows;
             let aligned = if aligned_allowed {
                 check_aligned(
-                    ctx,
+                    facts,
                     rows,
                     "Table pipe does not align with header for style \"aligned\"",
                 )
@@ -407,7 +282,7 @@ impl Rule for Md060 {
             if (compact_allowed || tight_allowed) && !(aligned_allowed && aligned.is_empty()) {
                 if aligned_delimiter {
                     let errors = check_aligned(
-                        ctx,
+                        facts,
                         &rows[..rows.len().min(2)],
                         "Table pipe does not align with header for option \"aligned_delimiter\"",
                     );
@@ -415,7 +290,7 @@ impl Rule for Md060 {
                     tight.extend(errors);
                 }
                 for row in rows {
-                    check_pieces(ctx, row, &mut compact, &mut tight);
+                    check_pieces(facts, row, &mut compact, &mut tight);
                 }
             }
             let mut chosen = aligned;
@@ -431,7 +306,7 @@ impl Rule for Md060 {
                 report
                     .add(found.line)
                     .detail(found.detail)
-                    .range(column(ctx, found.at), 1)
+                    .range(facts.column_of(found.at), 1)
                     .fix = found.fix;
             }
         }

@@ -1,8 +1,61 @@
 use memchr::memmem;
 use y8_core::Source;
 
+use super::Facts;
+
 const COMMENT_BEGIN: &str = "<!--";
+
 const COMMENT_END: &str = "-->";
+
+pub fn comments(text: &str) -> impl Iterator<Item = (usize, usize)> {
+    let mut at = 0;
+    std::iter::from_fn(move || {
+        let start = at + memmem::find(&text.as_bytes()[at..], b"<!--")?;
+        let content = start + "<!--".len();
+        at = content + memmem::find(&text.as_bytes()[content..], b"-->")? + "-->".len();
+        Some((start, at))
+    })
+}
+
+pub fn is_comment(text: &str) -> bool {
+    text.trim_end_matches('\n')
+        .strip_prefix("<!--")
+        .and_then(|text| text.strip_suffix("-->"))
+        .is_some_and(|comment| {
+            !comment.starts_with('>') && !comment.starts_with("->") && !comment.ends_with('-')
+        })
+}
+
+pub fn without_comments(line: &str) -> String {
+    let mut rest = line.to_owned();
+    loop {
+        match (rest.find("<!--"), rest.find("-->")) {
+            (Some(start), Some(end)) if start < end => {
+                rest.drain(start..end + 3);
+            }
+            (Some(start), None) => rest.truncate(start),
+            (start, Some(_)) => {
+                let last = rest[..start.unwrap_or(rest.len())].rfind("-->");
+                rest.drain(..last.map_or(0, |last| last + 3));
+            }
+            (None, None) => return rest,
+        }
+    }
+}
+
+impl Facts<'_> {
+    pub fn sanitized(&self) -> &str {
+        self.sanitized
+            .get_or_init(|| without_comment_text(self.source))
+            .as_deref()
+            .unwrap_or(&self.source.text)
+    }
+
+    pub fn masked_line(&self, index: usize) -> &str {
+        let (start, end) = self.source.line_range(index);
+        &self.sanitized()[start..end]
+    }
+}
 
 pub fn without_comment_text(source: &Source) -> Option<String> {
     let (front_matter, body) = source.text.split_at(source.body_start);

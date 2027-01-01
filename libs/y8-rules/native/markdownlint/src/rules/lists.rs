@@ -1,116 +1,27 @@
-use super::common::{blank_line_above, blank_line_below, is_blank_line};
-use super::headings::rule;
+use y8_core::{Kind, Tag};
+
+use super::blank_lines::{blank_line_above, blank_line_below};
 use super::move_block::move_block;
-use crate::columns::utf16_len;
-use crate::parsed::{Item, List};
-use crate::rule::{Context, Finding, Report, Rule, RuleMeta};
-use y8_core::{Kind, Kinds, Tag};
+use crate::facts::{Facts, Item};
+use crate::rule::{Finding, Options, Report, Rule, RuleMeta, rule};
 
 rule!(Md004, "MD004", "Unordered list style");
+
 rule!(
     Md005,
     "MD005",
     "Inconsistent indentation for list items at the same level"
 );
+
 rule!(Md007, "MD007", "Unordered list indentation");
+
 rule!(Md029, "MD029", "Ordered list item prefix");
+
 rule!(Md030, "MD030", "Spaces after list markers");
+
 rule!(Md032, "MD032", "Lists should be surrounded by blank lines");
 
-fn item(ctx: &Context<'_>, id: u32) -> Item {
-    let bytes = ctx.source.text.as_bytes();
-    let mut marker = ctx.tree.node(id).start;
-    while matches!(bytes.get(marker), Some(b' ' | b'\t' | b'\n' | b'>')) {
-        marker += 1;
-    }
-    let mut value_end = marker;
-    while bytes.get(value_end).is_some_and(u8::is_ascii_digit) {
-        value_end += 1;
-    }
-    let marker_end = value_end + 1;
-    let line = ctx.source.line_of(marker);
-    let line_end = ctx.source.line_range(line).1;
-    let mut space_end = marker_end;
-    while space_end < line_end && matches!(bytes[space_end], b' ' | b'\t') {
-        space_end += 1;
-    }
-    let whitespace = if space_end == marker_end || space_end == line_end {
-        None
-    } else if space_end - marker_end > 4 {
-        Some((marker_end, marker_end + 1))
-    } else {
-        Some((marker_end, space_end))
-    };
-    Item {
-        id,
-        line,
-        marker,
-        value: (marker, value_end),
-        whitespace,
-        prefix_end: whitespace.map_or(marker_end, |w| w.1),
-    }
-}
-
-fn last_content_line(ctx: &Context<'_>, first: usize, last: usize) -> usize {
-    let mut last = last;
-    while last > first && is_blank_line(ctx.masked_line(last)) {
-        last -= 1;
-    }
-    last
-}
-
-#[must_use]
-pub fn lists<'c>(ctx: &Context<'c>) -> &'c [List] {
-    ctx.cache.lists.get_or_init(|| compute_lists(ctx))
-}
-
-const HOLDERS: Kinds = Kinds::of([
-    Tag::List,
-    Tag::ListItem,
-    Tag::BlockQuote,
-    Tag::FootnoteDefinition,
-]);
-
-fn compute_lists(ctx: &Context<'_>) -> Vec<List> {
-    ctx.tree
-        .of(Tag::List)
-        .map(|(id, node)| {
-            let items: Vec<Item> = ctx
-                .tree
-                .children(id)
-                .map(|(child, _)| item(ctx, child))
-                .collect();
-            let first = items
-                .first()
-                .map_or_else(|| ctx.source.line_of(node.start), |item| item.line);
-            let last = ctx
-                .tree
-                .descendants(id)
-                .filter(|(_, node)| !HOLDERS.has(node.kind.tag()))
-                .fold(
-                    items.last().map_or(node.start, |item| item.marker),
-                    |last, (_, node)| {
-                        if node.end <= last {
-                            return last;
-                        }
-                        last.max(ctx.last_written(node.start, node.end))
-                    },
-                );
-            List {
-                id,
-                ordered: matches!(node.kind, Kind::List { ordered: true, .. }),
-                first,
-                last: last_content_line(ctx, first, ctx.source.line_of(last)),
-                items,
-            }
-        })
-        .collect()
-}
-
-fn column(ctx: &Context<'_>, item: &Item, offset: usize) -> usize {
-    let line_start = ctx.source.line_range(item.line).0;
-    utf16_len(&ctx.source.text[line_start..offset]) + 1
-}
+pub const RULES: &[&dyn Rule] = &[&Md004, &Md005, &Md007, &Md029, &Md030, &Md032];
 
 const fn style_of(marker: u8) -> &'static str {
     match marker {
@@ -128,43 +39,35 @@ fn marker_of(style: &str) -> &'static str {
     }
 }
 
-#[must_use]
-pub const fn content_of(item: &Item) -> usize {
-    match item.whitespace {
-        Some((_, end)) => end,
-        None => item.prefix_end + 1,
-    }
-}
-
 fn move_item(
-    ctx: &Context<'_>,
+    facts: &Facts<'_>,
     finding: &mut Finding,
     item: &Item,
     edited: (usize, usize),
     text: &str,
 ) {
-    move_block(ctx, finding, (item.id, content_of(item)), edited, text);
+    move_block(facts, finding, (item.id, item.content()), edited, text);
 }
 
-fn reindent(ctx: &Context<'_>, finding: &mut Finding, item: &Item, expected: usize, actual: usize) {
+fn reindent(facts: &Facts<'_>, finding: &mut Finding, item: &Item, expected: usize, actual: usize) {
     let start = item.marker - actual.saturating_sub(expected);
-    let before_marker = &ctx.source.text.as_bytes()[start..item.marker];
+    let before_marker = &facts.source.text.as_bytes()[start..item.marker];
     if before_marker.iter().all(|&byte| byte == b' ') {
         let added = " ".repeat(expected.saturating_sub(actual));
-        move_item(ctx, finding, item, (start, item.marker), &added);
+        move_item(facts, finding, item, (start, item.marker), &added);
     }
 }
 
-fn widens_quote_mark(ctx: &Context<'_>, item: &Item, added: usize) -> bool {
-    let start = ctx.source.line_range(item.line).0;
-    let in_quote = ctx
+fn widens_quote_mark(facts: &Facts<'_>, item: &Item, added: usize) -> bool {
+    let start = facts.source.line_range(item.line).0;
+    let in_quote = facts
         .tree
         .ancestors(item.id)
         .nth(1)
         .is_some_and(|(_, parent)| matches!(parent.kind, Kind::BlockQuote));
     in_quote
         && added > 0
-        && ctx.source.text[start..item.marker]
+        && facts.source.text[start..item.marker]
             .rsplit_once('>')
             .is_some_and(|(_, spaces)| spaces.len() + added > 1)
 }
@@ -181,8 +84,8 @@ impl Rule for Md004 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        let style = ctx.str_option("style", "consistent");
+    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
+        let style = options.str("style", "consistent");
         let style = if style.is_empty() {
             "consistent"
         } else {
@@ -195,14 +98,14 @@ impl Rule for Md004 {
             "dash"
         };
         let mut nesting_styles: Vec<Option<&'static str>> = Vec::new();
-        for list in lists(ctx).iter().filter(|l| !l.ordered) {
-            let nesting = ctx
+        for list in facts.lists().iter().filter(|l| !l.ordered) {
+            let nesting = facts
                 .tree
                 .ancestors(list.id)
                 .filter(|(_, n)| matches!(n.kind, Kind::List { .. }))
                 .count();
             for item in &list.items {
-                let actual = style_of(ctx.source.text.as_bytes()[item.marker]);
+                let actual = style_of(facts.source.text.as_bytes()[item.marker]);
                 if style == "sublist" {
                     if nesting_styles.len() <= nesting {
                         nesting_styles.resize(nesting + 1, None);
@@ -221,7 +124,7 @@ impl Rule for Md004 {
                 }
                 if let Some(finding) = report.expected(item.line, expected, actual) {
                     finding
-                        .range(column(ctx, item, item.marker), 1)
+                        .range(facts.column_of(item.marker), 1)
                         .replace(item.marker, item.marker + 1, marker_of(expected))
                         .keeping_meaning();
                 }
@@ -234,17 +137,17 @@ impl Rule for Md005 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        for list in lists(ctx) {
+    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+        for list in facts.lists() {
             let Some(first) = list.items.first() else {
                 continue;
             };
-            let expected_indent = column(ctx, first, first.marker) - 1;
+            let expected_indent = facts.column_of(first.marker) - 1;
             let mut expected_end = 0;
             let mut end_matching = false;
             for item in &list.items {
-                let actual_indent = column(ctx, item, item.marker) - 1;
-                let range = (1, column(ctx, item, item.prefix_end) - 1);
+                let actual_indent = facts.column_of(item.marker) - 1;
+                let range = (1, facts.column_of(item.prefix_end) - 1);
                 if !list.ordered {
                     if let Some(finding) =
                         report.expected(item.line, &expected_indent, &actual_indent)
@@ -254,7 +157,7 @@ impl Rule for Md005 {
                     continue;
                 }
                 let marker_length = item.value.1 - item.value.0 + 1;
-                let actual_end = column(ctx, item, item.marker) + marker_length - 1;
+                let actual_end = facts.column_of(item.marker) + marker_length - 1;
                 if expected_end == 0 {
                     expected_end = actual_end;
                 }
@@ -273,8 +176,8 @@ impl Rule for Md005 {
                             expected_indent
                         };
                         let finding = report.add(item.line).detail(detail).range(range.0, range.1);
-                        if !widens_quote_mark(ctx, item, expected.saturating_sub(actual_indent)) {
-                            reindent(ctx, finding, item, expected, actual_indent);
+                        if !widens_quote_mark(facts, item, expected.saturating_sub(actual_indent)) {
+                            reindent(facts, finding, item, expected, actual_indent);
                         }
                     }
                 }
@@ -283,39 +186,19 @@ impl Rule for Md005 {
     }
 }
 
-fn block_quote_adjustment(ctx: &Context<'_>, line: usize) -> usize {
-    let text = ctx.source.line(line).as_bytes();
-    let mut index = 0;
-    let mut end = 0;
-    loop {
-        while matches!(text.get(index), Some(b' ' | b'\t')) {
-            index += 1;
-        }
-        if text.get(index) != Some(&b'>') {
-            break;
-        }
-        index += 1;
-        if matches!(text.get(index), Some(b' ' | b'\t')) {
-            index += 1;
-        }
-        end = index;
-    }
-    end
-}
-
 impl Rule for Md007 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        let indent = usize::try_from(ctx.uint_option("indent", 2)).unwrap_or(2);
-        let start_indented = ctx.bool_option("start_indented", false);
+    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
+        let indent = usize::try_from(options.uint("indent", 2)).unwrap_or(2);
+        let start_indented = options.bool("start_indented", false);
         let start_indent =
-            usize::try_from(ctx.uint_option("start_indent", indent as u64)).unwrap_or(indent);
-        for list in lists(ctx).iter().filter(|l| !l.ordered) {
+            usize::try_from(options.uint("start_indent", indent as u64)).unwrap_or(indent);
+        for list in facts.lists().iter().filter(|l| !l.ordered) {
             let mut nesting = 0;
             let mut skip = false;
-            for (_, ancestor) in ctx.tree.ancestors(list.id) {
+            for (_, ancestor) in facts.tree.ancestors(list.id) {
                 match ancestor.kind {
                     Kind::List { ordered: false, .. } => nesting += 1,
                     Kind::List { ordered: true, .. } => {
@@ -329,15 +212,14 @@ impl Rule for Md007 {
             if skip {
                 continue;
             }
-            let in_footnote = ctx.tree.inside(list.id, Tag::FootnoteDefinition);
+            let in_footnote = facts.tree.inside(list.id, Tag::FootnoteDefinition);
             let base = if in_footnote { 4 } else { 0 };
             let expected = base + if start_indented { start_indent } else { 0 } + nesting * indent;
             for item in &list.items {
-                let actual =
-                    column(ctx, item, item.marker) - 1 - block_quote_adjustment(ctx, item.line);
+                let actual = facts.column_of(item.marker) - 1 - facts.quote_prefix_len(item.line);
                 if let Some(finding) = report.expected(item.line, &expected, &actual) {
-                    finding.range(1, column(ctx, item, item.prefix_end) - 1);
-                    reindent(ctx, finding, item, expected, actual);
+                    finding.range(1, facts.column_of(item.prefix_end) - 1);
+                    reindent(facts, finding, item, expected, actual);
                 }
             }
         }
@@ -348,15 +230,15 @@ impl Rule for Md029 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        let style = ctx
-            .option("style")
+    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
+        let style = options
+            .get("style")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("");
-        for list in lists(ctx).iter().filter(|l| l.ordered) {
-            let value = |item: &Item| &ctx.source.text[item.value.0..item.value.1];
+        for list in facts.lists().iter().filter(|l| l.ordered) {
+            let value = |item: &Item| &facts.source.text[item.value.0..item.value.1];
             let number = |item: &Item| value(item).parse::<u64>().unwrap_or(0);
-            let end = |item: &Item| column(ctx, item, item.prefix_end);
+            let end = |item: &Item| facts.column_of(item.prefix_end);
             let right_aligned = list
                 .items
                 .iter()
@@ -403,10 +285,10 @@ impl Rule for Md029 {
                             "Expected: {expected}; Actual: {actual}; Style: {example}"
                         ))
                         .range(
-                            column(ctx, item, item.marker),
-                            column(ctx, item, item.prefix_end) - column(ctx, item, item.marker),
+                            facts.column_of(item.marker),
+                            facts.column_of(item.prefix_end) - facts.column_of(item.marker),
                         );
-                    move_item(ctx, finding, item, item.value, &text);
+                    move_item(facts, finding, item, item.value, &text);
                 }
                 if list_style == "ordered" {
                     expected += 1;
@@ -420,12 +302,12 @@ impl Rule for Md030 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        let ul_single = ctx.uint_option("ul_single", 1);
-        let ol_single = ctx.uint_option("ol_single", 1);
-        let ul_multi = ctx.uint_option("ul_multi", 1);
-        let ol_multi = ctx.uint_option("ol_multi", 1);
-        for list in lists(ctx) {
+    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
+        let ul_single = options.uint("ul_single", 1);
+        let ol_single = options.uint("ol_single", 1);
+        let ul_multi = options.uint("ul_multi", 1);
+        let ol_multi = options.uint("ol_multi", 1);
+        for list in facts.lists() {
             let single = list.last - list.first + 1 == list.items.len();
             let expected = match (list.ordered, single) {
                 (true, true) => ol_single,
@@ -440,11 +322,11 @@ impl Rule for Md030 {
                 let actual = (end - start) as u64;
                 if let Some(finding) = report.expected(item.line, &expected, &actual) {
                     finding.range(
-                        column(ctx, item, item.marker),
-                        column(ctx, item, item.prefix_end) - column(ctx, item, item.marker),
+                        facts.column_of(item.marker),
+                        facts.column_of(item.prefix_end) - facts.column_of(item.marker),
                     );
                     let gap = " ".repeat(usize::try_from(expected).unwrap_or(1));
-                    move_item(ctx, finding, item, (start, end), &gap);
+                    move_item(facts, finding, item, (start, end), &gap);
                 }
             }
         }
@@ -455,13 +337,13 @@ impl Rule for Md032 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        for list in lists(ctx) {
-            if ctx.tree.inside(list.id, Tag::List) {
+    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+        for list in facts.lists() {
+            if facts.tree.inside(list.id, Tag::List) {
                 continue;
             }
-            blank_line_above(ctx, report, list.first);
-            blank_line_below(ctx, report, list.last);
+            blank_line_above(facts, report, list.first);
+            blank_line_below(facts, report, list.last);
         }
     }
 }

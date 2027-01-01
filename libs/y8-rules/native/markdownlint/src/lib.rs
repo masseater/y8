@@ -1,10 +1,8 @@
-mod columns;
-mod comments;
+mod facts;
 mod finding;
-mod lines;
 mod linter;
 mod meaning;
-mod parsed;
+mod patterns;
 mod rule;
 mod rules;
 

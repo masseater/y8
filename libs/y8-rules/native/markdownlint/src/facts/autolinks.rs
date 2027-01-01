@@ -197,7 +197,6 @@ impl Scanner<'_> {
     }
 }
 
-#[must_use]
 pub fn holds_autolink(bytes: &[u8]) -> bool {
     memchr(b'@', bytes).is_some()
         || memmem::find(bytes, b"://").is_some()
@@ -208,7 +207,6 @@ pub fn holds_autolink(bytes: &[u8]) -> bool {
         })
 }
 
-#[must_use]
 pub fn literal_autolinks(
     source: &str,
     start: usize,
@@ -261,4 +259,8 @@ pub fn literal_autolinks(
         }
     }
     found
+}
+
+pub fn bare_urls(text: &str) -> Vec<(usize, usize)> {
+    literal_autolinks(text, 0, text.len(), |_| false)
 }

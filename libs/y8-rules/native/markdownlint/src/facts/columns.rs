@@ -1,3 +1,7 @@
+use super::Facts;
+
+const TAB_STOP: usize = 4;
+
 const COUNTED_IN_A_BYTE: usize = 128;
 
 pub fn utf16_len(text: &str) -> usize {
@@ -6,6 +10,24 @@ pub fn utf16_len(text: &str) -> usize {
         .chunks(COUNTED_IN_A_BYTE)
         .map(|bytes| usize::from(bytes.iter().map(units).sum::<u8>()))
         .sum()
+}
+
+pub fn columns_after(columns: usize, written: &str) -> usize {
+    written.chars().fold(columns, |columns, c| {
+        columns
+            + if c == '\t' {
+                TAB_STOP - columns % TAB_STOP
+            } else {
+                1
+            }
+    })
+}
+
+impl Facts<'_> {
+    pub fn column_of(&self, offset: usize) -> usize {
+        let line = self.source.line_of(offset);
+        utf16_len(&self.source.text[self.source.line_starts[line]..offset]) + 1
+    }
 }
 
 #[cfg(test)]

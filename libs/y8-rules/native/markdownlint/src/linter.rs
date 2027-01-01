@@ -5,9 +5,10 @@ use tracing::{debug_span, info_span};
 use vpa_lintframe::{Call, File, Meta};
 use y8_core::Document;
 
+use crate::facts::Facts;
 use crate::finding::AsWritten;
 use crate::meaning::keep_the_meaning;
-use crate::rule::{Cache, Context, Finding, Report, Rule};
+use crate::rule::{Finding, Options, Report, Rule};
 use crate::rules::builtin;
 
 #[must_use]
@@ -32,23 +33,17 @@ struct Asked {
 }
 
 impl Asked {
-    fn check<'doc>(&'doc self, document: &'doc Document, cache: &'doc Cache<'doc>) -> Vec<Finding> {
-        let Document { source, tree } = document;
+    fn check(&self, facts: &Facts<'_>) -> Vec<Finding> {
         let mut report = Report::default();
         let _rule = debug_span!("y8.rule", "y8.rule.id" = self.rule.meta().id).entered();
-        let context = Context {
-            source,
-            tree,
-            options: &self.options,
-            cache,
-        };
+        let options = Options(&self.options);
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            self.rule.check(&context, &mut report);
+            self.rule.check(facts, &options, &mut report);
         }));
         if outcome.is_err() {
             report.findings.clear();
             report
-                .add(source.body_line)
+                .add(facts.source.body_line)
                 .detail("This rule threw an exception");
         }
         report.findings
@@ -85,10 +80,10 @@ impl Markdownlint {
         }
         let _file = info_span!("y8.file", "code.file.path" = file.path.as_str()).entered();
         let document = Document::read(&file.text);
-        let cache = Cache::default();
+        let facts = Facts::new(&document);
         let mut found: Vec<(&Asked, Finding)> = Vec::new();
         for asked in &self.asked {
-            let findings = asked.check(&document, &cache);
+            let findings = asked.check(&facts);
             found.extend(findings.into_iter().map(|finding| (asked, finding)));
         }
         found.sort_by_key(|(_, finding)| finding.line);
@@ -118,50 +113,6 @@ mod tests {
         let rules = described();
         let names: Vec<&str> = rules.iter().map(|rule| rule.name.as_ref()).collect();
         defaults(&names)
-    }
-
-    #[test]
-    fn a_fix_that_would_change_the_document_is_not_given() {
-        for (name, written) in [
-            ("MD007", "*   a\n\n    * b\n"),
-            ("MD012", "<pre>\na\n\n\nb\n</pre>\n"),
-            ("MD022", "-\n  # a\n"),
-            ("MD029", "   10. a\n"),
-            ("MD030", "+  >~~~\n   >\ta\n"),
-            ("MD007", " +    \ta\n"),
-            ("MD007", " +\n     \ta\n"),
-            ("MD030", "1.  a\n\n     ```sh\n    \tb\n     ```\n"),
-            ("MD030", "1)  1. a\n    #\n   b\n"),
-            ("MD049", "*a*_b_\n"),
-        ] {
-            assert_eq!(
-                fixed(&defaults(&[name]), written).as_deref(),
-                Some(written),
-                "{name}"
-            );
-        }
-    }
-
-    #[test]
-    fn the_fixes_of_two_rules_keep_the_document_together() {
-        for (names, written, expected) in [
-            (
-                ["MD007", "MD030"],
-                " -  a\n  ```\n  b\n  ```\n",
-                "-  a\n  ```\n  b\n  ```\n",
-            ),
-            (
-                ["MD005", "MD030"],
-                "1.  a\n 2.  b\n   ```\n   c\n   ```\n",
-                "1. a\n2.  b\n   ```\n   c\n   ```\n",
-            ),
-        ] {
-            assert_eq!(
-                fixed(&defaults(&names), written).as_deref(),
-                Some(expected),
-                "{names:?} {written:?}"
-            );
-        }
     }
 
     #[test]

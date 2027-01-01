@@ -4,85 +4,87 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use serde_json::Value;
+use y8_core::Kind;
 
-use super::common::{
-    Heading, HeadingStyle, columns_after, front_matter_has_title, headings, ignored_lines,
-    insert_blank_lines, is_blank_at, is_comment_html,
-};
-use crate::columns::utf16_len;
-use crate::rule::{Context, Report, Rule, RuleMeta};
-use y8_core::{Kind, Tree, after_quotes};
-
-macro_rules! rule {
-    ($ty:ident, $id:literal, $description:literal) => {
-        pub struct $ty;
-        impl $ty {
-            const META: RuleMeta = RuleMeta {
-                id: $id,
-                description: $description,
-            };
-        }
-    };
-}
-pub(crate) use rule;
+use super::blank_lines::insert_blank_lines;
+use crate::facts::{AtxLine, Facts, Heading, HeadingStyle, is_comment, utf16_len};
+use crate::patterns::cached_regex;
+use crate::rule::{Options, Report, Rule, RuleMeta, rule};
 
 rule!(
     Md001,
     "MD001",
     "Heading levels should only increment by one level at a time"
 );
+
 rule!(Md003, "MD003", "Heading style");
+
 rule!(Md018, "MD018", "No space after hash on atx style heading");
+
 rule!(
     Md019,
     "MD019",
     "Multiple spaces after hash on atx style heading"
 );
+
 rule!(
     Md020,
     "MD020",
     "No space inside hashes on closed atx style heading"
 );
+
 rule!(
     Md021,
     "MD021",
     "Multiple spaces inside hashes on closed atx style heading"
 );
+
 rule!(
     Md022,
     "MD022",
     "Headings should be surrounded by blank lines"
 );
+
 rule!(
     Md023,
     "MD023",
     "Headings must start at the beginning of the line"
 );
+
 rule!(Md024, "MD024", "Multiple headings with the same content");
+
 rule!(
     Md025,
     "MD025",
     "Multiple top-level headings in the same document"
 );
+
 rule!(Md026, "MD026", "Trailing punctuation in heading");
+
 rule!(
     Md041,
     "MD041",
     "First line in a file should be a top-level heading"
 );
+
 rule!(Md043, "MD043", "Required heading structure");
+
+pub const RULES: &[&dyn Rule] = &[
+    &Md001, &Md003, &Md018, &Md019, &Md020, &Md021, &Md022, &Md023, &Md024, &Md025, &Md026, &Md041,
+    &Md043,
+];
 
 impl Rule for Md001 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        let mut previous = if front_matter_has_title(ctx) {
+    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
+        let mut previous = if facts.has_title(options.text("front_matter_title")) {
             1
         } else {
             u8::MAX
         };
-        for heading in headings(ctx) {
+        for heading in facts.headings() {
             if heading.level > previous {
                 report.expected(
                     heading.first,
@@ -99,9 +101,9 @@ impl Rule for Md003 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        let mut style = ctx.str_option("style", "consistent").to_owned();
-        for heading in headings(ctx) {
+    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
+        let mut style = options.str("style", "consistent").to_owned();
+        for heading in facts.headings() {
             let actual = heading.style.name();
             if style == "consistent" {
                 actual.clone_into(&mut style);
@@ -130,19 +132,20 @@ impl Rule for Md003 {
     }
 }
 
-fn lines_with_hashes<'c>(ctx: &'c Context<'_>) -> impl Iterator<Item = (usize, &'c str)> {
-    ctx.source
+fn lines_with_hashes<'c>(facts: &'c Facts<'_>) -> impl Iterator<Item = (usize, &'c str)> {
+    facts
+        .source
         .body_lines()
-        .map(|index| (index, ctx.masked_line(index)))
-        .filter(|&(index, line)| line.starts_with('#') && !ignored_lines(ctx).has(index))
+        .map(|index| (index, facts.masked_line(index)))
+        .filter(|&(index, line)| line.starts_with('#') && !facts.ignored_lines().has(index))
 }
 
 impl Rule for Md018 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        for (index, line) in lines_with_hashes(ctx) {
+    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+        for (index, line) in lines_with_hashes(facts) {
             let text = line.trim_start_matches('#');
             if text.is_empty()
                 || text.starts_with([' ', '\t'])
@@ -152,7 +155,7 @@ impl Rule for Md018 {
                 continue;
             }
             let hashes = line.len() - text.len();
-            let place = ctx.source.line_range(index).0 + hashes;
+            let place = facts.source.line_range(index).0 + hashes;
             report
                 .context(index, line.trim(), false, false)
                 .range(1, hashes + 1)
@@ -161,64 +164,45 @@ impl Rule for Md018 {
     }
 }
 
-struct AtxParts<'a> {
-    text: &'a str,
-    column: usize,
-    open: usize,
-    open_space: &'a str,
-    close_space: Option<(usize, &'a str)>,
-}
-
-fn atx_parts<'a>(ctx: &'a Context<'_>, heading: &Heading) -> AtxParts<'a> {
-    let node = ctx.tree.node(heading.id);
-    let (line_start, line_end) = ctx.source.line_range(heading.first);
-    let text = &ctx.sanitized()[node.start..line_end];
-    let column = utf16_len(&ctx.source.text[line_start..node.start]) + 1;
-    let open = text.len() - text.trim_start_matches('#').len();
-    let after = &text[open..];
-    let open_space = &after[..after.len() - after.trim_start_matches([' ', '\t']).len()];
-    let close_space = (heading.style == HeadingStyle::AtxClosed).then(|| {
-        let trimmed = text.trim_end_matches([' ', '\t']);
-        let without = trimmed.trim_end_matches('#');
-        let inner = without.trim_end_matches([' ', '\t']);
-        (inner.len(), &without[inner.len()..])
-    });
-    AtxParts {
-        text,
-        column,
-        open,
-        open_space,
-        close_space,
-    }
-}
-
-fn multiple_space(report: &mut Report, ctx: &Context<'_>, heading: &Heading, start: bool) {
-    let parts = atx_parts(ctx, heading);
-    let found = if start {
-        (parts.open_space.len() > 1).then_some((parts.open, parts.open_space))
-    } else {
-        parts.close_space.filter(|(_, space)| space.len() > 1)
+fn multiple_space(
+    facts: &Facts<'_>,
+    report: &mut Report,
+    heading: &Heading,
+    gap: impl Fn(&AtxLine) -> Option<(usize, usize)>,
+    (start, end): (bool, bool),
+) {
+    let place = facts.tree.node(heading.id).start;
+    let line_end = facts.source.line_range(heading.first).1;
+    let text = &facts.sanitized()[place..line_end];
+    let Some((from, to)) = gap(&AtxLine::read(text)).filter(|(from, to)| to - from > 1) else {
+        return;
     };
-    if let Some((offset, space)) = found {
-        let column = parts.column + utf16_len(&parts.text[..offset]) + 1;
-        let at = ctx.tree.node(heading.id).start + offset;
-        report
-            .context(heading.first, parts.text.trim(), start, !start)
-            .range(column, space.len() - 1)
-            .replace(at + 1, at + space.len(), "");
-    }
+    report
+        .context(heading.first, text.trim(), start, end)
+        .range(facts.column_of(place + from + 1), to - from - 1)
+        .replace(place + from + 1, place + to, "");
 }
+
+const BEFORE_CONTENT: (bool, bool) = (true, false);
+const AFTER_CONTENT: (bool, bool) = (false, true);
 
 impl Rule for Md019 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        for heading in headings(ctx)
+    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+        for heading in facts
+            .headings()
             .iter()
             .filter(|h| h.style == HeadingStyle::Atx)
         {
-            multiple_space(report, ctx, heading, true);
+            multiple_space(
+                facts,
+                report,
+                heading,
+                |line| Some(line.opening_gap),
+                BEFORE_CONTENT,
+            );
         }
     }
 }
@@ -227,13 +211,26 @@ impl Rule for Md021 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        for heading in headings(ctx)
+    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+        for heading in facts
+            .headings()
             .iter()
             .filter(|h| h.style == HeadingStyle::AtxClosed)
         {
-            multiple_space(report, ctx, heading, true);
-            multiple_space(report, ctx, heading, false);
+            multiple_space(
+                facts,
+                report,
+                heading,
+                |line| Some(line.opening_gap),
+                BEFORE_CONTENT,
+            );
+            multiple_space(
+                facts,
+                report,
+                heading,
+                |line| line.closing_gap,
+                AFTER_CONTENT,
+            );
         }
     }
 }
@@ -273,8 +270,8 @@ impl Rule for Md020 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        for (index, line) in lines_with_hashes(ctx) {
+    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+        for (index, line) in lines_with_hashes(facts) {
             let Some(ClosedHeading {
                 opened,
                 content: (content_start, content_end),
@@ -295,7 +292,7 @@ impl Rule for Md020 {
             } else {
                 (utf16_len(&line[..closing]), end - closing + 1)
             };
-            let written = ctx.source.line(index);
+            let written = facts.source.line(index);
             let escape = if escaped { "\\# " } else { "" };
             let spaced = format!(
                 "{} {} {escape}{}",
@@ -303,7 +300,7 @@ impl Rule for Md020 {
                 &written[content_start..content_end],
                 &written[closing..end]
             );
-            let (line_start, line_end) = ctx.source.line_range(index);
+            let (line_start, line_end) = facts.source.line_range(index);
             report
                 .context(index, line.trim(), left, right)
                 .range(range.0, range.1)
@@ -328,18 +325,18 @@ impl Rule for Md022 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        let include_front = ctx.bool_option("include_front_matter", false);
-        let body = ctx.source.body_line;
+    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
+        let include_front = options.bool("include_front_matter", false);
+        let body = facts.source.body_line;
         let blank = |line: Option<usize>| {
-            line.is_none_or(|at| at < body && !include_front || is_blank_at(ctx, at))
+            line.is_none_or(|at| at < body && !include_front || facts.is_blank_at(at))
         };
         let mut check = |heading: &Heading,
                          setting: &str,
                          side: &str,
                          before: usize,
                          near: fn(usize, usize) -> Option<usize>| {
-            let wanted = lines_setting(ctx.option(setting), heading.level);
+            let wanted = lines_setting(options.get(setting), heading.level);
             let Ok(wanted) = usize::try_from(wanted) else {
                 return;
             };
@@ -350,11 +347,11 @@ impl Rule for Md022 {
                 let finding = report
                     .add(heading.first)
                     .detail(format!("Expected: {wanted}; Actual: {actual}; {side}"))
-                    .context(ctx.masked_line(heading.first).trim());
-                insert_blank_lines(ctx, finding, before, wanted - actual);
+                    .context(facts.masked_line(heading.first).trim());
+                insert_blank_lines(facts, finding, before, wanted - actual);
             }
         };
-        for heading in headings(ctx) {
+        for heading in facts.headings() {
             check(
                 heading,
                 "lines_above",
@@ -377,17 +374,17 @@ impl Rule for Md023 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        for heading in headings(ctx) {
-            let node = ctx.tree.node(heading.id);
-            let (line_start, _) = ctx.source.line_range(heading.first);
-            let content = content_start(ctx, heading.id, heading.first);
+    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+        for heading in facts.headings() {
+            let node = facts.tree.node(heading.id);
+            let (line_start, _) = facts.source.line_range(heading.first);
+            let content = facts.content_start(heading.id, heading.first);
             if content < node.start {
-                let indent = &ctx.source.text[content..node.start];
+                let indent = &facts.source.text[content..node.start];
                 if indent.chars().all(|c| c == ' ' || c == '\t') {
-                    let column = utf16_len(&ctx.source.text[line_start..content]) + 1;
+                    let column = utf16_len(&facts.source.text[line_start..content]) + 1;
                     report
-                        .context(heading.first, ctx.masked_line(heading.first), true, false)
+                        .context(heading.first, facts.masked_line(heading.first), true, false)
                         .range(column, utf16_len(indent))
                         .replace(content, node.start, "")
                         .keeping_meaning();
@@ -397,61 +394,15 @@ impl Rule for Md023 {
     }
 }
 
-fn item_content_offset(ctx: &Context<'_>, item_start: usize) -> usize {
-    let line = ctx.source.line_of(item_start);
-    let (line_start, line_end) = ctx.source.line_range(line);
-    let columns = |end: usize| columns_after(0, &ctx.source.text[line_start..item_start + end]);
-    let rest = &ctx.source.text[item_start..line_end];
-    let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
-    let marker = (digits + 1).min(rest.len());
-    let gap = rest[marker..].len() - rest[marker..].trim_start_matches([' ', '\t']).len();
-    let is_text_after = marker + gap < rest.len() && columns(marker + gap) - columns(marker) <= 4;
-    item_start + marker + if is_text_after { gap } else { gap.min(1) }
-}
-
-#[must_use]
-pub fn content_start(ctx: &Context<'_>, id: u32, line: usize) -> usize {
-    let (line_start, _) = ctx.source.line_range(line);
-    for (_, ancestor) in ctx.tree.ancestors(id) {
-        match ancestor.kind {
-            Kind::BlockQuote => {
-                let (_, line_end) = ctx.source.line_range(line);
-                let line_text = &ctx.source.text[line_start..line_end];
-                let prefix = &line_text[..line_text.len() - after_quotes(line_text).len()];
-                if let Some(pos) = prefix.rfind('>') {
-                    let after = line_start + pos + 1;
-                    return if ctx.source.text[after..].starts_with([' ', '\t']) {
-                        after + 1
-                    } else {
-                        after
-                    };
-                }
-                return line_start;
-            }
-            Kind::ListItem => {
-                let item_line = ctx.source.line_of(ancestor.start);
-                let offset = item_content_offset(ctx, ancestor.start);
-                if item_line == line {
-                    return offset;
-                }
-                let column = offset - ctx.source.line_range(item_line).0;
-                return (line_start + column).min(ctx.tree.node(id).start);
-            }
-            _ => {}
-        }
-    }
-    line_start
-}
-
 impl Rule for Md024 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        let siblings = ctx.bool_option("siblings_only", false);
+    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
+        let siblings = options.bool("siblings_only", false);
         let mut known: Vec<HashSet<&str>> = vec![HashSet::new(); 8];
         let mut last = 1usize;
-        for heading in headings(ctx) {
+        for heading in facts.headings() {
             let level = usize::from(heading.level);
             let slot = if siblings {
                 while last < level {
@@ -473,23 +424,12 @@ impl Rule for Md024 {
     }
 }
 
-#[must_use]
-pub fn is_docfx_tab(tree: &Tree, id: u32) -> bool {
-    matches!(tree.node(id).kind, Kind::Heading { setext: false, .. })
-        && tree.only_child(id).is_some_and(|(_, only)| {
-            matches!(
-                &only.kind,
-                Kind::Link { destination, .. } if destination.starts_with("#tab/")
-            )
-        })
-}
-
-fn first_content(ctx: &Context<'_>) -> Option<u32> {
-    let (block, node) = ctx.tree.children(0).find(|(_, node)| {
+fn first_content(facts: &Facts<'_>) -> Option<u32> {
+    let (block, node) = facts.tree.children(0).find(|(_, node)| {
         !(matches!(node.kind, Kind::HtmlBlock)
-            && is_comment_html(&ctx.source.text[node.start..node.end]))
+            && is_comment(&facts.source.text[node.start..node.end]))
     })?;
-    let first = ctx.tree.definitions.first();
+    let first = facts.tree.definitions.first();
     first
         .is_none_or(|definition| node.start <= definition.start)
         .then_some(block)
@@ -499,18 +439,18 @@ impl Rule for Md025 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        let level = ctx.uint_option("level", 1);
-        let all = headings(ctx);
+    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
+        let level = options.uint("level", 1);
+        let all = facts.headings();
         let matching: Vec<&Heading> = all
             .iter()
-            .filter(|h| u64::from(h.level) == level && !is_docfx_tab(ctx.tree, h.id))
+            .filter(|h| u64::from(h.level) == level && !facts.is_docfx_tab(h.id))
             .collect();
         let Some(first) = matching.first() else {
             return;
         };
-        let title = front_matter_has_title(ctx);
-        let top = title || first_content(ctx) == Some(first.id);
+        let title = facts.has_title(options.text("front_matter_title"));
+        let top = title || first_content(facts) == Some(first.id);
         if top {
             for heading in matching.iter().skip(usize::from(!title)) {
                 report.context(heading.first, &heading.text, false, false);
@@ -525,41 +465,42 @@ static ENTITY_END: LazyLock<Regex> = LazyLock::new(|| {
     )
     .expect("entity")
 });
+
 static GEMOJI_END: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r":(?:[abmovx]|[-+]1|100|1234|(?:1st|2nd|3rd)_place_medal|8ball|clock\d{1,4}|e-mail|non-potable_water|o2|t-rex|u5272|u5408|u55b6|u6307|u6708|u6709|u6e80|u7121|u7533|u7981|u7a7a|[a-z]{2,15}2?|[a-z]{1,14}(?:_[a-z\d]{1,16})+):$")
         .expect("gemoji")
 });
 
-fn heading_content_end<'a>(ctx: &'a Context<'_>, heading: &Heading) -> (usize, &'a str, usize) {
-    let node = ctx.tree.node(heading.id);
+fn heading_content_end<'a>(facts: &'a Facts<'_>, heading: &Heading) -> (usize, &'a str, usize) {
+    let node = facts.tree.node(heading.id);
     let (line, start, end) = if heading.style == HeadingStyle::Setext {
         let line = if heading.last > heading.first {
             heading.last - 1
         } else {
             heading.first
         };
-        let (line_start, line_end) = ctx.source.line_range(line);
+        let (line_start, line_end) = facts.source.line_range(line);
         let start = if line == heading.first {
             node.start
         } else {
             line_start
         };
-        let text = ctx.source.text[start..line_end].trim_end_matches([' ', '\t']);
+        let text = facts.source.text[start..line_end].trim_end_matches([' ', '\t']);
         (line, start, start + text.len())
     } else {
-        let (_, line_end) = ctx.source.line_range(heading.first);
-        let (s, e) = super::common::atx_content(&ctx.source.text[node.start..line_end]);
+        let (_, line_end) = facts.source.line_range(heading.first);
+        let (s, e) = AtxLine::read(&facts.source.text[node.start..line_end]).content;
         (heading.first, node.start + s, node.start + e)
     };
-    (line, &ctx.source.text[start..end], end)
+    (line, &facts.source.text[start..end], end)
 }
 
 impl Rule for Md026 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        let punctuation: Cow<'_, str> = match ctx.option("punctuation") {
+    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
+        let punctuation: Cow<'_, str> = match options.get("punctuation") {
             None => Cow::Borrowed(".,;:!。，；：！"),
             Some(Value::String(written)) => Cow::Borrowed(written),
             Some(other) => Cow::Owned(other.to_string()),
@@ -567,8 +508,8 @@ impl Rule for Md026 {
         if punctuation.is_empty() {
             return;
         }
-        for heading in headings(ctx) {
-            let (line, text, end) = heading_content_end(ctx, heading);
+        for heading in facts.headings() {
+            let (line, text, end) = heading_content_end(facts, heading);
             let kept = text.trim_end_matches(|c| punctuation.contains(c));
             if kept.len() == text.len() || ENTITY_END.is_match(text) || GEMOJI_END.is_match(text) {
                 continue;
@@ -578,7 +519,7 @@ impl Rule for Md026 {
             report
                 .add(line)
                 .detail(format!("Punctuation: '{found}'"))
-                .range(ctx.column_of(end) - length, length)
+                .range(facts.column_of(end) - length, length)
                 .replace(end - found.len(), end, "");
         }
     }
@@ -600,25 +541,25 @@ impl Rule for Md041 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        if front_matter_has_title(ctx) {
+    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
+        if facts.has_title(options.text("front_matter_title")) {
             return;
         }
-        let preamble = ctx.bool_option("allow_preamble", false);
-        let level = ctx.uint_option("level", 1);
+        let preamble = options.bool("allow_preamble", false);
+        let level = options.uint("level", 1);
         let mut untitled = |start: usize| {
-            let line = ctx.source.line_of(start);
-            report.context(line, ctx.masked_line(line), false, false);
+            let line = facts.source.line_of(start);
+            report.context(line, facts.masked_line(line), false, false);
         };
-        let definitions = ctx.tree.definitions.iter().map(|d| d.start);
+        let definitions = facts.tree.definitions.iter().map(|d| d.start);
         let first_definition = definitions.min().filter(|_| !preamble);
-        for (_, node) in ctx.tree.children(0) {
+        for (_, node) in facts.tree.children(0) {
             if first_definition.is_some_and(|start| start < node.start) {
                 break;
             }
-            let html = &ctx.source.text[node.start..node.end];
+            let html = &facts.source.text[node.start..node.end];
             let actual = match node.kind {
-                Kind::HtmlBlock if is_comment_html(html) => continue,
+                Kind::HtmlBlock if is_comment(html) => continue,
                 Kind::Heading { level, .. } => Some(u64::from(level)),
                 Kind::HtmlBlock => heading_tag(html),
                 _ => None,
@@ -639,10 +580,14 @@ impl Rule for Md041 {
 
 static HEADING_ITEM: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(?:[*+?]|\^+|[#%]{1,6}\s+\S.*)$").expect("md043"));
+
 static PREFIXED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([#%]{1,6})\s+(\S.*)$").expect("md043"));
+
 static LOOP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\^+$").expect("md043"));
+
 static NOTHING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:\*|\^+)$").expect("md043"));
+
 const MAX_LOOPS: i64 = 1000;
 
 fn heading_is_expected(actual: &str, expected: &str, match_case: bool) -> bool {
@@ -656,8 +601,7 @@ fn heading_is_expected(actual: &str, expected: &str, match_case: bool) -> bool {
             format!("(?i){}", &e[2])
         };
         return a[1].len() == e[1].len()
-            && super::common::cached_regex(&format!("^(?:{pattern})$"))
-                .is_some_and(|re| re.is_match(&a[2]));
+            && cached_regex(&format!("^(?:{pattern})$")).is_some_and(|re| re.is_match(&a[2]));
     }
     if match_case {
         actual == expected
@@ -670,8 +614,8 @@ impl Rule for Md043 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
     }
-    fn check(&self, ctx: &Context<'_>, report: &mut Report) {
-        let Some(required) = ctx.strings_option("headings") else {
+    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
+        let Some(required) = options.strings("headings") else {
             return;
         };
         let required: Vec<String> = required
@@ -684,7 +628,7 @@ impl Rule for Md043 {
                 }
             })
             .collect();
-        let match_case = ctx.bool_option("match_case", false);
+        let match_case = options.bool("match_case", false);
         let mut i = 0usize;
         let mut loops = MAX_LOOPS;
         let mut fallback = false;
@@ -701,7 +645,7 @@ impl Rule for Md043 {
                 }
             }
         };
-        for heading in headings(ctx) {
+        for heading in facts.headings() {
             let actual = format!(
                 "{} {}",
                 "#".repeat(usize::from(heading.level)),
@@ -758,7 +702,11 @@ impl Rule for Md043 {
             .filter(|h| !NOTHING.is_match(h))
             .collect();
         if !failed && let Some(first) = remaining.first() {
-            report.expected(ctx.source.line_count() - 1, first.as_str(), "[End of file]");
+            report.expected(
+                facts.source.line_count() - 1,
+                first.as_str(),
+                "[End of file]",
+            );
         }
     }
 }
