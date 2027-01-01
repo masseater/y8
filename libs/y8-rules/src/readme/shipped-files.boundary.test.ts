@@ -1,20 +1,10 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
-import type { installAll } from "@r_masseater/vpa";
+import { expect, layer } from "@effect/vitest";
 import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
 import { y8 } from "@r_masseater/y8";
-import { Array as Arr, Effect, ManagedRuntime, Record as Rec, String as Str, pipe } from "effect";
-import { afterAll, expect, test } from "vite-plus/test";
+import { Array as Arr, Effect, Record as Rec, String as Str, pipe } from "effect";
 
 import { readme } from "./index.ts";
-
-type ToolError = Effect.Error<typeof installAll>;
-
-type Needs = Effect.Services<ReturnType<typeof lintFiles>>;
-
-/** @hime5 y8-rules.test.shipped-files.services */
-const services = ManagedRuntime.make(nodeServices);
-
-afterAll(() => services.dispose());
 
 /** @hime5 y8-rules.test.shipped-files.always-shipped */
 const ALWAYS_SHIPPED: readonly string[] = ["COPYING", "LICENSE", "README.ja.md", "package.json"];
@@ -35,10 +25,10 @@ const OTHER_FILES: readonly string[] = [
   "src/a.ts",
 ];
 
-const reportedLinks = (
+const reportedLinks = Effect.fn(function* reportedLinks(
   fields: string,
   targets: readonly string[],
-): Effect.Effect<readonly string[], ToolError, Needs> => {
+) {
   const links = pipe(
     targets,
     Arr.map((target) => `[${target}](${target})`),
@@ -48,77 +38,84 @@ const reportedLinks = (
     `libs/demo/${file}`,
     "",
   ]);
-  return lintFiles(y8(), {
+  const findings = yield* lintFiles(y8(), {
     files: {
       ...files,
       "docs/guide.md": "# Guide\n",
       "libs/demo/README.md": `# demo\n\nDemo does one thing.\n\n${links}\n`,
       "libs/demo/package.json": `{ "name": "demo", ${fields} }`,
     },
-    settings: { extends: [readme()] },
+    settings: readme(),
     selected: ["libs/demo/README.md"],
-  }).pipe(
-    Effect.map((findings) =>
-      pipe(
-        findings,
-        Arr.filter(({ rule }) => rule === "readme/no-unshipped-links"),
-        Arr.map(({ message }) => message),
-      ),
-    ),
+  });
+  return pipe(
+    findings,
+    Arr.filter(({ rule }) => rule === "readme/no-unshipped-links"),
+    Arr.map(({ message }) => message),
   );
-};
+});
 
 const messageFor = (path: string): string =>
   `${path} is not in the npm package, so this link breaks on npmjs.com`;
 
-test.each([
-  { fields: `"files": ["dist", "!dist/**/*.map"]`, shipped: ["dist/a.js"] },
-  { fields: `"files": ["!dist/**/*.map", "dist"]`, shipped: ["dist/a.js", "dist/a.js.map"] },
-  { fields: `"files": ["./dist"]`, shipped: ["dist/a.js", "dist/a.js.map"] },
-  { fields: `"files": ["/dist/"]`, shipped: ["dist/a.js", "dist/a.js.map"] },
-  { fields: `"files": ["docs/*"]`, shipped: ["docs/a.md", "docs/x/b.md"] },
-  { fields: `"files": ["docs/*.md"]`, shipped: ["docs/a.md"] },
-  { fields: `"files": ["*.md"]`, shipped: ["CHANGELOG.md"] },
-  { fields: `"files": ["docs", "!x/"]`, shipped: ["docs/a.md"] },
-  { fields: `"files": ["docs", "!docs/x", "docs/x/b.md"]`, shipped: ["docs/a.md", "docs/x/b.md"] },
-  { fields: `"files": ["src/a.ts", "!src"]`, shipped: ["src/a.ts"] },
-  { fields: `"files": ["docs/a.md/", "docs", "!doc*"]`, shipped: [] },
-  {
-    fields: `"files": ["docs/.gitignore", "docs/x/.gitignore"]`,
-    shipped: ["docs/.gitignore"],
-  },
-  { fields: `"files": ["DOCS", "gone"]`, shipped: [] },
-  {
-    fields: `"files": ["**"]`,
-    shipped: pipe(
-      OTHER_FILES,
-      Arr.filter((file) => file !== "pnpm-lock.yaml" && !Str.endsWith("/.gitignore")(file)),
-    ),
-  },
-  { fields: `"files": "dist"`, shipped: [] },
-  { fields: `"files": [], "bin": "./bin/x.js"`, shipped: ["bin/x.js"] },
-  { fields: `"files": [], "bin": { "demo": "bin/x.js" }`, shipped: ["bin/x.js"] },
-  { fields: `"files": [], "directories": { "bin": "./bin" }`, shipped: ["bin/x.js"] },
-  { fields: `"files": [], "main": "index.js"`, shipped: ["index.js"] },
-  { fields: `"files": [], "main": "./index.js"`, shipped: [] },
-  { fields: `"files": [], "browser": "index.js"`, shipped: ["index.js"] },
-])("a README links only what npm packs: $fields", ({ fields, shipped }) =>
-  Effect.gen(function* packed() {
-    const reported = yield* reportedLinks(fields, [...ALWAYS_SHIPPED, ...OTHER_FILES]);
-
-    expect(reported).toStrictEqual(
-      pipe(
+layer(nodeServices)("files that npm packs", (it) => {
+  it.effect.each([
+    { fields: `"files": ["dist", "!dist/**/*.map"]`, shipped: ["dist/a.js"] },
+    { fields: `"files": ["!dist/**/*.map", "dist"]`, shipped: ["dist/a.js", "dist/a.js.map"] },
+    { fields: `"files": ["./dist"]`, shipped: ["dist/a.js", "dist/a.js.map"] },
+    { fields: `"files": ["/dist/"]`, shipped: ["dist/a.js", "dist/a.js.map"] },
+    { fields: `"files": ["docs/*"]`, shipped: ["docs/a.md", "docs/x/b.md"] },
+    { fields: `"files": ["docs/*.md"]`, shipped: ["docs/a.md"] },
+    { fields: `"files": ["*.md"]`, shipped: ["CHANGELOG.md"] },
+    { fields: `"files": ["docs", "!x/"]`, shipped: ["docs/a.md"] },
+    {
+      fields: `"files": ["docs", "!docs/x", "docs/x/b.md"]`,
+      shipped: ["docs/a.md", "docs/x/b.md"],
+    },
+    { fields: `"files": ["src/a.ts", "!src"]`, shipped: ["src/a.ts"] },
+    { fields: `"files": ["docs/a.md/", "docs", "!doc*"]`, shipped: [] },
+    {
+      fields: `"files": ["docs/.gitignore", "docs/x/.gitignore"]`,
+      shipped: ["docs/.gitignore"],
+    },
+    { fields: `"files": ["DOCS", "gone"]`, shipped: [] },
+    {
+      fields: `"files": ["**"]`,
+      shipped: pipe(
         OTHER_FILES,
-        Arr.filter((file) => !Arr.contains(shipped, file)),
-        Arr.map((file) => messageFor(`libs/demo/${file}`)),
+        Arr.filter((file) => file !== "pnpm-lock.yaml" && !Str.endsWith("/.gitignore")(file)),
       ),
-    );
-  }).pipe(services.runPromise),
-);
+    },
+    { fields: `"files": "dist"`, shipped: [] },
+    { fields: `"files": [], "bin": "./bin/x.js"`, shipped: ["bin/x.js"] },
+    { fields: `"files": [], "bin": { "demo": "bin/x.js" }`, shipped: ["bin/x.js"] },
+    { fields: `"files": [], "directories": { "bin": "./bin" }`, shipped: ["bin/x.js"] },
+    { fields: `"files": [], "main": "index.js"`, shipped: ["index.js"] },
+    { fields: `"files": [], "main": "./index.js"`, shipped: [] },
+    { fields: `"files": [], "browser": "index.js"`, shipped: ["index.js"] },
+  ])("a README links only what npm packs: $fields", ({ fields, shipped }) =>
+    Effect.gen(function* packed() {
+      const reported = yield* reportedLinks(fields, [...ALWAYS_SHIPPED, ...OTHER_FILES]);
 
-test("a directory is in the package when a file in it is, and nothing outside the package is", () =>
-  Effect.gen(function* directories() {
-    const reported = yield* reportedLinks(`"files": ["docs/x"]`, ["docs", "src", "../../docs"]);
+      expect(reported).toStrictEqual(
+        pipe(
+          OTHER_FILES,
+          Arr.filter((file) => !Arr.contains(shipped, file)),
+          Arr.map((file) => messageFor(`libs/demo/${file}`)),
+        ),
+      );
+    }),
+  );
+});
 
-    expect(reported).toStrictEqual([messageFor("libs/demo/src"), messageFor("docs")]);
-  }).pipe(services.runPromise));
+layer(nodeServices)("directories that npm packs", (it) => {
+  it.effect(
+    "a directory is in the package when a file in it is, and nothing outside the package is",
+    () =>
+      Effect.gen(function* directories() {
+        const reported = yield* reportedLinks(`"files": ["docs/x"]`, ["docs", "src", "../../docs"]);
+
+        expect(reported).toStrictEqual([messageFor("libs/demo/src"), messageFor("docs")]);
+      }),
+  );
+});
