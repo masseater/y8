@@ -1,7 +1,7 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
 import { y8 } from "@r_masseater/y8";
-import { Array as Arr, Effect, ManagedRuntime } from "effect";
+import { Array as Arr, Effect, ManagedRuntime, Option, String as Str, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
 import { documents } from "./index.ts";
@@ -96,5 +96,73 @@ test.each([
     const found = yield* messagesIn(text);
 
     expect(found).toStrictEqual([]);
+  }).pipe(services.runPromise),
+);
+
+const corrected = (
+  text: string,
+): Effect.Effect<
+  readonly string[],
+  Effect.Error<ReturnType<typeof lintFiles>>,
+  Effect.Services<ReturnType<typeof lintFiles>>
+> =>
+  lintFiles(y8(), {
+    files: { "a.md": text },
+    settings: { extends: [documents()], rules: { "docs/link-target-exists": "off" } },
+  }).pipe(
+    Effect.map(
+      Arr.map(({ fix }) =>
+        pipe(
+          Option.fromUndefinedOr(fix),
+          Option.match({
+            onNone: () => text,
+            onSome: ({ start, end, text: put }) =>
+              `${Str.takeLeft(start)(text)}${put}${Str.slice(end)(text)}`,
+          }),
+        ),
+      ),
+    ),
+  );
+
+test.each([
+  { text: String.raw`[a](docs\b.md)`, fixed: "[a](docs/b.md)" },
+  { text: String.raw`[a](<docs\b c.md>)`, fixed: "[a](<docs/b c.md>)" },
+  { text: String.raw`[a]( docs\b.md )`, fixed: "[a]( docs/b.md )" },
+  { text: String.raw`[a](docs\b.md "docs\b.md")`, fixed: String.raw`[a](docs/b.md "docs\b.md")` },
+  { text: String.raw`日本 [語😀](資料\b.md) 後`, fixed: "日本 [語😀](資料/b.md) 後" },
+  { text: String.raw`![](docs\b.png)`, fixed: "![](docs/b.png)" },
+  { text: String.raw`[](docs\b.md)`, fixed: "[](docs/b.md)" },
+  { text: String.raw`[a ](docs\b.md)`, fixed: "[a ](docs/b.md)" },
+  { text: String.raw`[a\]](docs\b.md)`, fixed: String.raw`[a\]](docs/b.md)` },
+])("docs/link-forward-slash corrects the destination only: $text", ({ text, fixed }) =>
+  Effect.gen(function* slashes() {
+    const found = yield* corrected(text);
+
+    expect(found).toStrictEqual([fixed]);
+  }).pipe(services.runPromise),
+);
+
+test("docs/link-forward-slash corrects an image and the link around it apart", () =>
+  Effect.gen(function* nested() {
+    const found = yield* corrected(String.raw`[![x](a\b.png)](docs\c.md)`);
+
+    expect(pipe(found, Arr.sortBy(Str.Order))).toStrictEqual([
+      String.raw`[![x](a/b.png)](docs\c.md)`,
+      String.raw`[![x](a\b.png)](docs/c.md)`,
+    ]);
+  }).pipe(services.runPromise));
+
+test.each([
+  { name: "a reference link", text: "[c][r]\n\n[r]: docs\\b.md" },
+  {
+    name: "a reference link named like its target",
+    text: "[c][docs\\b.md]\n\n[docs\\b.md]: docs\\b.md",
+  },
+  { name: "an escaped backslash", text: String.raw`[a](docs\\b.md "docs\b.md")` },
+])("docs/link-forward-slash reports $name without a correction", ({ text }) =>
+  Effect.gen(function* unfixed() {
+    const found = yield* corrected(text);
+
+    expect(found).toStrictEqual([text]);
   }).pipe(services.runPromise),
 );

@@ -18,14 +18,14 @@ Two rules treat footnotes differently from markdownlint: `markdownlint/MD052` al
 
 ## `docs/*`, on for every file
 
-| Rule                      | Reports                                                                                    | Options                                                                                  |
-| ------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| `docs/link-target-exists` | a relative link or image whose target is not a file git lists                              |                                                                                          |
-| `docs/link-forward-slash` | a link path with `\`                                                                       |                                                                                          |
-| `docs/source-reference`   | a `github:` link with a line anchor such as `#L10`, or an `npm:` link with a version range |                                                                                          |
-| `docs/no-local-path`      | a line with a path inside a home directory under `/home`, `/Users` or `C:\Users`           |                                                                                          |
-| `docs/no-email`           | an email address, but not a name that ends with a file extension such as `.png`            | `allow`: addresses in any letter case, default `git@github.com`, `noreply@anthropic.com` |
-| `docs/no-placeholder`     | `TODO`, `FIXME`, `TBD`, `WIP`, or `coming soon` in any letter case, in prose outside code  |                                                                                          |
+| Rule                      | Reports                                                                                              | Options                                                                                  |
+| ------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `docs/link-target-exists` | a relative link or image whose target is not a file git lists                                        |                                                                                          |
+| `docs/link-forward-slash` | a link path with `\`; `--fix` corrects it except in a reference link or next to an escaped character |                                                                                          |
+| `docs/source-reference`   | a `github:` link with a line anchor such as `#L10`, or an `npm:` link with a version range           |                                                                                          |
+| `docs/no-local-path`      | a line with a path inside a home directory under `/home`, `/Users` or `C:\Users`                     |                                                                                          |
+| `docs/no-email`           | an email address, but not a name that ends with a file extension such as `.png`                      | `allow`: addresses in any letter case, default `git@github.com`, `noreply@anthropic.com` |
+| `docs/no-placeholder`     | `TODO`, `FIXME`, `TBD`, `WIP`, or `coming soon` in any letter case, in prose outside code            |                                                                                          |
 
 `recommended({ emails })` sets `allow` of `docs/no-email` to `emails`, replacing the defaults.
 

@@ -22,6 +22,8 @@ type Rule = Parameters<typeof defineRule>[0];
 
 type RuleContext = Parameters<Parameters<typeof defineRule>[0]["create"]>[0];
 
+type Fix = NonNullable<Parameters<RuleContext["report"]>[0]["fix"]>;
+
 /** @hime5 y8-rules.general-rules.backslash */
 const BACKSLASH = "\\";
 
@@ -103,6 +105,12 @@ const FILE_EXTENSIONS: ReadonlySet<string> = new Set([
   "yaml",
   "yml",
 ]);
+
+/** @hime5 y8-rules.general-rules.link-destination-start */
+const LINK_DESTINATION_START = /^(?:!?\[)?[ \t\n]*\]\([ \t\n]*<?/u;
+
+/** @hime5 y8-rules.general-rules.utf8 */
+const UTF8 = new TextEncoder();
 
 /** @hime5 y8-rules.general-rules.placeholder-words */
 const PLACEHOLDER_WORDS: ReadonlySet<string> = new Set(["TODO", "FIXME", "TBD", "WIP"]);
@@ -352,15 +360,32 @@ export const sourceReference: Rule = defineRule({
 const hasBackslash = (node: MarkdownNode): boolean =>
   pipe(internalDestinationOf(node), Option.exists(Str.includes(BACKSLASH)));
 
-const forwardSlashed = (node: MarkdownNode, written: string): Option.Option<string> =>
+const byteLength = (text: string): number => UTF8.encode(text).length;
+
+const textEndOf = (node: MarkdownNode): number =>
   pipe(
-    internalDestinationOf(node),
-    Option.map((destination) => `](${destination}`),
-    Option.filter((target) => Str.includes(target)(written)),
-    Option.map((target) =>
-      Arr.join(Str.split(target)(written), Str.replaceAll(BACKSLASH, SLASH)(target)),
-    ),
+    Arr.last(node.children),
+    Option.match({
+      onNone: () => node.start,
+      onSome: ({ end }) => end,
+    }),
   );
+
+const forwardSlashed = (context: RuleContext, node: MarkdownNode): Option.Option<Fix> => {
+  const textEnd = textEndOf(node);
+  const rest = textFrom(context, node, textEnd);
+  return Option.gen(function* fix() {
+    const destination = yield* internalDestinationOf(node);
+    const [opening] = yield* Str.match(LINK_DESTINATION_START)(rest);
+    yield* Option.liftPredicate(rest, Str.startsWith(destination, opening.length));
+    const start = textEnd + byteLength(opening);
+    return {
+      start,
+      end: start + byteLength(destination),
+      text: Str.replaceAll(BACKSLASH, SLASH)(destination),
+    };
+  });
+};
 
 /** @hime5 y8-rules.general-rules.link-forward-slash */
 export const linkForwardSlash: Rule = defineRule({
@@ -369,12 +394,9 @@ export const linkForwardSlash: Rule = defineRule({
     document: (): void => {
       for (const node of pipe(linksOf(context), Arr.filter(hasBackslash))) {
         const message = String.raw`Use / instead of \ in link paths`;
-        const { start, end } = node;
-        const written = context.textOf(node);
         const fix = pipe(
-          forwardSlashed(node, written),
-          Option.map((text) => ({ fix: { start, end, text } })),
-          Option.getOrElse(() => ({})),
+          forwardSlashed(context, node),
+          Option.match({ onNone: () => ({}), onSome: (edit) => ({ fix: edit }) }),
         );
         context.report({ node, message, ...fix });
       }
