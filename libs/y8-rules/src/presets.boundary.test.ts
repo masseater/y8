@@ -181,7 +181,13 @@ layer(nodeServices)("images above and in the opening of a README", (it) => {
     MARKDOWN_LOGO,
     `[${MARKDOWN_LOGO}](https://example.com) ${MARKDOWN_LOGO}`,
     `${MARKDOWN_LOGO} | ${MARKDOWN_LOGO}`,
+    `${MARKDOWN_LOGO} &nbsp; ${MARKDOWN_LOGO}`,
     `${MARKDOWN_LOGO}\\\n${MARKDOWN_LOGO}`,
+    "![**demo** `logo`](logo.svg)",
+    `${HTML_LOGO} ${HTML_LOGO}`,
+    `<a href="https://example.com">${HTML_LOGO}</a>`,
+    `<p align="center">\n  ${HTML_LOGO}\n</p>`,
+    `<picture>\n  <source srcset="dark.svg">\n  ${HTML_LOGO}\n</picture>`,
   ])("images above the title leave the title and the summary in place: %s", (images) =>
     Effect.gen(function* imagesAboveTitle() {
       const errors = yield* titleAndSummaryErrors(`${images}\n\n# @scope/demo\n\n${BODY}`);
@@ -198,9 +204,13 @@ layer(nodeServices)("images above and in the opening of a README", (it) => {
       const aboveTitle = yield* titleAndSummaryErrors(
         `Some text ${MARKDOWN_LOGO} here.\n\n# @scope/demo\n\n${BODY}`,
       );
+      const inHtml = yield* titleAndSummaryErrors(
+        `<p>\n  ${HTML_LOGO} Some text.\n</p>\n\n# @scope/demo\n\n${BODY}`,
+      );
 
       expect(underTitle).toStrictEqual([]);
       expect(aboveTitle).toStrictEqual(["README.md:1 readme/title"]);
+      expect(inHtml).toStrictEqual(["README.md:1 readme/title"]);
     }),
   );
 });
