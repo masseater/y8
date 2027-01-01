@@ -37,6 +37,7 @@ pub fn described() -> Vec<Meta> {
             name: Cow::Borrowed(id),
             description: Cow::Borrowed(name),
             reads_other_files: true,
+            extensions: &[],
             options: Options::of::<NoOptions>(),
         })
         .collect()
