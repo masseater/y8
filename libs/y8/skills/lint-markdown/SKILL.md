@@ -114,7 +114,7 @@ No comment in a document stops a finding, not even `<!-- markdownlint-disable --
 `y8` with no arguments lints the files `git ls-files -co --exclude-standard` lists that end in `.md`: tracked and untracked files that `.gitignore` does not exclude, in every directory.
 Arguments narrow the files: `vp run y8 docs/`. An argument that matches none of them fails the run.
 The directory must be inside a git work tree.
-The findings of each file are remembered in `node_modules/.cache/y8` until the file, the rules that apply to it or the versions change, and there is no setting to turn that off.
+The findings of each file are remembered in `node_modules/.cache/y8` until the file, the rules that apply to it, the versions or what those rules looked at in other files change, and there is no setting to turn that off.
 
 ### Check agent files with agnix
 

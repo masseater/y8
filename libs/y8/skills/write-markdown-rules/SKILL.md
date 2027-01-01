@@ -108,6 +108,7 @@ In `plainText` a line break inside a paragraph is a space.
 
 `detail` adds text that the command prints in brackets after the message.
 A rule has no severity: it is on as `"error"` or off.
+A rule that throws ends the check with its id, the file and the error.
 
 When only one correction is possible, add `fix: { start, end, text }`, and `vp run y8 --fix` replaces that part of the file with `text`.
 `start` and `end` are byte offsets like those of a node, and equal offsets insert.
@@ -218,9 +219,16 @@ A rule runs when `rules` or an extended config gives it `"error"`.
 
 ### MEDIUM: reading other files without `readsOtherFiles`
 
-y8 remembers the findings of a file until the file or its rules change.
-A rule that reads `manifest` or calls `exists`, `filesUnder`, `readText` or `manifestOf` must set `meta: { description, readsOtherFiles: true }`, so that y8 runs it again when those files change.
+A rule that reads `manifest` or calls `exists`, `filesUnder`, `readText` or `manifestOf` must set `meta: { description, readsOtherFiles: true }`.
 Without it, y8 fails and names the rule.
+
+y8 remembers the findings of a file until the file, its rules or what the rules looked at through these members change.
+`filesUnder(dir)` looks at the whole directory, so a rule that calls `filesUnder("")` runs again after any file appears or goes away.
+
+### HIGH: reading a file without the context
+
+A rule that takes a file from `node:fs`, or an answer from the environment or the clock, gets its old findings back after that changes, because y8 only sees what goes through the context.
+Use `readText`, `exists`, `filesUnder` and `manifestOf`.
 
 ## Completion
 
