@@ -93,6 +93,26 @@ test.each([
     found: ["skills/read-files/SKILL.md:7:9 agnix/CC-SK-035"],
   },
   {
+    name: "a code block of a skill that nothing closes",
+    files: {
+      "skills/read-files/SKILL.md": skillOf({
+        frontmatter: NAMED,
+        body: "# Read files\n\n```sh\ncat notes.md\n",
+      }),
+    },
+    found: ["skills/read-files/SKILL.md:8:1 agnix/AS-028"],
+  },
+  {
+    name: "a code block of a skill that shows a shorter fence",
+    files: {
+      "skills/read-files/SKILL.md": skillOf({
+        frontmatter: NAMED,
+        body: "# Read files\n\n````markdown\n```sh\n````\n",
+      }),
+    },
+    found: [],
+  },
+  {
     name: "an imported file that does not exist",
     files: { "AGENTS.md": "# A\n\n@docs/none.md\n" },
     found: ["AGENTS.md:3:1 agnix/REF-001"],
