@@ -32,22 +32,25 @@ impl Rule for Md052 {
         let shortcuts = data.shortcuts.iter().filter(|(label, _)| {
             shortcut_syntax || data.undefined_footnotes.contains(label.as_str())
         });
-        for (label, usages) in data.references.iter().chain(shortcuts) {
-            if data.definitions.contains_key(label) || ignored.contains(label) {
-                continue;
-            }
-            for usage in usages {
-                let line = facts.source.line_of(usage.start);
-                let line_end = facts.source.line_range(line).1;
-                let context = &facts.source.text[usage.start..usage.end.min(line_end)];
-                report
-                    .add(line)
-                    .detail(format!(
-                        "Missing link or image reference definition: \"{label}\""
-                    ))
-                    .context(context)
-                    .range(facts.column_of(usage.start), utf16_len(context));
-            }
+        let mut missing: Vec<_> = data
+            .references
+            .iter()
+            .chain(shortcuts)
+            .filter(|(label, _)| !data.definitions.contains_key(*label) && !ignored.contains(label))
+            .flat_map(|(label, usages)| usages.iter().map(move |usage| (usage, label)))
+            .collect();
+        missing.sort_by_key(|(usage, _)| (usage.start, usage.end));
+        for (usage, label) in missing {
+            let line = facts.source.line_of(usage.start);
+            let line_end = facts.source.line_range(line).1;
+            let context = &facts.source.text[usage.start..usage.end.min(line_end)];
+            report
+                .add(line)
+                .detail(format!(
+                    "Missing link or image reference definition: \"{label}\""
+                ))
+                .context(context)
+                .range(facts.column_of(usage.start), utf16_len(context));
         }
     }
 }

@@ -106,8 +106,34 @@ mod tests {
     use serde_json::json;
     use vpa_lintframe::Call;
 
-    use super::described;
-    use crate::apply_fixes::{calls, defaults, fixed, found};
+    use super::{Asked, Markdownlint, described};
+    use crate::apply_fixes::{calls, defaults, file, fixed, found};
+    use crate::facts::Facts;
+    use crate::rule::{Options, Report, Rule, RuleMeta, rule};
+
+    rule!(Panics, "panics", "Panics after a finding");
+
+    impl Rule for Panics {
+        fn meta(&self) -> &'static RuleMeta {
+            &Self::META
+        }
+        fn check(&self, _: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+            report.add(1);
+            report.add(2);
+            panic!("a rule that panics");
+        }
+    }
+
+    rule!(LastLine, "last-line", "Reports the last line");
+
+    impl Rule for LastLine {
+        fn meta(&self) -> &'static RuleMeta {
+            &Self::META
+        }
+        fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+            report.add(facts.source.line_count() - 1);
+        }
+    }
 
     fn every_rule() -> Vec<Call> {
         let rules = described();
@@ -122,6 +148,47 @@ mod tests {
             fixed(&every_rule(), &format!("{quotes}a \n\n\nb\n")),
             Some(format!("{quotes}a\n\nb\n"))
         );
+    }
+
+    #[test]
+    fn a_rule_that_panics_is_reported_and_the_other_rules_still_run() {
+        let rules: [&'static dyn Rule; 3] = [&LastLine, &Panics, &LastLine];
+        let asked = rules
+            .into_iter()
+            .enumerate()
+            .map(|(call, rule)| Asked {
+                call,
+                rule,
+                options: json!({}),
+            })
+            .collect();
+        let found: Vec<_> = Markdownlint { asked }
+            .check(&file("---\na: 1\n---\n# A\n\nb"))
+            .into_iter()
+            .map(|(call, finding)| (call, finding.line, finding.message))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (
+                    1,
+                    Some(4),
+                    "Panics after a finding [This rule threw an exception]".to_owned()
+                ),
+                (0, Some(6), "Reports the last line".to_owned()),
+                (2, Some(6), "Reports the last line".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn undefined_references_are_reported_from_left_to_right() {
+        let found = found(
+            &calls(&[("MD052", json!({}))]),
+            "[a][] ![b][] [c][c] [^d] [e][f] [g][] [a][]\n",
+        );
+        let columns: Vec<_> = found[0].iter().filter_map(|one| one.column).collect();
+        assert_eq!(columns, [1, 7, 14, 21, 26, 33, 39]);
     }
 
     #[test]

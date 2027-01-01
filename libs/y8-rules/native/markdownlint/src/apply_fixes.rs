@@ -28,11 +28,13 @@ pub fn defaults(names: &[&str]) -> Vec<Call> {
     calls(&rules)
 }
 
+pub fn file(text: &str) -> File {
+    serde_json::from_value(json!({ "path": "a.md", "text": text })).expect("the file decodes")
+}
+
 pub fn found(calls: &[Call], text: &str) -> Vec<Vec<Finding>> {
-    let file: File =
-        serde_json::from_value(json!({ "path": "a.md", "text": text })).expect("the file decodes");
     let mut findings: Vec<Vec<Finding>> = calls.iter().map(|_| Vec::new()).collect();
-    for (call, finding) in Markdownlint::new(calls).check(&file) {
+    for (call, finding) in Markdownlint::new(calls).check(&file(text)) {
         findings[call].push(finding);
     }
     findings
