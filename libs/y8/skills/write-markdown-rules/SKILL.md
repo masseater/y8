@@ -77,6 +77,7 @@ Node types: `document`, `paragraph`, `heading`, `blockQuote`, `codeBlock`, `html
 | ----------------------------------------- | -------------------------------------------------- |
 | `heading`                                 | `level` (1 to 6), `setext`                         |
 | `codeBlock`                               | `fenced`, `info`                                   |
+| `text`, `code`                            | `text`: without Markdown syntax, entities decoded  |
 | `list`                                    | `ordered`, and `start` for an ordered list         |
 | `link`, `image`                           | `link` (the kind), `destination`, `title`, `label` |
 | `footnoteDefinition`, `footnoteReference` | `label`                                            |
@@ -89,6 +90,7 @@ Node types: `document`, `paragraph`, `heading`, `blockQuote`, `codeBlock`, `html
 
 `node.start` and `node.end` are UTF-8 byte offsets into the file, not string indexes.
 Use `context.textOf(node)` for the node's source and `headingOf(context)(node).text` or `plainText(context)(node)` for its text without Markdown syntax.
+In `plainText` a line break inside a paragraph is a space.
 `context.positionOf(offset)` turns a byte offset into a line and a UTF-16 column, both from 1.
 
 ### Report a finding

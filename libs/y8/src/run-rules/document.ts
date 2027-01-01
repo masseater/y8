@@ -81,8 +81,18 @@ const listData = ({ first, second }: Fields): Data => ({
   ),
 });
 
-const dataOf = (fields: Fields): Data =>
+const textIn = ({ view, first }: Fields, source: () => string): string =>
+  pipe(
+    Option.liftPredicate(first, (place) => place !== NONE),
+    Option.match({
+      onNone: source,
+      onSome: (place) => view.stringAt(place - NEXT),
+    }),
+  );
+
+const dataOf = (fields: Fields, source: () => string): Data =>
   Match.value(fields.type).pipe(
+    Match.whenOr("text", "code", (): Data => ({ text: textIn(fields, source) })),
     Match.when("heading", (): Data => ({ level: fields.first, setext: fields.second === SET })),
     Match.when("codeBlock", (): Data => ({
       fenced: fields.first === SET,
@@ -128,19 +138,19 @@ const parentOf = (tree: Tree, id: number): MarkdownNode | undefined =>
 const nodeOf = (tree: Tree, view: SourceView, id: number): MarkdownNode => {
   const type = tree.typeAt(id);
   const children = once(() => childrenOf(tree, id));
+  const start = tree.field(id, FIELD.start);
+  const end = tree.field(id, FIELD.end);
   const data = once(() =>
-    dataOf({
-      view,
-      type,
-      first: tree.field(id, FIELD.first),
-      second: tree.field(id, FIELD.second),
-    }),
+    dataOf(
+      { view, type, first: tree.field(id, FIELD.first), second: tree.field(id, FIELD.second) },
+      () => view.slice(start, end),
+    ),
   );
   return {
     type,
     id,
-    start: tree.field(id, FIELD.start),
-    end: tree.field(id, FIELD.end),
+    start,
+    end,
     get parent(): MarkdownNode | undefined {
       return parentOf(tree, id);
     },
