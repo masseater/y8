@@ -8,18 +8,8 @@ use super::lists::{content_of, lists};
 use super::move_block::move_block;
 use y8_core::{Context, Kind, LineSet, Report, Rule, RuleMeta, Spans, Tag};
 
-rule!(
-    Md027,
-    ["MD027", "no-multiple-space-blockquote"],
-    "Multiple spaces after blockquote symbol",
-    ["blockquote", "whitespace", "indentation"]
-);
-rule!(
-    Md028,
-    ["MD028", "no-blanks-blockquote"],
-    "Blank line inside blockquote",
-    ["blockquote", "whitespace"]
-);
+rule!(Md027, "MD027", "Multiple spaces after blockquote symbol");
+rule!(Md028, "MD028", "Blank line inside blockquote");
 
 fn verbatim_lines(ctx: &Context<'_>) -> LineSet {
     let mut lines = LineSet::new(ctx.source);
@@ -159,6 +149,28 @@ impl Rule for Md028 {
                     report.add(line);
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::apply_fixes::{defaults, fixed};
+
+    #[test]
+    fn a_fix_moves_an_indented_block_with_all_its_lines() {
+        for (written, expected) in [
+            (">  - a\n>\n>        code\n", "> - a\n>\n>       code\n"),
+            (
+                ">  ```\n>    a\n> b\n>  ```\n",
+                "> ```\n>   a\n> b\n> ```\n",
+            ),
+        ] {
+            assert_eq!(
+                fixed(&defaults(&["MD027"]), written).as_deref(),
+                Some(expected),
+                "{written:?}"
+            );
         }
     }
 }

@@ -5,30 +5,10 @@ use super::common::{blank_line_above, blank_line_below};
 use super::headings::{content_start, rule};
 use y8_core::{Context, Edit, Report, Row, Rule, RuleMeta, Table, Tag, after_quotes};
 
-rule!(
-    Md055,
-    ["MD055", "table-pipe-style"],
-    "Table pipe style",
-    ["table"]
-);
-rule!(
-    Md056,
-    ["MD056", "table-column-count"],
-    "Table column count",
-    ["table"]
-);
-rule!(
-    Md058,
-    ["MD058", "blanks-around-tables"],
-    "Tables should be surrounded by blank lines",
-    ["table"]
-);
-rule!(
-    Md060,
-    ["MD060", "table-column-style"],
-    "Table column style",
-    ["table"]
-);
+rule!(Md055, "MD055", "Table pipe style");
+rule!(Md056, "MD056", "Table column count");
+rule!(Md058, "MD058", "Tables should be surrounded by blank lines");
+rule!(Md060, "MD060", "Table column style");
 
 const fn is_ws(byte: u8) -> bool {
     byte == b' ' || byte == b'\t'

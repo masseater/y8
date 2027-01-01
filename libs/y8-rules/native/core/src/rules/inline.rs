@@ -10,67 +10,21 @@ use super::headings::rule;
 use y8_core::utf16_len;
 use y8_core::{Context, HtmlTag, Kind, Kinds, LinkKind, Report, Rule, RuleMeta, Spans, Tag, Tree};
 
-rule!(Md033, ["MD033", "no-inline-html"], "Inline HTML", ["html"]);
-rule!(
-    Md034,
-    ["MD034", "no-bare-urls"],
-    "Bare URL used",
-    ["links", "url"]
-);
-rule!(
-    Md035,
-    ["MD035", "hr-style"],
-    "Horizontal rule style",
-    ["hr"]
-);
-rule!(
-    Md036,
-    ["MD036", "no-emphasis-as-heading"],
-    "Emphasis used instead of a heading",
-    ["headings", "emphasis"]
-);
-rule!(
-    Md037,
-    ["MD037", "no-space-in-emphasis"],
-    "Spaces inside emphasis markers",
-    ["whitespace", "emphasis"]
-);
-rule!(
-    Md038,
-    ["MD038", "no-space-in-code"],
-    "Spaces inside code span elements",
-    ["whitespace", "code"]
-);
-rule!(
-    Md039,
-    ["MD039", "no-space-in-links"],
-    "Spaces inside link text",
-    ["whitespace", "links"]
-);
-rule!(
-    Md042,
-    ["MD042", "no-empty-links"],
-    "No empty links",
-    ["links"]
-);
+rule!(Md033, "MD033", "Inline HTML");
+rule!(Md034, "MD034", "Bare URL used");
+rule!(Md035, "MD035", "Horizontal rule style");
+rule!(Md036, "MD036", "Emphasis used instead of a heading");
+rule!(Md037, "MD037", "Spaces inside emphasis markers");
+rule!(Md038, "MD038", "Spaces inside code span elements");
+rule!(Md039, "MD039", "Spaces inside link text");
+rule!(Md042, "MD042", "No empty links");
 rule!(
     Md045,
-    ["MD045", "no-alt-text"],
-    "Images should have alternate text (alt text)",
-    ["accessibility", "images"]
+    "MD045",
+    "Images should have alternate text (alt text)"
 );
-rule!(
-    Md049,
-    ["MD049", "emphasis-style"],
-    "Emphasis style",
-    ["emphasis"]
-);
-rule!(
-    Md050,
-    ["MD050", "strong-style"],
-    "Strong style",
-    ["emphasis"]
-);
+rule!(Md049, "MD049", "Emphasis style");
+rule!(Md050, "MD050", "Strong style");
 
 fn after_name(
     text: &str,

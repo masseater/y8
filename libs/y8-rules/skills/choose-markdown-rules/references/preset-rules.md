@@ -18,14 +18,14 @@ Two rules treat footnotes differently from markdownlint: `markdownlint/MD052` al
 
 ## `docs/*`, on for every file
 
-| Rule                      | Reports                                                                                    | Options                                                                          |
-| ------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| `docs/link-target-exists` | a relative link or image whose target is not a file git lists                              |                                                                                  |
-| `docs/link-forward-slash` | a link path with `\`                                                                       |                                                                                  |
-| `docs/source-reference`   | a `github:` link with a line anchor such as `#L10`, or an `npm:` link with a version range |                                                                                  |
-| `docs/no-local-path`      | a line with a path inside a home directory under `/home`, `/Users` or `C:\Users`           |                                                                                  |
-| `docs/no-email`           | an email address                                                                           | `allow`: lower-case addresses, default `git@github.com`, `noreply@anthropic.com` |
-| `docs/no-placeholder`     | `TODO`, `FIXME`, `TBD`, `WIP`, or `coming soon` in any letter case, in prose outside code  |                                                                                  |
+| Rule                      | Reports                                                                                              | Options                                                                                  |
+| ------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `docs/link-target-exists` | a relative link or image whose target is not a file git lists                                        |                                                                                          |
+| `docs/link-forward-slash` | a link path with `\`; `--fix` corrects it except in a reference link or next to an escaped character |                                                                                          |
+| `docs/source-reference`   | a `github:` link with a line anchor such as `#L10`, or an `npm:` link with a version range           |                                                                                          |
+| `docs/no-local-path`      | a line with a path inside a home directory under `/home`, `/Users` or `C:\Users`                     |                                                                                          |
+| `docs/no-email`           | an email address, but not a name that ends with a file extension such as `.png`                      | `allow`: addresses in any letter case, default `git@github.com`, `noreply@anthropic.com` |
+| `docs/no-placeholder`     | `TODO`, `FIXME`, `TBD`, `WIP`, or `coming soon` in any letter case, in prose outside code            |                                                                                          |
 
 `recommended({ emails })` sets `allow` of `docs/no-email` to `emails`, replacing the defaults.
 
@@ -37,7 +37,7 @@ Two rules treat footnotes differently from markdownlint: `markdownlint/MD052` al
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------- |
 | `readme/title`                  | no level 1 title first, or, when published, a title other than the package name                                      |                        |
 | `readme/summary`                | the first block after the title, past badges, images and quotes, is not a paragraph of at most `sentences` sentences | `sentences`, default 2 |
-| `readme/usage`                  | a published README with no code block and no link to docs                                                            |                        |
+| `readme/usage`                  | a published README with no code block and no link whose text or URL has a word such as docs, documentation or guide  |                        |
 | `readme/agent-skills`           | a published package with `skills/**/SKILL.md` whose README has no code that turns its `skills` on in `permissions`   |                        |
 | `readme/api-section`            | a heading such as API, Options, Configuration, Reference                                                             |                        |
 | `readme/length`                 | more than `max` lines                                                                                                | `max`, default 150     |

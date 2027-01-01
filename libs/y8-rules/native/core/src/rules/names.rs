@@ -7,9 +7,8 @@ use y8_core::{Context, Kind, LinkKind, Report, Rule, RuleMeta, Spans, Tag};
 
 rule!(
     Md044,
-    ["MD044", "proper-names"],
-    "Proper names should have the correct capitalization",
-    ["spelling"]
+    "MD044",
+    "Proper names should have the correct capitalization"
 );
 
 fn push_lines(

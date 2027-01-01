@@ -47,8 +47,17 @@ const ONE = 1;
 /** @hime5 y8-rules.readme-rules.separator */
 const SEPARATOR = "/";
 
-/** @hime5 y8-rules.readme-rules.docs-keywords */
-const DOCS_KEYWORDS = ["doc", "guide", "ドキュメント"] as const;
+/** @hime5 y8-rules.readme-rules.docs-words */
+const DOCS_WORDS: ReadonlySet<string> = new Set(["guide", "guides", "documentation"]);
+
+/** @hime5 y8-rules.readme-rules.docs-word-endings */
+const DOCS_WORD_ENDINGS = ["doc", "docs"] as const;
+
+/** @hime5 y8-rules.readme-rules.japanese-docs-word */
+const JAPANESE_DOCS_WORD = "ドキュメント";
+
+/** @hime5 y8-rules.readme-rules.between-words */
+const BETWEEN_WORDS = /[^a-z\d]+/u;
 
 /** @hime5 y8-rules.readme-rules.skill-file */
 const SKILL_FILE = "SKILL.md";
@@ -71,13 +80,16 @@ const PROJECT_DOC_HEADINGS = new Set([
 /** @hime5 y8-rules.readme-rules.project-doc-prefixes */
 const PROJECT_DOC_PREFIXES = ["contribut", "コントリビュー"] as const;
 
-const hasDocsKeyword = (text: string): boolean => {
-  const lower = Str.toLowerCase(text);
-  return pipe(
-    DOCS_KEYWORDS,
-    Arr.some((keyword) => Str.includes(keyword)(lower)),
+const isDocsWord = (word: string): boolean =>
+  DOCS_WORDS.has(word) ||
+  pipe(
+    DOCS_WORD_ENDINGS,
+    Arr.some((ending) => Str.endsWith(ending)(word)),
   );
-};
+
+const namesDocs = (text: string): boolean =>
+  Str.includes(JAPANESE_DOCS_WORD)(text) ||
+  pipe(Str.split(Str.toLowerCase(text), BETWEEN_WORDS), Arr.some(isDocsWord));
 
 const isProjectDocsHeading = (text: string): boolean => {
   const lower = Str.toLowerCase(text);
@@ -154,9 +166,7 @@ const isDocsLink =
     node.type === tag().link &&
     pipe(
       externalDestinationOf(node),
-      Option.exists(
-        (destination) => hasDocsKeyword(destination) || hasDocsKeyword(plainText(context)(node)),
-      ),
+      Option.exists((destination) => namesDocs(destination) || namesDocs(plainText(context)(node))),
     );
 
 /** @hime5 y8-rules.readme-rules.readme-usage */
