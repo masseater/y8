@@ -2,6 +2,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use agnix_core::{
     Diagnostic, FileType, LintConfig, ValidatorRegistry, normalize_line_endings, validate_content,
@@ -12,7 +13,9 @@ use y8_core::utf16_len;
 
 use crate::Found;
 
-const RULES: [&str; 4] = ["CC-MEM-022", "CC-SK-008", "CC-SK-035", "REF-001"];
+static RULES: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("rule-ids.json")).expect("rule-ids.json lists rule ids")
+});
 
 const COMMON_TYPES: [FileType; 3] = [
     FileType::ClaudeMd,

@@ -31,8 +31,8 @@
   "sideEffects": false,
   "imports": {
     "#/*": "./src/*",
-    "#native": "./native/node/plugin.ts",
-    "#package.json": "./package.json"
+    "#agnix-rule-ids": "./native/core/src/agnix/rule-ids.json",
+    "#native": "./native/node/plugin.ts"
   },
   "exports": {
     ".": "./src/index.ts",

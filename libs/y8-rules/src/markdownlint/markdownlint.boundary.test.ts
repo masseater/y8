@@ -6,7 +6,8 @@ import { y8 } from "@r_masseater/y8";
 import { Array as Arr, Effect, ManagedRuntime, Record as Rec, String as Str, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
-import AGNIX_IDS from "./agnix-ids.json" with { type: "json" };
+import AGNIX_IDS from "#agnix-rule-ids" with { type: "json" };
+
 import { markdownlint } from "./index.ts";
 import { MARKDOWNLINT_IDS } from "./markdownlint-ids.ts";
 
@@ -18,7 +19,7 @@ const services = ManagedRuntime.make(nodeServices);
 afterAll(() => services.dispose());
 
 /** @hime5 y8-rules.test.markdownlint.plugin-module */
-const PLUGIN_MODULE = new URL("../native/node/plugin.ts", import.meta.url).href;
+const PLUGIN_MODULE = new URL("../../native/node/plugin.ts", import.meta.url).href;
 
 const idsOf = (findings: readonly Finding[]): readonly string[] =>
   pipe(
