@@ -189,6 +189,7 @@ layer(nodeServices)("images above and in the opening of a README", (it) => {
     `<p align="center">\n  ${HTML_LOGO}\n</p>`,
     `<div align="center">\n\n${MARKDOWN_LOGO}\n\n</div>`,
     `<picture>\n  <source srcset="dark.svg">\n  ${HTML_LOGO}\n</picture>`,
+    `<a id="readme-top"></a>\n\n${MARKDOWN_LOGO}`,
   ])("images above the title leave the title and the summary in place: %s", (images) =>
     Effect.gen(function* imagesAboveTitle() {
       const errors = yield* titleAndSummaryErrors(`${images}\n\n# @scope/demo\n\n${BODY}`);
@@ -226,6 +227,10 @@ layer(nodeServices)("a logo under the title of a README", (it) => {
     },
     { logo: `${HTML_LOGO}\n\n## Usage`, expected: ["README.md:1 readme/summary"] },
     { logo: `${MARKDOWN_LOGO}\n\n## Usage`, expected: ["README.md:1 readme/summary"] },
+    {
+      logo: `<a id="logo"></a>\n\n${MARKDOWN_LOGO}\n\n## Usage`,
+      expected: ["README.md:1 readme/summary", "README.md:3 markdownlint/MD033"],
+    },
   ])(
     "a logo under the title is allowed but not taken for the summary: $logo",
     ({ logo, expected }) =>
