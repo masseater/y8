@@ -1,5 +1,5 @@
 export { recommended } from "./recommended.ts";
-export { documents } from "./documents-preset.ts";
+export { documents } from "#/documents/index.ts";
 export { readme } from "#/readme/index.ts";
 export { agnix, markdownStyle, markdownlint } from "#/markdownlint/index.ts";
 export {

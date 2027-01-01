@@ -1,7 +1,7 @@
+import { documents } from "#/documents/index.ts";
 import { markdownStyle, markdownlint } from "#/markdownlint/index.ts";
 import { readme } from "#/readme/index.ts";
 
-import { documents } from "./documents-preset.ts";
 import type { Y8Settings } from "./y8-types.ts";
 
 type DocumentsOptions = Parameters<typeof documents>[0];
