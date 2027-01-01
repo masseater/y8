@@ -3,11 +3,11 @@ mod markdown;
 mod rules;
 
 #[cfg(test)]
+mod apply_fixes;
+#[cfg(test)]
 mod conformance;
 #[cfg(test)]
 mod fixing;
-#[cfg(test)]
-mod inline_config;
 
 use std::cell::LazyCell;
 

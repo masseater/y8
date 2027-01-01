@@ -1,51 +1,17 @@
-use serde_json::{Map, Value, json};
-use y8_core::{Diagnostic, Edit, Rule};
+use serde_json::{Value, json};
+use vpa_lintframe::Call;
 
-use crate::inline_config::{InlineLinter, Severity};
+use crate::apply_fixes::{calls, fixed, found};
 use crate::rules::builtin;
 
-const MOST_PASSES: usize = 10;
-
-fn linter(names: &[&str], config: Value) -> InlineLinter {
-    let rules: Vec<&'static dyn Rule> = builtin()
-        .into_iter()
-        .filter(|rule| names.is_empty() || names.contains(&rule.meta().id()))
-        .collect();
-    let Value::Object(config) = config else {
-        return InlineLinter::new(rules, Map::new(), true);
-    };
-    InlineLinter::new(rules, config, true)
+fn defaults(names: &[&str]) -> Vec<Call> {
+    let rules: Vec<(&str, Value)> = names.iter().map(|name| (*name, json!({}))).collect();
+    calls(&rules)
 }
 
-fn applied(text: &str, findings: &[(Diagnostic, Severity)]) -> String {
-    let mut edits: Vec<&Edit> = findings
-        .iter()
-        .filter_map(|(found, _)| found.fix.as_ref())
-        .collect();
-    edits.sort_by_key(|edit| (edit.start, edit.end));
-    let mut fixed = String::new();
-    let mut last = None;
-    for edit in edits {
-        if last.is_none_or(|last| edit.start > last) {
-            fixed.push_str(&text[last.unwrap_or(0)..edit.start]);
-            fixed.push_str(&edit.text);
-            last = Some(edit.end);
-        }
-    }
-    fixed.push_str(&text[last.unwrap_or(0)..]);
-    fixed
-}
-
-pub fn fixed(linter: &InlineLinter, written: &str) -> Option<String> {
-    let mut text = written.to_owned();
-    for _ in 0..MOST_PASSES {
-        let next = applied(&text, &linter.lint("a.md", &text));
-        if next == text {
-            return Some(text);
-        }
-        text = next;
-    }
-    None
+fn every_rule() -> Vec<Call> {
+    let names: Vec<&str> = builtin().iter().map(|rule| rule.meta().id()).collect();
+    defaults(&names)
 }
 
 #[test]
@@ -109,7 +75,7 @@ fn a_fix_moves_an_item_with_all_that_stands_in_it() {
         ),
     ] {
         assert_eq!(
-            fixed(&linter(names, Value::Null), written).as_deref(),
+            fixed(&defaults(names), written).as_deref(),
             Some(expected),
             "{names:?} {written:?}"
         );
@@ -156,7 +122,7 @@ fn a_tab_that_indents_becomes_spaces_up_to_its_tab_stop() {
         ),
     ] {
         assert_eq!(
-            fixed(&linter(names, Value::Null), written).as_deref(),
+            fixed(&defaults(names), written).as_deref(),
             Some(expected),
             "{names:?} {written:?}"
         );
@@ -178,7 +144,7 @@ fn a_blank_line_stands_in_the_quotes_of_both_lines_around_it() {
         ),
     ] {
         assert_eq!(
-            fixed(&linter(&[name], Value::Null), written).as_deref(),
+            fixed(&defaults(&[name]), written).as_deref(),
             Some(expected),
             "{name} {written:?}"
         );
@@ -200,7 +166,7 @@ fn a_fix_that_would_change_the_document_is_not_given() {
         ("MD049", "*a*_b_\n"),
     ] {
         assert_eq!(
-            fixed(&linter(&[name], Value::Null), written).as_deref(),
+            fixed(&defaults(&[name]), written).as_deref(),
             Some(written),
             "{name}"
         );
@@ -222,7 +188,7 @@ fn the_fixes_of_two_rules_keep_the_document_together() {
         ),
     ] {
         assert_eq!(
-            fixed(&linter(&names, Value::Null), written).as_deref(),
+            fixed(&defaults(&names), written).as_deref(),
             Some(expected),
             "{names:?} {written:?}"
         );
@@ -233,7 +199,7 @@ fn the_fixes_of_two_rules_keep_the_document_together() {
 fn a_document_nested_deeper_than_the_call_stack_is_corrected() {
     let quotes = ">".repeat(20_000);
     assert_eq!(
-        fixed(&linter(&[], Value::Null), &format!("{quotes}a \n\n\nb\n")),
+        fixed(&every_rule(), &format!("{quotes}a \n\n\nb\n")),
         Some(format!("{quotes}a\n\nb\n"))
     );
 }
@@ -247,7 +213,7 @@ fn a_line_break_of_spaces_stays() {
     ] {
         assert_eq!(
             fixed(
-                &linter(&["MD009"], json!({ "MD009": { "br_spaces": br_spaces } })),
+                &calls(&[("MD009", json!({ "br_spaces": br_spaces }))]),
                 written
             )
             .as_deref(),
@@ -261,12 +227,11 @@ fn a_line_break_of_spaces_stays() {
 fn a_rule_reads_tabs_after_a_marker() {
     for (name, written) in [("MD007", ">\t- a\n"), ("MD023", "+\t# a\n")] {
         assert_eq!(
-            linter(&[name], Value::Null)
-                .lint("a.md", written)
+            found(&defaults(&[name]), written)[0]
                 .iter()
-                .map(|(finding, _)| finding.detail.clone())
+                .map(|finding| finding.message.clone())
                 .collect::<Vec<_>>(),
-            Vec::new(),
+            Vec::<String>::new(),
             "{name} {written:?}"
         );
     }
@@ -280,9 +245,6 @@ fn a_second_run_of_the_fixes_finds_nothing_to_change() {
         "*   a\n    1.  b\n\n        *   c\n            - d\n\n                e\n",
         ">  1. | a |\n>    | - |\n>    | b |\n> 2. c\n",
     ] {
-        assert!(
-            fixed(&linter(&[], Value::Null), written).is_some(),
-            "{written:?}"
-        );
+        assert!(fixed(&every_rule(), written).is_some(), "{written:?}");
     }
 }
