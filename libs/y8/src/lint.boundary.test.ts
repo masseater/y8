@@ -1,7 +1,16 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import type { installAll } from "@r_masseater/vpa";
-import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
-import { Array as Arr, Effect, ManagedRuntime, Option, String as Str, pipe } from "effect";
+import { lintFiles, testRepository } from "@r_masseater/vpa-lintframe/testing";
+import { checkTool } from "@r_masseater/vpa/run";
+import {
+  Array as Arr,
+  Effect,
+  FileSystem,
+  ManagedRuntime,
+  Option,
+  String as Str,
+  pipe,
+} from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
 import { definePlugin, defineRule, linksOf, localTargetOf, proseNodes, y8 } from "./index.ts";
@@ -130,7 +139,7 @@ test("a TypeScript rule visits the tree and reports UTF-16 columns", () =>
     expect(found).toStrictEqual(["a.md:3:4 local/no-todo"]);
   }).pipe(services.runPromise));
 
-test("a rule that is not turned on reports nothing, and 0 rules fail the run", () =>
+test("a rule that is not turned on reports nothing", () =>
   Effect.gen(function* off() {
     const found = yield* checkLines(
       { "a.md": "# A\n\nTODO\n" },
@@ -139,6 +148,17 @@ test("a rule that is not turned on reports nothing, and 0 rules fail the run", (
 
     expect(found).toStrictEqual(["a.md:3:1 local/no-todo"]);
   }).pipe(services.runPromise));
+
+test("a run with 0 rules fails", () =>
+  Effect.gen(function* noRules() {
+    const { root } = yield* testRepository(y8(), {
+      "vite.config.ts": "export default { y8: {} };\n",
+      "a.md": "# A\n",
+    });
+    const failure = yield* checkTool(y8(), root).pipe(Effect.flip);
+
+    expect(failure.message).toContain("有効なルールが 0 個");
+  }).pipe(Effect.scoped, services.runPromise));
 
 test("rules read the parsed YAML frontmatter", () =>
   Effect.gen(function* frontmatter() {
@@ -220,6 +240,69 @@ test("a file that is not UTF-8 is reported instead of stopping the run", () =>
       ),
     ).toStrictEqual(["ok.md local/no-todo", "bad.md y8/utf8"]);
   }).pipe(services.runPromise));
+
+/** @hime5 y8.test.lint.reading-rule */
+const readsPath = defineRule({
+  meta: { description: "Tells the text of the files it links", readsOtherFiles: true },
+  create: (context) => ({
+    link: (node): void => {
+      for (const target of Option.toArray(localTargetOf(context)(node))) {
+        context.report({ node, message: context.readText(target) ?? "no text" });
+      }
+    },
+  }),
+});
+
+/** @hime5 y8.test.lint.reading-settings */
+const READING: Y8Settings = {
+  plugins: { local: definePlugin({ rules: { reads: readsPath } }) },
+  rules: { "local/reads": "error" },
+};
+
+/** @hime5 y8.test.lint.longer-than-a-name */
+const LONGER_THAN_A_NAME = 300;
+
+/** @hime5 y8.test.lint.long-name */
+const LONG_NAME = Str.repeat(LONGER_THAN_A_NAME)("a");
+
+test.each([
+  { target: "a file", path: "b.txt", text: "Hello" },
+  { target: "a path that does not exist", path: "gone.txt", text: "no text" },
+  { target: "a directory", path: "docs", text: "no text" },
+  { target: "a path below a file", path: "b.txt/c.txt", text: "no text" },
+  { target: "a file that is not UTF-8", path: "latin1.txt", text: "no text" },
+  { target: "a name that no file can have", path: "a%00b.txt", text: "no text" },
+  { target: "a name that is too long", path: LONG_NAME, text: "no text" },
+])("readText of $target gives '$text'", ({ path, text }) =>
+  Effect.gen(function* reading() {
+    const findings = yield* lintFiles(y8(), {
+      files: {
+        "a.md": `[t](${path})\n`,
+        "b.txt": "Hello",
+        "docs/c.txt": "C",
+        "latin1.txt": Buffer.from("\u00FF", "latin1"),
+      },
+      settings: READING,
+    });
+
+    expect(
+      pipe(
+        findings,
+        Arr.map(({ message }) => message),
+      ),
+    ).toStrictEqual([text]);
+  }).pipe(services.runPromise),
+);
+
+test("readText of a file that cannot be read fails the run by its path", () =>
+  Effect.gen(function* unreadable() {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const { root, lint } = yield* testRepository(y8(), { "a.md": "[t](loop.txt)\n" });
+    yield* fileSystem.symlink("loop.txt", `${root}/loop.txt`);
+    const failure = yield* lint(READING).pipe(Effect.flip);
+
+    expect(failure.message).toContain("loop.txt: ");
+  }).pipe(Effect.scoped, services.runPromise));
 
 test("extends layers its rules below the ones the config writes", () =>
   Effect.gen(function* extended() {

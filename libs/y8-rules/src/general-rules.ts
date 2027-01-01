@@ -2,21 +2,27 @@ import { includesAny } from "@r_masseater/quinvaro";
 import {
   characterAt,
   defineRule,
+  descendants,
   destinationOf,
   internalDestinationOf,
   linksOf,
   localTargetOf,
+  matchesAny,
   proseNodes,
   stringsOption,
+  tag,
 } from "@r_masseater/y8";
-import type { descendants } from "@r_masseater/y8";
-import { Array as Arr, Option, String as Str, pipe } from "effect";
+import { Array as Arr, Option, Predicate, String as Str, pipe } from "effect";
 
 import { referenceProblem } from "./source-reference.ts";
 
 type MarkdownNode = Parameters<typeof descendants>[0];
 
 type Rule = Parameters<typeof defineRule>[0];
+
+type RuleContext = Parameters<Parameters<typeof defineRule>[0]["create"]>[0];
+
+type Fix = NonNullable<Parameters<RuleContext["report"]>[0]["fix"]>;
 
 /** @hime5 y8-rules.general-rules.backslash */
 const BACKSLASH = "\\";
@@ -34,7 +40,7 @@ const HOME_PREFIXES: readonly string[] = ["/home/", "/Users/"];
 const WINDOWS_HOME = ":\\Users\\";
 
 /** @hime5 y8-rules.general-rules.path-openers */
-const PATH_OPENERS = "`'\"(<[>=:,";
+const PATH_OPENERS = "`'\"(<[>=:,|;{";
 
 /** @hime5 y8-rules.general-rules.scheme-end */
 const SCHEME_END = "://";
@@ -63,6 +69,49 @@ const DOMAIN_SYMBOLS = "-.";
 /** @hime5 y8-rules.general-rules.top-level-minimum */
 const TOP_LEVEL_MINIMUM = 2;
 
+/** @hime5 y8-rules.general-rules.file-extensions */
+const FILE_EXTENSIONS: ReadonlySet<string> = new Set([
+  "avif",
+  "bmp",
+  "cjs",
+  "css",
+  "csv",
+  "cts",
+  "gif",
+  "htm",
+  "html",
+  "ico",
+  "jpeg",
+  "jpg",
+  "js",
+  "json",
+  "jsonc",
+  "jsx",
+  "lock",
+  "mjs",
+  "mts",
+  "pdf",
+  "png",
+  "scss",
+  "svg",
+  "toml",
+  "ts",
+  "tsx",
+  "txt",
+  "wasm",
+  "webp",
+  "woff",
+  "xml",
+  "yaml",
+  "yml",
+]);
+
+/** @hime5 y8-rules.general-rules.link-destination-start */
+const LINK_DESTINATION_START = /^(?:!?\[)?[ \t\n]*\]\([ \t\n]*<?/u;
+
+/** @hime5 y8-rules.general-rules.utf8 */
+const UTF8 = new TextEncoder();
+
 /** @hime5 y8-rules.general-rules.placeholder-words */
 const PLACEHOLDER_WORDS: ReadonlySet<string> = new Set(["TODO", "FIXME", "TBD", "WIP"]);
 
@@ -77,6 +126,12 @@ const WORD_SEGMENTER = new Intl.Segmenter("en", { granularity: "word" });
 
 /** @hime5 y8-rules.general-rules.default-allowed-emails */
 const DEFAULT_ALLOWED_EMAILS: readonly string[] = ["git@github.com", "noreply@anthropic.com"];
+
+const textFrom = (context: RuleContext, node: MarkdownNode, start: number): string =>
+  context.textOf({ ...node, start });
+
+const followsSlash = (context: RuleContext, node: MarkdownNode): boolean =>
+  Str.startsWith(SLASH)(textFrom(context, node, Math.max(FIRST, node.start - NEXT_CHARACTER)));
 
 const allowedEmails = stringsOption({ key: "allow", fallback: DEFAULT_ALLOWED_EMAILS });
 
@@ -162,8 +217,39 @@ const opensHome = (text: string): boolean =>
 const hasLocalPath = (line: string): boolean =>
   hasHome(line) && pipe(outsideUrls(line), Arr.some(opensHome));
 
+const startsHome = (text: string): boolean => homeAt(text, FIRST) || windowsHomeAt(text, FIRST);
+
+const linesOpeningHome = (context: RuleContext): ReadonlySet<number> => {
+  if (!hasHome(context.text)) {
+    return new Set();
+  }
+  return pipe(
+    descendants(context.root),
+    Arr.filter((parent) => !followsSlash(context, parent)),
+    Arr.flatMap((parent) =>
+      pipe(
+        Arr.head(parent.children),
+        Option.filter(
+          ({ type, start }) => type === tag().text && startsHome(textFrom(context, parent, start)),
+        ),
+        Option.map(({ start }) => context.positionOf(start).line),
+        Option.toArray,
+      ),
+    ),
+    (lines) => new Set(lines),
+  );
+};
+
 const topLevelOf = (label: string): string =>
   Str.slice(FIRST, endOfRun(label, FIRST, isAsciiLetter))(label);
+
+const isFileExtension = (domain: string): boolean =>
+  pipe(
+    Str.split(domain, DOT),
+    Arr.last,
+    Option.map(Str.toLowerCase),
+    Option.exists((label) => FILE_EXTENSIONS.has(label)),
+  );
 
 const domainAtStart = (text: string): Option.Option<string> => {
   const labels = Str.split(Str.slice(FIRST, endOfRun(text, FIRST, isDomainCharacter))(text), DOT);
@@ -172,6 +258,7 @@ const domainAtStart = (text: string): Option.Option<string> => {
     Arr.takeWhile(Str.isNonEmpty),
     Arr.findLastIndex((label, at) => at > FIRST && topLevelOf(label).length >= TOP_LEVEL_MINIMUM),
     Option.map((at) => Arr.join([...Arr.take(labels, at), topLevelOf(itemAt(labels, at))], DOT)),
+    Option.filter(Predicate.not(isFileExtension)),
   );
 };
 
@@ -257,7 +344,10 @@ export const linkTargetExists: Rule = defineRule({
 
 /** @hime5 y8-rules.general-rules.source-reference */
 export const sourceReference: Rule = defineRule({
-  meta: { description: "A github: or npm: link is written in the form msch refs can look up" },
+  meta: {
+    description:
+      "A github: or npm: link is written as github:<owner>/<repo>[/<path>][#<symbol>] or npm:<package>[@<version>]",
+  },
   create: (context) => ({
     document: (): void => {
       for (const node of linksOf(context)) {
@@ -273,15 +363,32 @@ export const sourceReference: Rule = defineRule({
 const hasBackslash = (node: MarkdownNode): boolean =>
   pipe(internalDestinationOf(node), Option.exists(Str.includes(BACKSLASH)));
 
-const forwardSlashed = (node: MarkdownNode, written: string): Option.Option<string> =>
+const byteLength = (text: string): number => UTF8.encode(text).length;
+
+const textEndOf = (node: MarkdownNode): number =>
   pipe(
-    internalDestinationOf(node),
-    Option.map((destination) => `](${destination}`),
-    Option.filter((target) => Str.includes(target)(written)),
-    Option.map((target) =>
-      Arr.join(Str.split(target)(written), Str.replaceAll(BACKSLASH, SLASH)(target)),
-    ),
+    Arr.last(node.children),
+    Option.match({
+      onNone: () => node.start,
+      onSome: ({ end }) => end,
+    }),
   );
+
+const forwardSlashed = (context: RuleContext, node: MarkdownNode): Option.Option<Fix> => {
+  const textEnd = textEndOf(node);
+  const rest = textFrom(context, node, textEnd);
+  return Option.gen(function* fix() {
+    const destination = yield* internalDestinationOf(node);
+    const [opening] = yield* Str.match(LINK_DESTINATION_START)(rest);
+    yield* Option.liftPredicate(rest, Str.startsWith(destination, opening.length));
+    const start = textEnd + byteLength(opening);
+    return {
+      start,
+      end: start + byteLength(destination),
+      text: Str.replaceAll(BACKSLASH, SLASH)(destination),
+    };
+  });
+};
 
 /** @hime5 y8-rules.general-rules.link-forward-slash */
 export const linkForwardSlash: Rule = defineRule({
@@ -290,12 +397,9 @@ export const linkForwardSlash: Rule = defineRule({
     document: (): void => {
       for (const node of pipe(linksOf(context), Arr.filter(hasBackslash))) {
         const message = String.raw`Use / instead of \ in link paths`;
-        const { start, end } = node;
-        const written = context.textOf(node);
         const fix = pipe(
-          forwardSlashed(node, written),
-          Option.map((text) => ({ fix: { start, end, text } })),
-          Option.getOrElse(() => ({})),
+          forwardSlashed(context, node),
+          Option.match({ onNone: () => ({}), onSome: (edit) => ({ fix: edit }) }),
         );
         context.report({ node, message, ...fix });
       }
@@ -308,8 +412,9 @@ export const noLocalPath: Rule = defineRule({
   meta: { description: "No absolute path from a personal machine" },
   create: (context) => ({
     document: (): void => {
+      const opened = linesOpeningHome(context);
       for (const [index, line] of context.lines.entries()) {
-        if (hasLocalPath(line)) {
+        if (opened.has(index + NEXT_LINE) || hasLocalPath(line)) {
           context.report({
             line: index + NEXT_LINE,
             message: "Absolute path from a personal machine; use a path relative to the repository",
@@ -325,12 +430,9 @@ export const noEmail: Rule = defineRule({
   meta: { description: "No email addresses" },
   create: (context) => ({
     document: (): void => {
-      const allowed = allowedEmails(context);
+      const isAllowed = matchesAny(allowedEmails(context));
       for (const [index, line] of context.lines.entries()) {
-        const found = pipe(
-          emailsIn(line),
-          Arr.filter((email) => !Arr.contains(allowed, Str.toLowerCase(email))),
-        );
+        const found = pipe(emailsIn(line), Arr.filter(Predicate.not(isAllowed)));
         for (const email of found) {
           context.report({
             line: index + NEXT_LINE,

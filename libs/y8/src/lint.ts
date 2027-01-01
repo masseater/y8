@@ -41,6 +41,15 @@ const NOT_UTF8_MESSAGE = "The file is not valid UTF-8, so y8 cannot read it";
 const UNDECLARED_READ =
   "Set readsOtherFiles: true in the meta of the rules that read other files, or y8 keeps their old findings when those files change";
 
+const isToolError = (defect: unknown): defect is ToolError =>
+  Predicate.isTagged(defect, "VpaError");
+
+const failWithToolError = (defect: unknown): Effect.Effect<never, ToolError> =>
+  pipe(
+    Option.liftPredicate(defect, isToolError),
+    Option.match({ onNone: () => Effect.die(defect), onSome: Effect.fail }),
+  );
+
 /** @hime5 y8.lint.group-input */
 interface GroupInput {
   readonly root: string;
@@ -117,6 +126,7 @@ const scriptFindings = (
         Effect.fail(toolFailed("y8")(`${UNDECLARED_READ}: ${Arr.join(ids, ", ")}`)),
     });
   }).pipe(
+    Effect.catchDefect(failWithToolError),
     Effect.withSpan("y8.script_rules", {
       attributes: { "y8.files": outputs.length, "y8.rules": rules.length },
     }),

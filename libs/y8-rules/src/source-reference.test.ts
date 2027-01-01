@@ -125,13 +125,34 @@ const firstRefusal = (refusals: readonly Refusal[]): Option.Option<string> =>
 /** @hime5 y8-rules.test.source-reference.unusable */
 const UNUSABLE = ["", ".", ".."] as const;
 
+const percentEncoded = (name: string): string =>
+  pipe(encodeURIComponent(name), Str.replaceAll(".", "%2E"));
+
+/** @hime5 y8-rules.test.source-reference.spelling */
+const spelling = constantFrom((name: string): string => name, encodeURIComponent, percentEncoded);
+
 /** @hime5 y8-rules.test.source-reference.segment */
-const segment = constantFrom("src", "a.ts", "...", ".github", "libs");
+const segment = record({
+  name: constantFrom("src", "a.ts", "...", ".github", "日本語.md", "a b.md", "100%.md", "a%2Fb"),
+  spell: spelling,
+});
 
 /** @hime5 y8-rules.test.source-reference.any-segment */
 const anySegment = oneof(
   { weight: USABLE_WEIGHT, arbitrary: segment },
-  { weight: ONE, arbitrary: constantFrom(...UNUSABLE) },
+  { weight: ONE, arbitrary: record({ name: constantFrom(...UNUSABLE), spell: spelling }) },
+);
+
+/** @hime5 y8-rules.test.source-reference.spelled */
+interface Spelled {
+  readonly name: string;
+  readonly spell: (name: string) => string;
+}
+
+const namesOf: (segments: readonly Spelled[]) => readonly string[] = Arr.map(({ name }) => name);
+
+const writtenOf: (segments: readonly Spelled[]) => readonly string[] = Arr.map(({ name, spell }) =>
+  spell(name),
 );
 
 /** @hime5 y8-rules.test.source-reference.symbol-character */
@@ -184,7 +205,7 @@ oracleProperty({
   owns: ["src/source-reference.ts#parseReference", "src/source-reference.ts#describeReference"],
   law: {
     statement:
-      "A github: destination is read into its owner, repository, path and symbol, and written the same again, exactly when its repository is not . or .., no segment of its path is empty, . or .., its symbol is a declared name and a symbol has a path before it. Otherwise the message names the first of these that fails.",
+      "A github: destination is read into its owner, repository, path and symbol, and described with each segment of its path decoded once, exactly when its repository is not . or .., no segment of its path is empty, . or .., its symbol is a declared name and a symbol has a path before it. Otherwise the message names the first of these that fails.",
     authority: AUTHORITY,
     limits: "Owners come from a list of names that GitHub accepts.",
   },
@@ -199,10 +220,11 @@ oracleProperty({
     fixedSeeds: FIXED_SEEDS,
   },
   model: ({ owner, repo, segments, symbols }) => {
-    const path = after("/", segments);
+    const names = namesOf(segments);
+    const path = after("/", names);
     const refusal = firstRefusal([
       [isUnusable(repo), REASON.repository],
-      [pipe(segments, Arr.some(isUnusable)), REASON.path],
+      [pipe(names, Arr.some(isUnusable)), REASON.path],
       [pipe(symbols, Arr.some(isLineNumber)), REASON.line],
       [!pipe(symbols, Arr.every(isDeclaredName)), REASON.name],
       [symbols.length > segments.length, REASON.file],
@@ -210,7 +232,7 @@ oracleProperty({
     return Option.getOrElse(refusal, () => `github:${owner}/${repo}${path}${after("#", symbols)}`);
   },
   driver: ({ owner, repo, segments, symbols }, observe) => {
-    const place = Arr.join([owner, repo, ...segments], "/");
+    const place = Arr.join([owner, repo, ...writtenOf(segments)], "/");
     observe(ANSWER, answerTo(`github:${Arr.join([place, ...symbols], "#")}`));
   },
   check: (_plan, observations, expected) => judged(observations, "github reference", expected),
@@ -308,17 +330,20 @@ oracleProperty({
 const hexadecimal = constantFrom(...Str.split(`${DIGITS}abcdef`, ""));
 
 /** @hime5 y8-rules.test.source-reference.ref */
-const ref = oneof(
-  constantFrom("main", "dev", "v1.2"),
-  string({ minLength: COMMIT_LENGTH, maxLength: COMMIT_LENGTH, unit: hexadecimal }),
-);
+const ref = record({
+  name: oneof(
+    constantFrom("main", "v1.2", "機能", "100%", "a%2Fb"),
+    string({ minLength: COMMIT_LENGTH, maxLength: COMMIT_LENGTH, unit: hexadecimal }),
+  ),
+  spell: spelling,
+});
 
 oracleProperty({
   id: "y8-rules.source-reference.branch-link",
   owns: ["src/source-reference.ts#branchLinkReference"],
   law: {
     statement:
-      "A link to a file or directory of github.com is read as a reference on its branch exactly when it names a branch and not a commit, without the slash at its end and its fragment.",
+      "A link to a file or directory of github.com is read as a reference on its branch exactly when it names a branch and not a commit, without the slash at its end and its fragment, with its branch and each segment of its path decoded once.",
     authority: AUTHORITY,
     limits: "Branches hold no slash, because the link does not say where the branch ends.",
   },
@@ -335,12 +360,15 @@ oracleProperty({
   model: (plan) => {
     const isFile = plan.kind === "tree" || plan.kind === "blob";
     return pipe(
-      [`github:o/r${after("/", plan.segments)} on ${plan.ref}`],
-      Arr.filter(() => isFile && plan.ref.length !== COMMIT_LENGTH),
+      [`github:o/r${after("/", namesOf(plan.segments))} on ${plan.ref.name}`],
+      Arr.filter(() => isFile && plan.ref.name.length !== COMMIT_LENGTH),
     );
   },
   driver: (plan, observe) => {
-    const path = Arr.join(["https://github.com/o/r", plan.kind, plan.ref, ...plan.segments], "/");
+    const path = Arr.join(
+      ["https://github.com/o/r", plan.kind, ...writtenOf([plan.ref, ...plan.segments])],
+      "/",
+    );
     const found = Option.map(branchLinkReference(`${path}${plan.ending}`), describeReference);
     observe(ANSWER, Option.toArray(found));
   },

@@ -29,7 +29,7 @@ export const bannedHeading = ({ pattern, description, message }: BannedHeading):
       document: (): void => {
         const found = pipe(
           subHeadingsOf(context),
-          Arr.filter(({ text }) => pattern.test(text)),
+          Arr.filter(({ text }) => Option.isSome(Str.search(pattern)(text))),
         );
         for (const heading of found) {
           context.report({ node: heading.node, message: `${heading.text}: ${message}` });
