@@ -37,7 +37,7 @@ Two rules treat footnotes differently from markdownlint: `markdownlint/MD052` al
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------- |
 | `readme/title`                  | no level 1 title first, or, when published, a title other than the package name                                      |                        |
 | `readme/summary`                | the first block after the title, past badges, images and quotes, is not a paragraph of at most `sentences` sentences | `sentences`, default 2 |
-| `readme/usage`                  | a published README with no code block and no link to docs                                                            |                        |
+| `readme/usage`                  | a published README with no code block and no link whose text or URL has a word such as docs, documentation or guide  |                        |
 | `readme/agent-skills`           | a published package with `skills/**/SKILL.md` whose README has no code that turns its `skills` on in `permissions`   |                        |
 | `readme/api-section`            | a heading such as API, Options, Configuration, Reference                                                             |                        |
 | `readme/length`                 | more than `max` lines                                                                                                | `max`, default 150     |
