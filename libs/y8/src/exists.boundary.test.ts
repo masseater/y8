@@ -1,15 +1,11 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
+import { layer } from "@effect/vitest";
 import { run } from "@r_masseater/node-repo/process";
 import { testRepository } from "@r_masseater/vpa-lintframe/testing";
-import { Array as Arr, Effect, FileSystem, ManagedRuntime, pipe } from "effect";
-import { afterAll, expect, test } from "vite-plus/test";
+import { Array as Arr, Effect, FileSystem, pipe } from "effect";
+import { expect } from "vite-plus/test";
 
 import { definePlugin, defineRule, y8 } from "./index.ts";
-
-/** @hime5 y8.test.project.services */
-const services = ManagedRuntime.make(nodeServices);
-
-afterAll(() => services.dispose());
 
 /** @hime5 y8.test.project.paths */
 const PATHS = ["docs/v2", "docs/v2/guide.md", "docs/latest", "gone.md", "ignored.md"];
@@ -26,31 +22,34 @@ const exists = defineRule({
   }),
 });
 
-test("a path exists when git lists it, and a link is listed whatever it points to", () =>
-  Effect.gen(function* listed() {
-    const fileSystem = yield* FileSystem.FileSystem;
-    const { root, lint } = yield* testRepository(y8(), {
-      ".gitignore": "ignored.md\n",
-      "a.md": "# A\n",
-      "gone.md": "# Gone\n",
-      "ignored.md": "# Ignored\n",
-      "docs/v2/guide.md": "# Guide\n",
-    });
-    yield* fileSystem.symlink("v2", `${root}/docs/latest`);
-    yield* run("git", ["add", "."], { cwd: root });
-    yield* fileSystem.remove(`${root}/gone.md`);
-    const findings = yield* lint(
-      {
-        plugins: { local: definePlugin({ rules: { exists } }) },
-        rules: { "local/exists": "error" },
-      },
-      ["a.md"],
-    );
+layer(nodeServices)((it) => {
+  it.effect("a path exists when git lists it, and a link is listed whatever it points to", () =>
+    Effect.gen(function* listed() {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const { root, lint } = yield* testRepository(y8(), {
+        ".gitignore": "ignored.md\n",
+        "a.md": "# A\n",
+        "gone.md": "# Gone\n",
+        "ignored.md": "# Ignored\n",
+        "docs/v2/guide.md": "# Guide\n",
+      });
+      yield* fileSystem.symlink("v2", `${root}/docs/latest`);
+      yield* run("git", ["add", "."], { cwd: root });
+      yield* fileSystem.remove(`${root}/gone.md`);
+      const findings = yield* lint(
+        {
+          plugins: { local: definePlugin({ rules: { exists } }) },
+          rules: { "local/exists": "error" },
+        },
+        ["a.md"],
+      );
 
-    expect(
-      pipe(
-        findings,
-        Arr.map(({ message }) => message),
-      ),
-    ).toStrictEqual(["docs/v2", "docs/v2/guide.md", "docs/latest"]);
-  }).pipe(Effect.scoped, services.runPromise));
+      expect(
+        pipe(
+          findings,
+          Arr.map(({ message }) => message),
+        ),
+      ).toStrictEqual(["docs/v2", "docs/v2/guide.md", "docs/latest"]);
+    }),
+  );
+});

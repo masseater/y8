@@ -24,6 +24,7 @@ catalog:
   "@r_masseater/node-repo": 0.21.3
   "@r_masseater/quinvaro": 0.5.5
   "@effect/platform-node": 4.2.3
+  "@effect/vitest": 4.2.3
   "@types/node": 26.6.12
   "@tanstack/oracles": 0.0.11
   fast-check: 4.11.1
