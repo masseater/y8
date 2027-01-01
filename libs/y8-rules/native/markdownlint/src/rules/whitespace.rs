@@ -215,11 +215,14 @@ impl Rule for Md010 {
                     } else {
                         (start, filled + (length - indenting) * spaces_per_tab)
                     };
-                    report
+                    let finding = report
                         .add(index)
                         .detail(format!("Column: {column}"))
                         .range(column, length)
                         .replace(line_start + from, place + length, " ".repeat(spaces));
+                    if is_trailing {
+                        finding.keeping_meaning();
+                    }
                 }
                 at = start + length;
                 columns = columns_after(columns, &line[start..at]);

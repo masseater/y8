@@ -304,6 +304,7 @@ mod tests {
             ("MD027", ">>$a\n>     >b$\n"),
             ("MD027", ">>a <b\n>     >c>\n"),
             ("MD027", ">  >*\t```\n>>\t\tz\n>>\t```\n"),
+            ("MD010", "a\\\t\nb\n"),
         ] {
             assert_eq!(
                 fixed(&defaults(&[name]), written).as_deref(),
