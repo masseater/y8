@@ -332,6 +332,7 @@ test("Rust and TypeScript rules give the fix in the text of the file", () =>
       },
     });
     const link = before.length;
+    const target = link + "[a](".length;
     const tab = link + `${written}  c`.length;
 
     expect(
@@ -343,7 +344,7 @@ test("Rust and TypeScript rules give the fix in the text of the file", () =>
     ).toStrictEqual([
       {
         rule: "docs/link-forward-slash",
-        fix: { start: link, end: link + written.length, text: "[a](docs/b.md)" },
+        fix: { start: target, end: target + String.raw`docs\b.md`.length, text: "docs/b.md" },
       },
       { rule: "markdownlint/MD009", fix: { start: tab, end: tab + "\t".length, text: "" } },
       { rule: "markdownlint/MD010", fix: { start: tab, end: tab + "\t".length, text: "" } },
