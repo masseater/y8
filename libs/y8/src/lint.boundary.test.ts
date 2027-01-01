@@ -1,6 +1,7 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import type { installAll } from "@r_masseater/vpa";
-import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
+import { lintFiles, testRepository } from "@r_masseater/vpa-lintframe/testing";
+import { checkTool } from "@r_masseater/vpa/run";
 import { Array as Arr, Effect, ManagedRuntime, Option, String as Str, pipe } from "effect";
 import { afterAll, expect, test } from "vite-plus/test";
 
@@ -130,7 +131,7 @@ test("a TypeScript rule visits the tree and reports UTF-16 columns", () =>
     expect(found).toStrictEqual(["a.md:3:4 local/no-todo"]);
   }).pipe(services.runPromise));
 
-test("a rule that is not turned on reports nothing, and 0 rules fail the run", () =>
+test("a rule that is not turned on reports nothing", () =>
   Effect.gen(function* off() {
     const found = yield* checkLines(
       { "a.md": "# A\n\nTODO\n" },
@@ -139,6 +140,17 @@ test("a rule that is not turned on reports nothing, and 0 rules fail the run", (
 
     expect(found).toStrictEqual(["a.md:3:1 local/no-todo"]);
   }).pipe(services.runPromise));
+
+test("a run with 0 rules fails", () =>
+  Effect.gen(function* noRules() {
+    const { root } = yield* testRepository(y8(), {
+      "vite.config.ts": "export default { y8: {} };\n",
+      "a.md": "# A\n",
+    });
+    const failure = yield* checkTool(y8(), root).pipe(Effect.flip);
+
+    expect(failure.message).toContain("有効なルールが 0 個");
+  }).pipe(Effect.scoped, services.runPromise));
 
 test("rules read the parsed YAML frontmatter", () =>
   Effect.gen(function* frontmatter() {
