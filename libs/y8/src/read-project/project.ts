@@ -1,3 +1,4 @@
+import { PACKAGE_JSON_FILE } from "@r_masseater/glossary";
 import { ancestors, join } from "@r_masseater/quinvaro";
 import { Array as Arr, Effect, Option, Predicate, Schema, pipe } from "effect";
 
@@ -6,9 +7,6 @@ import type { ToolError, ToolServices } from "#/native/index.ts";
 
 import { listNames } from "./list-names.ts";
 import { listedFiles } from "./listed-files.ts";
-
-/** @hime5 y8.project.manifest */
-const MANIFEST = "package.json";
 
 /** @hime5 y8.project.package-manifest */
 export interface PackageManifest {
@@ -51,7 +49,7 @@ export const readProject: (input: ProjectInput) => Effect.Effect<Project, ToolEr
     const manifestIn = (directory: string): Option.Option<PackageManifest> =>
       manifests.getOrInsertComputed(directory, () =>
         pipe(
-          Option.liftPredicate(join(directory)(MANIFEST), listed.lists),
+          Option.liftPredicate(join(directory)(PACKAGE_JSON_FILE), listed.lists),
           Option.flatMap(textOf),
           Option.flatMap(manifestFrom(directory)),
         ),

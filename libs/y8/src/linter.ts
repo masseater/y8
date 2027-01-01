@@ -1,3 +1,4 @@
+import { MARKDOWN_EXTENSION } from "@r_masseater/glossary";
 import { defineTool } from "@r_masseater/vpa";
 import { defineLinter } from "@r_masseater/vpa-lintframe";
 
@@ -11,7 +12,7 @@ type Frame = ReturnType<typeof defineLinter<Rule, typeof OwnSchema.fields>>;
 
 /** @hime5 y8.linter.linter */
 const linter: Frame = defineLinter({
-  files: ["**/*.md"],
+  files: [`**/*${MARKDOWN_EXTENSION}`],
   scope: "file",
   settings: OwnSchema,
   lint,

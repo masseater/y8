@@ -1,3 +1,4 @@
+import { SKILL_FILE } from "@r_masseater/glossary";
 import { segments } from "@r_masseater/quinvaro";
 import { Array as Arr, Option, String as Str, pipe } from "effect";
 
@@ -5,9 +6,6 @@ import type { RuleContext } from "#/run-rules/index.ts";
 
 /** @hime5 y8.shipped-skills.directory */
 const SKILL_DIRECTORY = "skills";
-
-/** @hime5 y8.shipped-skills.filename */
-const SKILL_FILENAME = "SKILL.md";
 
 /** @hime5 y8.shipped-skills.segments */
 const SKILL_SEGMENTS = 3;
@@ -17,7 +15,7 @@ export const skillNameFromPath = (path: string): Option.Option<string> => {
   return pipe(
     Option.fromNullishOr(name),
     Option.filter(Str.isNonEmpty),
-    Option.filter(() => directory === SKILL_DIRECTORY && file === SKILL_FILENAME),
+    Option.filter(() => directory === SKILL_DIRECTORY && file === SKILL_FILE),
   );
 };
 
