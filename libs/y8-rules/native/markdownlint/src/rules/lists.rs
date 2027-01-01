@@ -216,7 +216,10 @@ impl Rule for Md007 {
             let base = if in_footnote { 4 } else { 0 };
             let expected = base + if start_indented { start_indent } else { 0 } + nesting * indent;
             for item in &list.items {
-                let actual = facts.column_of(item.marker) - 1 - facts.quote_prefix_len(item.line);
+                let Some(start) = facts.inside_quotes(item.id, item.line) else {
+                    continue;
+                };
+                let actual = facts.column_of(item.marker) - facts.column_of(start);
                 if let Some(finding) = report.expected(item.line, &expected, &actual) {
                     finding.range(1, facts.column_of(item.prefix_end) - 1);
                     reindent(facts, finding, item, expected, actual);

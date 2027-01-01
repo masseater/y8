@@ -16,7 +16,7 @@ pub use autolinks::{bare_urls, holds_autolink, literal_autolinks};
 pub use code::{CodeBlock, CodeSpan, code_spans};
 pub use columns::{columns_after, utf16_len};
 pub use comments::is_comment;
-pub use containers::{first_column, is_indented_with_tab, offset_after_quotes};
+pub use containers::{is_indented_with_tab, is_list_marker};
 pub use headings::{AtxLine, Heading, HeadingStyle};
 pub use html::{HtmlTag, attribute, html_text_runs, without_markup};
 pub use lines::{LineCursor, LineSet, is_blank_line};
@@ -32,6 +32,7 @@ use vpa_lintframe::Lines;
 use y8_core::{Document, Source, Tree};
 
 use code::InlineSpans;
+use containers::Container;
 use references::ReferenceData;
 
 pub struct Facts<'doc> {
@@ -51,6 +52,7 @@ pub struct Facts<'doc> {
     ignored_lines: OnceCell<LineSet>,
     definition_lines: OnceCell<LineSet>,
     quotes: OnceCell<[Vec<usize>; 2]>,
+    containers: OnceCell<Vec<Container>>,
     has_title: OnceCell<bool>,
 }
 
@@ -73,6 +75,7 @@ impl<'doc> Facts<'doc> {
             ignored_lines: OnceCell::new(),
             definition_lines: OnceCell::new(),
             quotes: OnceCell::new(),
+            containers: OnceCell::new(),
             has_title: OnceCell::new(),
         }
     }

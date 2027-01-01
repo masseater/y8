@@ -2,7 +2,7 @@ use unicode_width::UnicodeWidthStr;
 use y8_core::Edit;
 
 use super::blank_lines::{blank_line_above, blank_line_below};
-use crate::facts::{Facts, Piece, Row};
+use crate::facts::{Facts, Piece, Row, is_list_marker};
 use crate::rule::{Options, Report, Rule, RuleMeta, rule};
 
 rule!(Md055, "MD055", "Table pipe style");
@@ -143,9 +143,8 @@ struct Misplaced {
 }
 
 fn space_at(facts: &Facts<'_>, row: &Row, at: usize) -> Option<Edit> {
-    let before = &facts.source.text[facts.source.line_range(row.line).0..at];
-    let lead = before.trim_start_matches(|c: char| c == '>' || c.is_whitespace());
-    (!matches!(lead, "-" | "+" | "*")).then(|| Edit {
+    let lead = &facts.source.text[row.start..at];
+    (!is_list_marker(lead.trim_start())).then(|| Edit {
         start: at,
         end: at,
         text: " ".to_owned(),

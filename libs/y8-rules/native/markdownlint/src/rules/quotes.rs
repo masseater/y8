@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use y8_core::{Kind, Tag};
 
 use super::move_block::move_block;
-use crate::facts::{Facts, LineSet, Spans};
+use crate::facts::{Facts, LineSet, Spans, is_list_marker};
 use crate::rule::{Options, Report, Rule, RuleMeta, rule};
 
 rule!(Md027, "MD027", "Multiple spaces after blockquote symbol");
@@ -42,17 +42,6 @@ fn blocks_by_place(facts: &Facts<'_>) -> HashMap<usize, (u32, usize)> {
     items.chain(fences).collect()
 }
 
-fn is_list_marker(text: &str) -> bool {
-    let digits = text.len() - text.trim_start_matches(|c: char| c.is_ascii_digit()).len();
-    let rest = &text[digits..];
-    let marker = if digits > 0 {
-        rest.starts_with(['.', ')'])
-    } else {
-        rest.starts_with(['-', '+', '*'])
-    };
-    marker && rest[1..].chars().next().is_none_or(char::is_whitespace)
-}
-
 impl Rule for Md027 {
     fn meta(&self) -> &'static RuleMeta {
         &Self::META
@@ -86,7 +75,6 @@ impl Rule for Md027 {
         for (quote, node) in facts.tree.of(Tag::BlockQuote) {
             let in_items = Spans::new(items.remove(&quote).unwrap_or_default());
             let (first, last) = facts.lines_of(node);
-            let indent = node.start - facts.source.line_range(first).0;
             for line in first..=last {
                 if verbatim.has(line)
                     || list_lines.as_ref().is_some_and(|lines| lines.has(line))
@@ -94,25 +82,11 @@ impl Rule for Md027 {
                 {
                     continue;
                 }
-                let (line_start, line_end) = facts.source.line_range(line);
-                let mut at = line_start + indent.min(line_end - line_start);
-                let mut skipped = 0;
-                while at < line_end
-                    && bytes[at] != b'>'
-                    && matches!(bytes[at], b' ' | b'\t')
-                    && skipped < 3
-                {
-                    at += 1;
-                    skipped += 1;
-                }
-                if at >= line_end || bytes[at] != b'>' {
+                let (_, line_end) = facts.source.line_range(line);
+                let Some(ws_start) = facts.inside(quote, line) else {
                     continue;
-                }
-                at += 1;
-                if at < line_end && matches!(bytes[at], b' ' | b'\t') {
-                    at += 1;
-                }
-                let ws_start = at;
+                };
+                let mut at = ws_start;
                 while at < line_end && matches!(bytes[at], b' ' | b'\t') {
                     at += 1;
                 }

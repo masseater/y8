@@ -1,18 +1,150 @@
-use y8_core::{Kind, Tag, after_quotes};
+use y8_core::{Kind, Kinds, Node, Tag};
 
 use super::Facts;
-use super::columns::columns_after;
+use super::columns::TAB_STOP;
 
-fn item_content_offset(facts: &Facts<'_>, item_start: usize) -> usize {
-    let line = facts.source.line_of(item_start);
-    let (line_start, line_end) = facts.source.line_range(line);
-    let columns = |end: usize| columns_after(0, &facts.source.text[line_start..item_start + end]);
-    let rest = &facts.source.text[item_start..line_end];
-    let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
-    let marker = (digits + 1).min(rest.len());
-    let gap = rest[marker..].len() - rest[marker..].trim_start_matches([' ', '\t']).len();
-    let is_text_after = marker + gap < rest.len() && columns(marker + gap) - columns(marker) <= 4;
-    item_start + marker + if is_text_after { gap } else { gap.min(1) }
+const CONTAINERS: Kinds = Kinds::of([Tag::BlockQuote, Tag::ListItem, Tag::FootnoteDefinition]);
+
+const MOST_BEFORE_MARK: usize = 3;
+
+const MOST_AFTER_MARKER: usize = 4;
+
+const FOOTNOTE_INDENT: usize = 4;
+
+#[derive(Clone, Copy)]
+struct Place {
+    at: usize,
+    column: usize,
+    reached: usize,
+}
+
+impl Place {
+    fn blanks(self, line: &str, most: usize) -> (Self, usize) {
+        let mut place = self;
+        while place.column < self.column + most {
+            if place.column == place.reached {
+                match line.as_bytes().get(place.at) {
+                    Some(b' ') => place.reached += 1,
+                    Some(b'\t') => place.reached += TAB_STOP - place.reached % TAB_STOP,
+                    _ => break,
+                }
+                place.at += 1;
+            }
+            place.column += 1;
+        }
+        (place, place.column - self.column)
+    }
+
+    fn after_mark(self, line: &str, length: usize) -> Self {
+        let columns = line[self.at..][..length].chars().count();
+        Self {
+            at: self.at + length,
+            column: self.reached + columns,
+            reached: self.reached + columns,
+        }
+    }
+
+    fn after_quote(self, line: &str) -> Option<Self> {
+        let (before, _) = self.blanks(line, MOST_BEFORE_MARK);
+        (before.column == before.reached && line[before.at..].starts_with('>'))
+            .then(|| before.after_mark(line, 1).blanks(line, 1).0)
+    }
+
+    fn indented(self, line: &str, indent: usize) -> Option<Self> {
+        let (inside, columns) = self.blanks(line, indent);
+        (columns == indent || line[inside.at..].trim_start().is_empty()).then_some(inside)
+    }
+}
+
+fn marker_length(written: &str) -> usize {
+    let digits = written.len()
+        - written
+            .trim_start_matches(|c: char| c.is_ascii_digit())
+            .len();
+    (digits + 1).min(written.len())
+}
+
+fn inside_item(before: Place, line: &str, marker: usize) -> (Place, usize) {
+    let (start, _) = before.blanks(line, marker - before.at);
+    let after = start.after_mark(line, marker_length(&line[marker..]));
+    let (content, gap) = after.blanks(line, usize::MAX - after.column);
+    if gap <= MOST_AFTER_MARKER && content.at < line.len() {
+        (content, content.column - before.column)
+    } else {
+        (after.blanks(line, 1).0, after.column + 1 - before.column)
+    }
+}
+
+pub struct Container {
+    id: u32,
+    first: usize,
+    inside: Vec<Option<Place>>,
+}
+
+impl Container {
+    fn place(&self, line: usize) -> Option<Place> {
+        *self.inside.get(line.checked_sub(self.first)?)?
+    }
+}
+
+fn read_container(facts: &Facts<'_>, known: &[Container], id: u32, node: &Node) -> Container {
+    let holder = facts
+        .tree
+        .ancestors(id)
+        .find(|(_, above)| CONTAINERS.has(above.kind.tag()));
+    let holder = holder.and_then(|(above, _)| container_of(known, above));
+    let before = |line: usize| match holder {
+        Some(holder) => holder.place(line),
+        None => Some(Place {
+            at: 0,
+            column: 0,
+            reached: 0,
+        }),
+    };
+    let (first, last) = facts.lines_of(node);
+    let line = facts.source.line(first);
+    let start = node.start - facts.source.line_range(first).0;
+    let opened = match node.kind {
+        Kind::ListItem => before(first).map(|before| inside_item(before, line, start)),
+        Kind::FootnoteDefinition { .. } => before(first).map(|before| {
+            let label = line[start..].find("]:").map_or(0, |end| end + "]:".len());
+            let after = before
+                .blanks(line, start - before.at)
+                .0
+                .after_mark(line, label);
+            (
+                after.blanks(line, usize::MAX - after.column).0,
+                FOOTNOTE_INDENT,
+            )
+        }),
+        _ => None,
+    };
+    let inside = (first..=last)
+        .map(|at| {
+            let line = facts.source.line(at);
+            match opened {
+                _ if node.kind == Kind::BlockQuote => before(at)?.after_quote(line),
+                Some((place, _)) if at == first => Some(place),
+                Some((_, indent)) => before(at)?.indented(line, indent),
+                None => None,
+            }
+        })
+        .collect();
+    Container { id, first, inside }
+}
+
+fn container_of(known: &[Container], id: u32) -> Option<&Container> {
+    let at = known.binary_search_by_key(&id, |container| container.id);
+    at.ok().map(|at| &known[at])
+}
+
+fn read_containers(facts: &Facts<'_>) -> Vec<Container> {
+    let mut known = Vec::new();
+    for (id, node) in facts.tree.of(CONTAINERS) {
+        let container = read_container(facts, &known, id, node);
+        known.push(container);
+    }
+    known
 }
 
 fn quote_marks(line: &str, quotes: usize) -> String {
@@ -32,20 +164,15 @@ fn quote_marks(line: &str, quotes: usize) -> String {
     marks.trim_end().to_owned()
 }
 
-pub fn offset_after_quotes(line: &str, quotes: usize) -> Option<usize> {
-    let mut at = 0;
-    for _ in 0..quotes {
-        let rest = line[at..].trim_start_matches(' ').strip_prefix('>')?;
-        at = line.len() - rest.strip_prefix(' ').unwrap_or(rest).len();
-    }
-    Some(at)
-}
-
-pub fn first_column(before_content: &str) -> usize {
-    before_content.rfind('>').map_or(0, |quote| {
-        let after = quote + 1;
-        after + usize::from(before_content[after..].starts_with(' '))
-    })
+pub fn is_list_marker(text: &str) -> bool {
+    let digits = text.len() - text.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let rest = &text[digits..];
+    let marker = if digits > 0 {
+        rest.starts_with(['.', ')'])
+    } else {
+        rest.starts_with(['-', '+', '*'])
+    };
+    marker && rest[1..].chars().next().is_none_or(char::is_whitespace)
 }
 
 pub fn is_indented_with_tab(line: &str) -> bool {
@@ -54,37 +181,29 @@ pub fn is_indented_with_tab(line: &str) -> bool {
 }
 
 impl Facts<'_> {
+    pub fn inside(&self, container: u32, line: usize) -> Option<usize> {
+        let containers = self.containers.get_or_init(|| read_containers(self));
+        let place = container_of(containers, container)?.place(line)?;
+        Some(self.source.line_range(line).0 + place.at)
+    }
+
     pub fn content_start(&self, id: u32, line: usize) -> usize {
-        let (line_start, _) = self.source.line_range(line);
-        for (_, ancestor) in self.tree.ancestors(id) {
-            match ancestor.kind {
-                Kind::BlockQuote => {
-                    let (_, line_end) = self.source.line_range(line);
-                    let line_text = &self.source.text[line_start..line_end];
-                    let prefix = &line_text[..line_text.len() - after_quotes(line_text).len()];
-                    if let Some(pos) = prefix.rfind('>') {
-                        let after = line_start + pos + 1;
-                        return if self.source.text[after..].starts_with([' ', '\t']) {
-                            after + 1
-                        } else {
-                            after
-                        };
-                    }
-                    return line_start;
-                }
-                Kind::ListItem => {
-                    let item_line = self.source.line_of(ancestor.start);
-                    let offset = item_content_offset(self, ancestor.start);
-                    if item_line == line {
-                        return offset;
-                    }
-                    let column = offset - self.source.line_range(item_line).0;
-                    return (line_start + column).min(self.tree.node(id).start);
-                }
-                _ => {}
-            }
-        }
-        line_start
+        self.tree
+            .ancestors(id)
+            .filter(|(_, above)| CONTAINERS.has(above.kind.tag()))
+            .find_map(|(container, _)| self.inside(container, line))
+            .unwrap_or_else(|| self.source.line_range(line).0)
+    }
+
+    pub fn inside_quotes(&self, id: u32, line: usize) -> Option<usize> {
+        let quote = self
+            .tree
+            .ancestors(id)
+            .find(|(_, above)| above.kind == Kind::BlockQuote);
+        quote.map_or_else(
+            || Some(self.source.line_range(line).0),
+            |(quote, _)| self.inside(quote, line),
+        )
     }
 
     pub fn after_indentation(&self, from: usize) -> usize {
@@ -109,26 +228,6 @@ impl Facts<'_> {
         begun - over
     }
 
-    pub fn quote_prefix_len(&self, line: usize) -> usize {
-        let text = self.source.line(line).as_bytes();
-        let mut index = 0;
-        let mut end = 0;
-        loop {
-            while matches!(text.get(index), Some(b' ' | b'\t')) {
-                index += 1;
-            }
-            if text.get(index) != Some(&b'>') {
-                break;
-            }
-            index += 1;
-            if matches!(text.get(index), Some(b' ' | b'\t')) {
-                index += 1;
-            }
-            end = index;
-        }
-        end
-    }
-
     pub fn quote_marks_above(&self, line: usize) -> String {
         let (_, end) = self.source.line_range(line - 1);
         let around = self.quotes_around(end);
@@ -137,5 +236,68 @@ impl Facts<'_> {
             .into_iter()
             .max_by_key(|marks| marks.matches('>').count())
             .unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::apply_fixes::{defaults, found};
+
+    fn places(name: &str, text: &str) -> Vec<(Option<u32>, Option<u32>, Option<u32>)> {
+        let found = found(&defaults(&[name]), text);
+        let places = found[0]
+            .iter()
+            .map(|one| (one.line, one.column, one.length));
+        places.collect()
+    }
+
+    #[test]
+    fn a_quote_mark_in_code_is_code() {
+        for (name, text) in [
+            ("MD014", "> ```\n> > $ a\n> ```\n"),
+            ("MD014", ">     $ a\n>     > $ b\n"),
+            ("MD009", "```\na\n> ``` \n"),
+            ("MD009", "- ```\n  a\n  > ``` \n"),
+        ] {
+            assert_eq!(places(name, text), [], "{name} {text:?}");
+        }
+    }
+
+    #[test]
+    fn the_marks_and_the_indents_around_a_block_are_not_its_own() {
+        for (name, text, expected) in [
+            ("MD014", "> - ```\n>   $ a\n>   ```\n", (2, 5, 2)),
+            ("MD014", "1. > ```\n   > $ a\n   > ```\n", (2, 6, 2)),
+            ("MD014", "-\t```\n\t$ a\n\t```\n", (2, 2, 2)),
+            (
+                "MD014",
+                "[^a]: x\n\n    ```\n    $ a\n    ```\n\n[^a]\n",
+                (4, 5, 2),
+            ),
+            ("MD023", "-\n   # b\n", (2, 3, 1)),
+            ("MD023", "[^a]: x\n\n     # b\n", (3, 5, 1)),
+            ("MD023", "> -  a\n>\n>     # b\n", (3, 6, 1)),
+            ("MD027", "   > a\n>  b\n", (2, 3, 1)),
+            ("MD027", "> - > a\n>   >  b\n", (2, 7, 1)),
+            ("MD007", "- > - a\n  >    - b\n", (2, 1, 9)),
+        ] {
+            let (line, column, length) = expected;
+            let expected = (Some(line), Some(column), Some(length));
+            assert_eq!(places(name, text), [expected], "{name} {text:?}");
+        }
+    }
+
+    #[test]
+    fn a_list_in_a_quote_in_a_list_has_no_indent() {
+        for text in ["> - > - a\n>   >   - b\n", "> - > - a\n"] {
+            assert_eq!(places("MD007", text), [], "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_row_of_a_table_starts_after_the_marks_around_it() {
+        for text in ["> - |a|\n>   |-|\n>   |b|\n", "[^a]: |a|\n    |-|\n"] {
+            assert_eq!(places("MD055", text), [], "{text:?}");
+        }
     }
 }

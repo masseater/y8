@@ -1,6 +1,6 @@
 use y8_core::Kind;
 
-use crate::facts::{Facts, first_column, is_indented_with_tab, offset_after_quotes};
+use crate::facts::{Facts, is_indented_with_tab};
 use crate::rule::Finding;
 
 fn is_in_fence(facts: &Facts<'_>, id: u32, line: usize, column: usize) -> bool {
@@ -27,22 +27,21 @@ pub fn move_block(
     if is_indented_with_tab(source.line(first)) {
         return;
     }
-    let quotes = facts
-        .tree
-        .ancestors(id)
-        .filter(|(_, node)| matches!(node.kind, Kind::BlockQuote))
-        .count();
-    let (first_start, _) = source.line_range(first);
-    let before_content = &source.text[first_start..content.min(source.text.len())];
-    let indent = content - first_start - first_column(before_content);
+    let inside = |line: usize| facts.inside_quotes(id, line);
+    let indent = content - inside(first).unwrap_or(content);
     let shift = |spaces: usize| (spaces + text.len()).saturating_sub(end - start);
     let mut moved = text.to_owned();
     let mut at = end;
     for line in first + 1..=last {
-        let written = source.line(line);
-        let Some(after) = offset_after_quotes(written, quotes) else {
+        let Some(after) = inside(line) else {
             continue;
         };
+        let (line_start, line_end) = source.line_range(line);
+        let after = after - line_start;
+        let written = &source.text[line_start..line_end];
+        if written[..after].ends_with('\t') {
+            return;
+        }
         let inside = written[after..].trim_start_matches(' ');
         let spaces = written.len() - after - inside.len();
         let is_code = inside.starts_with('\t') && is_in_fence(facts, id, line, after + spaces);
@@ -52,7 +51,7 @@ pub fn move_block(
         if inside.is_empty() || spaces < indent || shift(spaces) == spaces {
             continue;
         }
-        let place = source.line_range(line).0 + after;
+        let place = line_start + after;
         moved.push_str(&source.text[at..place]);
         moved.push_str(&" ".repeat(shift(spaces)));
         at = place + spaces;

@@ -1,6 +1,6 @@
 use super::Facts;
 
-const TAB_STOP: usize = 4;
+pub const TAB_STOP: usize = 4;
 
 pub fn utf16_len(text: &str) -> usize {
     text.encode_utf16().count()

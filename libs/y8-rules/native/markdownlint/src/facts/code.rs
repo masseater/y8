@@ -1,7 +1,7 @@
 use std::collections::{HashMap, VecDeque};
 
 use memchr::memchr;
-use y8_core::{Kind, Kinds, Node, Tag, after_quotes};
+use y8_core::{Kind, Kinds, Node, Tag};
 
 use super::{Facts, LineSet, Spans};
 
@@ -56,7 +56,8 @@ fn code_indented_lines(facts: &Facts<'_>, start: usize, end: usize) -> (usize, u
     (first, last)
 }
 
-fn fence_closed(facts: &Facts<'_>, start: usize, last: usize) -> bool {
+fn fence_closed(facts: &Facts<'_>, id: u32, last: usize) -> bool {
+    let start = facts.tree.node(id).start;
     let open_line = facts.source.line_of(start);
     if last == open_line {
         return false;
@@ -64,8 +65,8 @@ fn fence_closed(facts: &Facts<'_>, start: usize, last: usize) -> bool {
     let opener = facts.source.text[start..].trim_start();
     let fence_char = opener.chars().next().unwrap_or('`');
     let fence_len = opener.len() - opener.trim_start_matches(fence_char).len();
-    let closing = facts.source.line(last);
-    let trimmed = after_quotes(closing).trim_end();
+    let closing = facts.content_start(id, last)..facts.source.line_range(last).1;
+    let trimmed = facts.source.text[closing].trim();
     trimmed.len() >= fence_len && trimmed.chars().all(|c| c == fence_char)
 }
 
@@ -76,7 +77,7 @@ fn read_code_blocks<'a>(facts: &Facts<'a>) -> Vec<CodeBlock<'a>> {
         .filter_map(|(id, node)| match node.kind {
             Kind::CodeBlock { fenced: true, .. } => {
                 let (first, last) = facts.lines_of(node);
-                let closed = fence_closed(facts, node.start, last);
+                let closed = fence_closed(facts, id, last);
                 let content_last = if closed { last.saturating_sub(1) } else { last };
                 Some(CodeBlock {
                     id,
