@@ -1,6 +1,5 @@
 use std::borrow::Cow;
 
-use serde_json::Value;
 use tracing::{debug_span, info_span};
 use vpa_lintframe::{Call, File, Meta};
 use y8_core::Document;
@@ -8,37 +7,33 @@ use y8_core::Document;
 use crate::facts::Facts;
 use crate::finding::AsWritten;
 use crate::meaning::keep_the_meaning;
-use crate::rule::{Finding, Options, Report, Rule};
+use crate::rule::{Builtin, Finding, Report, Rule};
 use crate::rules::builtin;
 
 #[must_use]
 pub fn described() -> Vec<Meta> {
     builtin()
-        .iter()
-        .map(|rule| {
-            let meta = rule.meta();
-            Meta {
-                name: Cow::Borrowed(meta.id),
-                description: Cow::Borrowed(meta.description),
-                reads_other_files: false,
-            }
+        .map(|builtin| Meta {
+            name: Cow::Borrowed(builtin.id),
+            description: Cow::Borrowed(builtin.description),
+            reads_other_files: false,
+            options: builtin.options,
         })
         .collect()
 }
 
 struct Asked {
     call: usize,
-    rule: &'static dyn Rule,
-    options: Value,
+    builtin: &'static Builtin,
+    rule: Box<dyn Rule>,
 }
 
 impl Asked {
     fn check(&self, facts: &Facts<'_>) -> Vec<Finding> {
         let mut report = Report::default();
-        let _rule = debug_span!("y8.rule", "y8.rule.id" = self.rule.meta().id).entered();
-        let options = Options(&self.options);
+        let _rule = debug_span!("y8.rule", "y8.rule.id" = self.builtin.id).entered();
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            self.rule.check(facts, &options, &mut report);
+            self.rule.check(facts, &mut report);
         }));
         if outcome.is_err() {
             report.findings.clear();
@@ -55,22 +50,21 @@ pub struct Markdownlint {
 }
 
 impl Markdownlint {
-    #[must_use]
-    pub fn new(calls: &[Call]) -> Self {
-        let known = builtin();
+    pub fn new(calls: &[Call]) -> Result<Self, String> {
         let asked = calls
             .iter()
             .enumerate()
             .filter_map(|(place, call)| {
-                let rule = known.iter().find(|rule| rule.meta().id == call.name)?;
-                Some(Asked {
+                let builtin = builtin().find(|builtin| builtin.id == call.name)?;
+                let read = (builtin.read)(&call.options);
+                Some(read.map(|rule| Asked {
                     call: place,
-                    rule: *rule,
-                    options: call.options.clone(),
-                })
+                    builtin,
+                    rule,
+                }))
             })
-            .collect();
-        Self { asked }
+            .collect::<Result<_, _>>()?;
+        Ok(Self { asked })
     }
 
     #[must_use]
@@ -94,7 +88,7 @@ impl Markdownlint {
         found
             .into_iter()
             .map(|(asked, finding)| {
-                let description = asked.rule.meta().description;
+                let description = asked.builtin.description;
                 (asked.call, written.finding(description, &finding))
             })
             .collect()
@@ -109,15 +103,12 @@ mod tests {
     use super::{Asked, Markdownlint, described};
     use crate::apply_fixes::{calls, defaults, file, fixed, found};
     use crate::facts::Facts;
-    use crate::rule::{Options, Report, Rule, RuleMeta, rule};
+    use crate::rule::{Builtin, Report, Rule, rule};
 
     rule!(Panics, "panics", "Panics after a finding");
 
     impl Rule for Panics {
-        fn meta(&self) -> &'static RuleMeta {
-            &Self::META
-        }
-        fn check(&self, _: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+        fn check(&self, _: &Facts<'_>, report: &mut Report) {
             report.add(1);
             report.add(2);
             panic!("a rule that panics");
@@ -127,10 +118,7 @@ mod tests {
     rule!(LastLine, "last-line", "Reports the last line");
 
     impl Rule for LastLine {
-        fn meta(&self) -> &'static RuleMeta {
-            &Self::META
-        }
-        fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+        fn check(&self, facts: &Facts<'_>, report: &mut Report) {
             report.add(facts.source.line_count() - 1);
         }
     }
@@ -152,14 +140,18 @@ mod tests {
 
     #[test]
     fn a_rule_that_panics_is_reported_and_the_other_rules_still_run() {
-        let rules: [&'static dyn Rule; 3] = [&LastLine, &Panics, &LastLine];
+        let rules = [
+            const { &Builtin::of::<LastLine>() },
+            const { &Builtin::of::<Panics>() },
+            const { &Builtin::of::<LastLine>() },
+        ];
         let asked = rules
             .into_iter()
             .enumerate()
-            .map(|(call, rule)| Asked {
+            .map(|(call, builtin)| Asked {
                 call,
-                rule,
-                options: json!({}),
+                builtin,
+                rule: (builtin.read)(&json!({})).expect("the rule takes no options"),
             })
             .collect();
         let found: Vec<_> = Markdownlint { asked }

@@ -1,77 +1,92 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import { layer } from "@effect/vitest";
 import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
-import { Effect, Option } from "effect";
+import { Array as Arr, Effect, Schema, pipe } from "effect";
 import { expect } from "vite-plus/test";
 
-import {
-  definePlugin,
-  defineRule,
-  numberOption,
-  stringListsOption,
-  stringOption,
-  stringsOption,
-  y8,
-} from "./index.ts";
+import { definePlugin, defineRule, y8 } from "./index.ts";
 
-const maxOf = numberOption({ key: "max", fallback: 40 });
+/** @hime5 y8.test.options.longest */
+const LONGEST = 3;
 
-const wordsOf = stringsOption({ key: "words", fallback: ["fallback"] });
+/** @hime5 y8.test.options.max */
+const MaxSchema = Schema.Finite.pipe(Schema.withDecodingDefaultKey(Effect.succeed(LONGEST)));
 
-const nameOf = stringOption("name");
+/** @hime5 y8.test.options.long-title */
+const longTitle = defineRule({
+  meta: { description: "Keeps lines short" },
+  options: Schema.Struct({
+    max: MaxSchema,
+    unit: Schema.optionalKey(Schema.String),
+  }),
+  create: ({ options, report, text }) => ({
+    document: (): void => {
+      if (text.length > options.max) {
+        report({ line: 1, message: `over ${String(options.max)} ${options.unit ?? "letters"}` });
+      }
+    },
+  }),
+});
 
-const groupsOf = stringListsOption("groups");
+/** @hime5 y8.test.options.plain */
+const plain = defineRule({
+  meta: { description: "Takes no options" },
+  create: () => ({}),
+});
 
-/** @hime5 y8.test.options.wrong */
-const WRONG = false;
+const lintWith = (
+  id: string,
+  options: Readonly<Record<string, unknown>>,
+): ReturnType<typeof lintFiles> =>
+  lintFiles(y8(), {
+    files: { "a.md": "# A title\n" },
+    settings: {
+      plugins: { local: definePlugin({ rules: { long: longTitle, plain } }) },
+      rules: { [id]: ["error", options] },
+    },
+  });
 
 layer(nodeServices)((it) => {
   it.effect.each([
+    { given: "an option that is left out", options: {}, message: "over 3 letters" },
     {
-      given: "values of the right type",
-      values: { max: 0, words: ["a", "b"], name: "", groups: [["a"], [], ["b", "c"]] },
-      read: { max: 0, words: ["a", "b"], name: "", groups: [["a"], [], ["b", "c"]] },
+      given: "every option",
+      options: { max: 4, unit: "characters" },
+      message: "over 4 characters",
     },
-    {
-      given: "values of the wrong type",
-      values: { max: "1", words: "a", name: WRONG, groups: { first: ["b"] } },
-      read: { max: 40, words: ["fallback"], name: "none", groups: [] },
-    },
-    {
-      given: "lists that hold items of the wrong type",
-      values: { words: ["a", WRONG], groups: [["a", WRONG], "b"] },
-      read: { max: 40, words: ["a"], name: "none", groups: [["a"]] },
-    },
-    {
-      given: "no options",
-      values: {},
-      read: { max: 40, words: ["fallback"], name: "none", groups: [] },
-    },
-  ])("the option helpers read $given", ({ values, read }) =>
-    Effect.gen(function* readOptions() {
-      const seen: unknown[] = [];
-      const options = defineRule({
-        meta: { description: "Reads its options" },
-        create: (context) => ({
-          document: (): void => {
-            seen.push({
-              max: maxOf(context),
-              words: wordsOf(context),
-              name: Option.getOrElse(nameOf(context), () => "none"),
-              groups: groupsOf(context),
-            });
-          },
-        }),
-      });
-      yield* lintFiles(y8(), {
-        files: { "a.md": "# A\n" },
-        settings: {
-          plugins: { local: definePlugin({ rules: { options } }) },
-          rules: { "local/options": ["error", values] },
-        },
-      });
+  ])("a rule reads $given as its schema decodes it", ({ options, message }) =>
+    Effect.gen(function* readsOptions() {
+      const found = yield* lintWith("local/long", options);
 
-      expect(seen).toStrictEqual([read]);
+      expect(
+        pipe(
+          found,
+          Arr.map((one) => one.message),
+        ),
+      ).toStrictEqual([message]);
+    }),
+  );
+
+  it.effect.each([
+    {
+      given: "a name that the rule does not declare",
+      id: "long",
+      options: { most: 4 },
+      name: "most",
+    },
+    { given: "a value of another type", id: "long", options: { max: "4" }, name: "max" },
+    {
+      given: "an option for a rule without options",
+      id: "plain",
+      options: { max: 4 },
+      name: "max",
+    },
+  ])("$given fails the check before a file is read", ({ id, options, name }) =>
+    Effect.gen(function* refusesOptions() {
+      const failure = yield* Effect.flip(lintWith(`local/${id}`, options));
+
+      expect(String(failure)).toContain(`local/${id}`);
+      expect(String(failure)).toContain(name);
     }),
   );
 });

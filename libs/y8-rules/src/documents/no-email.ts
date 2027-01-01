@@ -1,5 +1,14 @@
-import { defineRule, matchesAny, stringsOption } from "@r_masseater/y8";
-import { Array as Arr, Number as Num, Option, Predicate, String as Str, pipe } from "effect";
+import { defineRule, matchesAny } from "@r_masseater/y8";
+import {
+  Array as Arr,
+  Effect,
+  Number as Num,
+  Option,
+  Predicate,
+  Schema,
+  String as Str,
+  pipe,
+} from "effect";
 
 import type { Rule } from "#/y8-types.ts";
 
@@ -60,10 +69,14 @@ const FILE_EXTENSIONS: ReadonlySet<string> = new Set([
 /** @hime5 y8-rules.no-email.default-allowed-emails */
 const DEFAULT_ALLOWED_EMAILS: readonly string[] = ["git@github.com", "noreply@anthropic.com"];
 
+/** @hime5 y8-rules.no-email.allowed-emails */
+const AllowedEmailsSchema = Schema.String.pipe(
+  Schema.Array,
+  Schema.withDecodingDefaultKey(Effect.succeed(DEFAULT_ALLOWED_EMAILS)),
+);
+
 /** @hime5 y8-rules.no-email.first-label */
 const FIRST_LABEL = 0;
-
-const allowedEmails = stringsOption({ key: "allow", fallback: DEFAULT_ALLOWED_EMAILS });
 
 const isDomainCharacter = (character: string): boolean =>
   isAsciiAlphanumeric(character) || Str.includes(character)(DOMAIN_SYMBOLS);
@@ -133,9 +146,10 @@ const emailsIn = (text: string): readonly string[] => {
 /** @hime5 y8-rules.no-email.rule */
 export const noEmail: Rule = defineRule({
   meta: { description: "No email addresses" },
+  options: Schema.Struct({ allow: AllowedEmailsSchema }),
   create: (context) => ({
     document: (): void => {
-      const isAllowed = matchesAny(allowedEmails(context));
+      const isAllowed = matchesAny(context.options.allow);
       for (const [index, line] of context.lines.entries()) {
         const found = pipe(emailsIn(line), Arr.filter(Predicate.not(isAllowed)));
         for (const email of found) {

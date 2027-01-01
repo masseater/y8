@@ -4,13 +4,12 @@ import {
   externalDestinationOf,
   isImageBlock,
   leadingBlocks,
-  numberOption,
   plainText,
   sentenceCount,
   tag,
   titleOf,
 } from "@r_masseater/y8";
-import { Array as Arr, Option, String as Str, pipe } from "effect";
+import { Array as Arr, Effect, Option, Schema, String as Str, pipe } from "effect";
 
 import { FIRST_LINE } from "#/first-line.ts";
 import { titleRule } from "#/rule-builders/index.ts";
@@ -20,6 +19,11 @@ import { nameOf, publishedManifest } from "./published-manifest.ts";
 
 /** @hime5 y8-rules.readme.summary-sentences */
 const SUMMARY_SENTENCES = 2;
+
+/** @hime5 y8-rules.readme.sentences */
+const SentencesSchema = Schema.Finite.pipe(
+  Schema.withDecodingDefaultKey(Effect.succeed(SUMMARY_SENTENCES)),
+);
 
 /** @hime5 y8-rules.readme.docs-words */
 const DOCS_WORDS: ReadonlySet<string> = new Set(["guide", "guides", "documentation"]);
@@ -54,12 +58,13 @@ export const readmeTitle: Rule = titleRule({
 /** @hime5 y8-rules.readme.summary */
 export const readmeSummary: Rule = defineRule({
   meta: { description: "One or two sentences right after the title say what the package is" },
+  options: Schema.Struct({ sentences: SentencesSchema }),
   create: (context) => ({
     document: (): void => {
       if (Option.isNone(titleOf(context))) {
         return;
       }
-      const max = numberOption({ key: "sentences", fallback: SUMMARY_SENTENCES })(context);
+      const max = context.options.sentences;
       const next = pipe(
         leadingBlocks(context),
         Arr.tail,

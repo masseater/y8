@@ -9,12 +9,15 @@ use regex::Regex;
 use y8_core::Kind;
 
 use crate::facts::{CodeSpan, Facts, attribute, defined_destination, unescape, utf16_len};
-use crate::patterns::cached_regex;
-use crate::rule::{Options, Report, Rule, RuleMeta, rule};
+use crate::options::Pattern;
+use crate::rule::{Builtin, Report, Rule, rule};
 
-rule!(Md051, "MD051", "Link fragments should be valid");
+rule!(Md051, "MD051", "Link fragments should be valid", {
+    ignore_case: bool = false,
+    ignored_pattern: Pattern = Pattern::default(),
+});
 
-pub const RULES: &[&dyn Rule] = &[&Md051];
+pub const RULES: &[Builtin] = &[Builtin::of::<Md051>()];
 
 static ANCHOR: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\{(#[a-z\d]+(?:[-_]+[a-z\d]+)*)\}").expect("anchor"));
@@ -145,21 +148,12 @@ fn fragment_targets(facts: &Facts<'_>) -> Vec<Target> {
 }
 
 impl Rule for Md051 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         let targets = fragment_targets(facts);
         if targets.is_empty() {
             return;
         }
         let fragments = known_fragments(facts);
-        let ignore_case = options.bool("ignore_case", false);
-        let ignored_pattern = options
-            .get("ignored_pattern")
-            .and_then(serde_json::Value::as_str)
-            .filter(|pattern| !pattern.is_empty());
-        let ignored = ignored_pattern.and_then(cached_regex);
         let in_lower_case = LazyCell::new(|| {
             let mut known = HashMap::new();
             for fragment in fragments.keys() {
@@ -179,14 +173,14 @@ impl Rule for Md051 {
             let encoded = format!("#{}", encode_uri_component(&text[1..]));
             if fragments.contains_key(&encoded)
                 || LINE_FRAGMENT.is_match(&encoded)
-                || ignored.as_ref().is_some_and(|re| re.is_match(&text[1..]))
+                || self.ignored_pattern.matches(&text[1..])
             {
                 continue;
             }
             let line = facts.source.line_of(start);
             let single = facts.source.line_of(end.saturating_sub(1).max(start)) == line;
             let finding = match in_lower_case.get(&text.to_lowercase()) {
-                Some(&key) if ignore_case || key == text => continue,
+                Some(&key) if self.ignore_case || key == text => continue,
                 Some(&key) => {
                     let finding = report
                         .add(line)

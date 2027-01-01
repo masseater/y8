@@ -1,71 +1,85 @@
 use std::fmt::Display;
 
+use serde::de::DeserializeOwned;
 use serde_json::Value;
+use vpa_lintframe::Options;
 use y8_core::{Edit, Source};
 
 use crate::facts::Facts;
 
-pub struct RuleMeta {
-    pub id: &'static str,
-    pub description: &'static str,
+pub trait Rule: Send + Sync {
+    fn check(&self, facts: &Facts<'_>, report: &mut Report);
 }
 
-pub trait Rule: Send + Sync {
-    fn meta(&self) -> &'static RuleMeta;
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report);
+pub trait Described: Rule + DeserializeOwned + 'static {
+    const ID: &'static str;
+    const DESCRIPTION: &'static str;
+}
+
+pub struct Builtin {
+    pub id: &'static str,
+    pub description: &'static str,
+    pub options: Options,
+    pub read: fn(&Value) -> Result<Box<dyn Rule>, String>,
+}
+
+impl Builtin {
+    pub const fn of<R: Described>() -> Self {
+        Self {
+            id: R::ID,
+            description: R::DESCRIPTION,
+            options: Options::of::<R>(),
+            read: read::<R>,
+        }
+    }
+}
+
+fn read<R: Described>(options: &Value) -> Result<Box<dyn Rule>, String> {
+    R::deserialize(options)
+        .map(|rule| -> Box<dyn Rule> { Box::new(rule) })
+        .map_err(|error| format!("{} does not take these options: {error}", R::ID))
 }
 
 macro_rules! rule {
-    ($ty:ident, $id:literal, $description:literal) => {
-        pub struct $ty;
-        impl $ty {
-            const META: $crate::rule::RuleMeta = $crate::rule::RuleMeta {
-                id: $id,
-                description: $description,
-            };
+    ($rule:ident, $id:literal, $description:literal $(,)?) => {
+        #[derive(serde::Deserialize)]
+        #[serde(from = "vpa_lintframe::NoOptions")]
+        pub struct $rule;
+
+        impl From<vpa_lintframe::NoOptions> for $rule {
+            fn from(_: vpa_lintframe::NoOptions) -> Self {
+                Self
+            }
+        }
+
+        rule!(@described $rule, $id, $description);
+    };
+    (
+        $rule:ident, $id:literal, $description:literal,
+        { $($option:ident: $kind:ty = $default:expr),+ $(,)? } $(,)?
+    ) => {
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields, default)]
+        pub struct $rule {
+            $($option: $kind,)+
+        }
+
+        impl Default for $rule {
+            fn default() -> Self {
+                Self { $($option: $default,)+ }
+            }
+        }
+
+        rule!(@described $rule, $id, $description);
+    };
+    (@described $rule:ident, $id:literal, $description:literal) => {
+        impl $crate::rule::Described for $rule {
+            const ID: &'static str = $id;
+            const DESCRIPTION: &'static str = $description;
         }
     };
 }
 pub(crate) use rule;
-
-pub struct Options<'call>(pub &'call Value);
-
-impl Options<'_> {
-    pub fn get(&self, key: &str) -> Option<&Value> {
-        self.0.get(key).filter(|value| !value.is_null())
-    }
-
-    pub fn text(&self, key: &str) -> Option<&str> {
-        self.get(key).and_then(Value::as_str)
-    }
-
-    pub fn str<'b>(&'b self, key: &str, default: &'b str) -> &'b str {
-        self.text(key).unwrap_or(default)
-    }
-
-    pub fn uint(&self, key: &str, default: u64) -> u64 {
-        self.get(key)
-            .and_then(|value| {
-                value
-                    .as_u64()
-                    .or_else(|| value.as_f64().map(|number| number as u64))
-            })
-            .unwrap_or(default)
-    }
-
-    pub fn bool(&self, key: &str, default: bool) -> bool {
-        self.get(key).and_then(Value::as_bool).unwrap_or(default)
-    }
-
-    pub fn strings(&self, key: &str) -> Option<Vec<String>> {
-        self.get(key).and_then(Value::as_array).map(|items| {
-            items
-                .iter()
-                .filter_map(|item| item.as_str().map(str::to_owned))
-                .collect()
-        })
-    }
-}
 
 #[derive(Debug, Clone, Default)]
 pub struct Finding {

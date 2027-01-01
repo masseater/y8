@@ -11,6 +11,7 @@ publish = false
 indexmap.workspace = true
 memchr.workspace = true
 regex.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 unicode-width.workspace = true
@@ -19,7 +20,6 @@ y8-core.workspace = true
 
 [dev-dependencies]
 rayon.workspace = true
-serde.workspace = true
 
 [lints]
 workspace = true

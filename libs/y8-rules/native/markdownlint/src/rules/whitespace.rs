@@ -1,16 +1,28 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use memchr::memchr;
 use y8_core::{Kind, Tag};
 
 use crate::facts::{Facts, LineSet, Spans, columns_after, is_blank_line, utf16_len};
-use crate::rule::{Options, Report, Rule, RuleMeta, rule};
+use crate::options::AnyCase;
+use crate::rule::{Builtin, Report, Rule, rule};
 
-rule!(Md009, "MD009", "Trailing spaces");
+rule!(Md009, "MD009", "Trailing spaces", {
+    br_spaces: usize = 2,
+    code_blocks: bool = false,
+    list_item_empty_lines: bool = false,
+    strict: bool = false,
+});
 
-rule!(Md010, "MD010", "Hard tabs");
+rule!(Md010, "MD010", "Hard tabs", {
+    code_blocks: bool = true,
+    ignore_code_languages: AnyCase = AnyCase::default(),
+    spaces_per_tab: usize = 1,
+});
 
-rule!(Md012, "MD012", "Multiple consecutive blank lines");
+rule!(Md012, "MD012", "Multiple consecutive blank lines", {
+    maximum: usize = 1,
+});
 
 rule!(
     Md047,
@@ -18,7 +30,12 @@ rule!(
     "Files should end with a single newline character"
 );
 
-pub const RULES: &[&dyn Rule] = &[&Md009, &Md010, &Md012, &Md047];
+pub const RULES: &[Builtin] = &[
+    Builtin::of::<Md009>(),
+    Builtin::of::<Md010>(),
+    Builtin::of::<Md012>(),
+    Builtin::of::<Md047>(),
+];
 
 fn code_content_lines(facts: &Facts<'_>) -> LineSet {
     let mut lines = facts.no_lines();
@@ -67,23 +84,20 @@ fn continued_lines(facts: &Facts<'_>, kind: Tag) -> LineSet {
 }
 
 impl Rule for Md009 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        let br_spaces = options.uint("br_spaces", 2) as usize;
-        let include_code = options.bool("code_blocks", false);
-        let list_empty = options.bool("list_item_empty_lines", false);
-        let strict = options.bool("strict", false);
-        let code = (!include_code).then(|| code_content_lines(facts));
-        let items = list_empty.then(|| lines_of_items(facts));
-        let continued = strict.then(|| {
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
+        let code = (!self.code_blocks).then(|| code_content_lines(facts));
+        let items = self.list_item_empty_lines.then(|| lines_of_items(facts));
+        let continued = self.strict.then(|| {
             (
                 continued_lines(facts, Tag::Paragraph),
                 continued_lines(facts, Tag::Code),
             )
         });
-        let expected = if br_spaces < 2 { 0 } else { br_spaces };
+        let expected = if self.br_spaces < 2 {
+            0
+        } else {
+            self.br_spaces
+        };
         let mut breaks = facts.no_lines();
         for (_, node) in facts.tree.of(Tag::HardBreak) {
             let line = facts.source.line_of(node.start);
@@ -147,42 +161,27 @@ fn indentation_ends(facts: &Facts<'_>) -> HashMap<usize, usize> {
 }
 
 impl Rule for Md010 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         if memchr(b'\t', facts.source.text.as_bytes()).is_none() {
             return;
         }
-        let include_code = options
-            .get("code_blocks")
-            .is_none_or(|v| v.as_bool().unwrap_or(true));
-        let spaces_per_tab =
-            usize::try_from(options.uint("spaces_per_tab", 1)).unwrap_or(usize::MAX);
-        let ignore_languages: HashSet<String> = options
-            .strings("ignore_code_languages")
-            .unwrap_or_default()
-            .into_iter()
-            .map(|l| l.to_lowercase())
-            .collect();
         let mut excluded = Vec::new();
         for block in facts.code_blocks() {
             let is_ignored = match &block.node.kind {
-                Kind::CodeBlock { fenced: true, info } if !ignore_languages.is_empty() => {
-                    let language = info.split_whitespace().next().unwrap_or("");
-                    ignore_languages.contains(&language.to_lowercase())
-                }
+                Kind::CodeBlock { fenced: true, info } => self
+                    .ignore_code_languages
+                    .has(info.split_whitespace().next().unwrap_or("")),
                 _ => false,
             };
             let (first, last) = block.content;
-            if (!include_code || is_ignored) && first <= last {
+            if (!self.code_blocks || is_ignored) && first <= last {
                 excluded.push((
                     facts.source.line_range(first).0,
                     facts.source.line_range(last).1,
                 ));
             }
         }
-        if !include_code {
+        if !self.code_blocks {
             let spans = facts.tree.of(Tag::Code);
             excluded.extend(spans.map(|(_, node)| (node.start, node.end)));
         }
@@ -213,7 +212,7 @@ impl Rule for Md010 {
                     let (from, spaces) = if is_trailing {
                         (line.trim_end().len(), 0)
                     } else {
-                        (start, filled + (length - indenting) * spaces_per_tab)
+                        (start, filled + (length - indenting) * self.spaces_per_tab)
                     };
                     report
                         .add(index)
@@ -230,22 +229,18 @@ impl Rule for Md010 {
 }
 
 impl Rule for Md012 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        let maximum = options.uint("maximum", 1);
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         let code = facts.code_lines();
-        let mut count = 0u64;
+        let mut count = 0;
         for index in facts.source.body_lines() {
             if !facts.masked_line(index).trim_start().is_empty() || code.has(index) {
                 count = 0;
                 continue;
             }
             count += 1;
-            if maximum < count {
+            if self.maximum < count {
                 report
-                    .expected(index, &maximum, &count)
+                    .expected(index, &self.maximum, &count)
                     .map(|finding| finding.delete_line(facts.source, index).keeping_meaning());
             }
         }
@@ -253,10 +248,7 @@ impl Rule for Md012 {
 }
 
 impl Rule for Md047 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         let last = facts.source.line_count() - 1;
         let line = facts.masked_line(last);
         if !is_blank_line(line) {

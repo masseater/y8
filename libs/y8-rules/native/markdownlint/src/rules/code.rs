@@ -1,8 +1,9 @@
+use serde::Deserialize;
 use y8_core::Tag;
 
 use super::blank_lines::{blank_line_above, blank_line_below};
 use crate::facts::{CodeSpan, Facts, utf16_len};
-use crate::rule::{Options, Report, Rule, RuleMeta, rule};
+use crate::rule::{Builtin, Report, Rule, rule};
 
 rule!(
     Md014,
@@ -13,7 +14,8 @@ rule!(
 rule!(
     Md031,
     "MD031",
-    "Fenced code blocks should be surrounded by blank lines"
+    "Fenced code blocks should be surrounded by blank lines",
+    { list_items: bool = true }
 );
 
 rule!(Md038, "MD038", "Spaces inside code span elements");
@@ -21,14 +23,45 @@ rule!(Md038, "MD038", "Spaces inside code span elements");
 rule!(
     Md040,
     "MD040",
-    "Fenced code blocks should have a language specified"
+    "Fenced code blocks should have a language specified",
+    {
+        allowed_languages: Vec<String> = Vec::new(),
+        language_only: bool = false,
+    }
 );
 
-rule!(Md046, "MD046", "Code block style");
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum BlockStyle {
+    Consistent,
+    Fenced,
+    Indented,
+}
 
-rule!(Md048, "MD048", "Code fence style");
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum FenceStyle {
+    Consistent,
+    Backtick,
+    Tilde,
+}
 
-pub const RULES: &[&dyn Rule] = &[&Md014, &Md031, &Md038, &Md040, &Md046, &Md048];
+rule!(Md046, "MD046", "Code block style", {
+    style: BlockStyle = BlockStyle::Consistent,
+});
+
+rule!(Md048, "MD048", "Code fence style", {
+    style: FenceStyle = FenceStyle::Consistent,
+});
+
+pub const RULES: &[Builtin] = &[
+    Builtin::of::<Md014>(),
+    Builtin::of::<Md031>(),
+    Builtin::of::<Md038>(),
+    Builtin::of::<Md040>(),
+    Builtin::of::<Md046>(),
+    Builtin::of::<Md048>(),
+];
 
 struct Command<'a> {
     line: usize,
@@ -54,10 +87,7 @@ impl<'a> Command<'a> {
 }
 
 impl Rule for Md014 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         for block in facts.code_blocks() {
             let fence_indent = if block.fenced {
                 block.node.start
@@ -94,13 +124,9 @@ impl Rule for Md014 {
 }
 
 impl Rule for Md031 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        let include_lists = options.bool("list_items", true);
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         for block in facts.code_blocks().iter().filter(|b| b.fenced) {
-            if !include_lists && facts.tree.inside(block.id, Tag::List) {
+            if !self.list_items && facts.tree.inside(block.id, Tag::List) {
                 continue;
             }
             blank_line_above(facts, report, block.first);
@@ -112,10 +138,7 @@ impl Rule for Md031 {
 }
 
 impl Rule for Md038 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         for (_, node) in facts.tree.of(Tag::Code) {
             let full = &facts.source.text[node.start..node.end];
             let span = CodeSpan::read(&facts.source.text, node);
@@ -189,12 +212,8 @@ impl Rule for Md038 {
 }
 
 impl Rule for Md040 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        let allowed = options.strings("allowed_languages").unwrap_or_default();
-        let language_only = options.bool("language_only", false);
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
+        let allowed = &self.allowed_languages;
         for block in facts.code_blocks().iter().filter(|b| b.fenced) {
             let text = facts.fence_text(block);
             let fence_char = text.chars().next().unwrap_or('`');
@@ -209,7 +228,7 @@ impl Rule for Md040 {
                     .add(block.first)
                     .detail(format!("\"{info}\" is not allowed"));
             }
-            if language_only && !meta.is_empty() {
+            if self.language_only && !meta.is_empty() {
                 report.add(block.first).detail(format!(
                     "Info string contains more than language: \"{text}\""
                 ));
@@ -219,37 +238,33 @@ impl Rule for Md040 {
 }
 
 impl Rule for Md046 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        let mut expected = options.str("style", "consistent");
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
+        let mut expected = match self.style {
+            BlockStyle::Consistent => None,
+            BlockStyle::Fenced => Some("fenced"),
+            BlockStyle::Indented => Some("indented"),
+        };
         for block in facts.code_blocks() {
             let style = if block.fenced { "fenced" } else { "indented" };
-            if expected == "consistent" {
-                expected = style;
-            }
-            report.expected(block.first, expected, style);
+            report.expected(block.first, *expected.get_or_insert(style), style);
         }
     }
 }
 
 impl Rule for Md048 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        let mut expected = options.str("style", "consistent");
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
+        let mut expected = match self.style {
+            FenceStyle::Consistent => None,
+            FenceStyle::Backtick => Some("backtick"),
+            FenceStyle::Tilde => Some("tilde"),
+        };
         for block in facts.code_blocks().iter().filter(|b| b.fenced) {
             let style = if facts.fence_text(block).starts_with('~') {
                 "tilde"
             } else {
                 "backtick"
             };
-            if expected == "consistent" {
-                expected = style;
-            }
-            report.expected(block.first, expected, style);
+            report.expected(block.first, *expected.get_or_insert(style), style);
         }
     }
 }

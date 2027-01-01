@@ -19,15 +19,18 @@ Write the rules in their own module and import it from `vite.config.ts`.
 
 ```ts
 // markdown-rules.ts
-import { definePlugin, defineRule, headingOf, numberOption } from "@r_masseater/y8";
+import { definePlugin, defineRule, headingOf } from "@r_masseater/y8";
+import { Effect, Schema } from "effect";
 
-const maxLength = numberOption({ key: "max", fallback: 40 });
 const segmenter = new Intl.Segmenter();
 
 const headingLength = defineRule({
   meta: { description: "Headings stay short" },
+  options: Schema.Struct({
+    max: Schema.Finite.pipe(Schema.withDecodingDefaultKey(Effect.succeed(40))),
+  }),
   create: (context) => {
-    const max = maxLength(context);
+    const { max } = context.options;
     return {
       heading: (node) => {
         const length = Array.from(segmenter.segment(headingOf(context)(node).text)).length;
@@ -110,11 +113,13 @@ When only one correction is possible, add `fix: { start, end, text }`, and `vp r
 `start` and `end` are byte offsets like those of a node, and equal offsets insert.
 Write `\n` for a line break; y8 keeps the line breaks and the byte order mark of the file.
 
-### Read options
+### Declare options
 
-Options are the second element of the rule's tuple in the config, on `context.options`.
-Helpers of `@r_masseater/y8` read one key and ignore a value of the wrong type: `numberOption({ key, fallback })` and `stringsOption({ key, fallback })` return the value or the fallback, `stringOption(key)` returns an Effect `Option`, and `stringListsOption(key)` returns the lists of strings in an array of arrays.
-Each helper returns a function of the context, so call it inside `create`.
+Options are the second element of the rule's tuple in the config.
+A rule declares them next to `meta` as `options: Schema.Struct({ ... })` with `Schema` of Effect, and `create` gets the decoded values, with their types, on `context.options`.
+Write a default with `Schema.withDecodingDefaultKey`, and an option that may be left out with `Schema.optionalKey`.
+A rule without `options` takes none.
+A name that the struct does not have, a value of another type or a missing option fails the check before y8 reads a file, so `create` has nothing to check.
 
 ### Look at the repository
 

@@ -1,16 +1,23 @@
+use regex::Regex;
+use serde::Deserialize;
 use y8_core::{Kind, LinkKind, Tag};
 
 use crate::facts::{CodeSpan, Facts, Spans, bare_urls, html_text_runs, utf16_len};
-use crate::patterns::cached_regex;
-use crate::rule::{Options, Report, Rule, RuleMeta, rule};
+use crate::options::compiled;
+use crate::rule::{Builtin, Report, Rule, rule};
 
 rule!(
     Md044,
     "MD044",
-    "Proper names should have the correct capitalization"
+    "Proper names should have the correct capitalization",
+    {
+        names: ProperNames = ProperNames::default(),
+        code_blocks: bool = true,
+        html_elements: bool = true,
+    }
 );
 
-pub const RULES: &[&dyn Rule] = &[&Md044];
+pub const RULES: &[Builtin] = &[Builtin::of::<Md044>()];
 
 fn push_lines(
     facts: &Facts<'_>,
@@ -103,24 +110,55 @@ fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
     })
 }
 
-impl Rule for Md044 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
+struct ProperName {
+    name: String,
+    pattern: Regex,
+}
+
+impl ProperName {
+    fn read(name: String) -> Result<Self, String> {
+        let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        let before = if name.starts_with(is_word) {
+            r"(?-u:\b)_*"
+        } else {
+            ""
+        };
+        let after = if name.ends_with(is_word) {
+            r"_*(?-u:\b)"
+        } else {
+            ""
+        };
+        let pattern = compiled(&format!("{before}({}){after}", regex::escape(&name)), true)?;
+        Ok(Self { name, pattern })
     }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        let mut names = options.strings("names").unwrap_or_default();
-        if names.is_empty() {
-            return;
-        }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(try_from = "Vec<String>")]
+struct ProperNames(Vec<ProperName>);
+
+impl TryFrom<Vec<String>> for ProperNames {
+    type Error = String;
+
+    fn try_from(mut names: Vec<String>) -> Result<Self, String> {
         names.sort_by(|a, b| {
             b.chars()
                 .count()
                 .cmp(&a.chars().count())
                 .then_with(|| locale_compare(a, b))
         });
-        let code = options.bool("code_blocks", true);
-        let html = options.bool("html_elements", true);
-        let segments = segments(facts, code, html);
+        let names = names.into_iter().map(ProperName::read);
+        names.collect::<Result<_, _>>().map(Self)
+    }
+}
+
+impl Rule for Md044 {
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
+        let ProperNames(names) = &self.names;
+        if names.is_empty() {
+            return;
+        }
+        let segments = segments(facts, self.code_blocks, self.html_elements);
         let urls = segments
             .iter()
             .filter(|s| s.2)
@@ -132,31 +170,14 @@ impl Rule for Md044 {
             .collect();
         let math = &facts.math();
         let mut read = Spans::new(urls);
-        for name in &names {
-            let starts_word = name
-                .chars()
-                .next()
-                .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
-            let ends_word = name
-                .chars()
-                .next_back()
-                .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
-            let pattern = format!(
-                "(?i)({}){}{}",
-                if starts_word { r"(?-u:\b)_*" } else { "" },
-                format_args!("({})", regex::escape(name)),
-                if ends_word { r"_*(?-u:\b)" } else { "" }
-            );
-            let Some(re) = cached_regex(&pattern) else {
-                continue;
-            };
+        for ProperName { name, pattern } in names {
             let mut matched = Vec::new();
             for &(start, end, _) in &segments {
                 let text = &facts.source.text[start..end];
-                for caps in re.captures_iter(text) {
-                    let Some(found) = caps.get(2) else { continue };
+                for caps in pattern.captures_iter(text) {
+                    let Some(found) = caps.get(1) else { continue };
                     let range = (start + found.start(), start + found.end());
-                    if !names.iter().any(|n| n == found.as_str())
+                    if !names.iter().any(|known| known.name == found.as_str())
                         && !math.overlap(range.0, range.1)
                         && !read.overlap(range.0, range.1)
                     {

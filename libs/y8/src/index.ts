@@ -21,7 +21,6 @@ export {
   normalized,
 } from "#/links/index.ts";
 export { descendants, tag } from "#/native/index.ts";
-export { numberOption, stringListsOption, stringOption, stringsOption } from "#/options.ts";
 export {
   afterTitle,
   headingOf,

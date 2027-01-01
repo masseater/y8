@@ -1,7 +1,9 @@
+use regex::Regex;
+use serde::Deserialize;
 use y8_core::{Kind, Source, Tag, Tree, after_quotes};
 
 use super::Facts;
-use crate::patterns::cached_regex;
+use crate::options::compiled;
 
 pub struct Heading {
     pub id: u32,
@@ -109,6 +111,25 @@ fn read_headings(facts: &Facts<'_>) -> Vec<Heading> {
         .collect()
 }
 
+#[derive(Deserialize)]
+#[serde(try_from = "String")]
+pub enum TitleLine {
+    Usual,
+    Nowhere,
+    Matching(Regex),
+}
+
+impl TryFrom<String> for TitleLine {
+    type Error = String;
+
+    fn try_from(written: String) -> Result<Self, String> {
+        if written.is_empty() {
+            return Ok(Self::Nowhere);
+        }
+        compiled(&written, true).map(Self::Matching)
+    }
+}
+
 fn gives_title(line: &str) -> bool {
     let name = line.trim_start();
     let name = name.strip_prefix('"').unwrap_or(name);
@@ -128,15 +149,14 @@ impl Facts<'_> {
         self.headings.get_or_init(|| read_headings(self))
     }
 
-    pub fn has_title(&self, pattern: Option<&str>) -> bool {
+    pub fn has_title(&self, title: &TitleLine) -> bool {
         let has_line = |gives_title: &dyn Fn(&str) -> bool| {
             (0..self.source.body_line).any(|index| gives_title(self.source.line(index)))
         };
-        match pattern {
-            None => *self.has_title.get_or_init(|| has_line(&gives_title)),
-            Some("") => false,
-            Some(pattern) => cached_regex(&format!("(?i){pattern}"))
-                .is_some_and(|title| has_line(&|line| title.is_match(line))),
+        match title {
+            TitleLine::Usual => *self.has_title.get_or_init(|| has_line(&gives_title)),
+            TitleLine::Nowhere => false,
+            TitleLine::Matching(pattern) => has_line(&|line| pattern.is_match(line)),
         }
     }
 

@@ -32,7 +32,7 @@ serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.158", features = ["preserve_order"] }
 tracing = "=0.1.45"
 unicode-width = "=0.2.3"
-vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.15.3" }
+vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.16.2" }
 y8-core = { path = "libs/y8/native/core" }
 y8-rules-agnix = { path = "libs/y8-rules/native/agnix" }
 y8-rules-core = { path = "libs/y8-rules/native/core" }

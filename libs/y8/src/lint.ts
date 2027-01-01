@@ -11,9 +11,11 @@ import { runScriptRules } from "#/run-rules/index.ts";
 import type { ActiveRule, Finding, Rule } from "#/run-rules/index.ts";
 import type { OwnSchema } from "#/settings.ts";
 
-type LintCall = Parameters<
-  Parameters<typeof defineLinter<Rule, typeof OwnSchema.fields>>[0]["lint"]
->[0];
+type Lint = Parameters<typeof defineLinter<Rule, typeof OwnSchema.fields>>[0]["lint"];
+
+type LintCall = Parameters<Lint>[0];
+
+type Linted = ReturnType<Lint>;
 
 type LintGroup = LintCall["groups"][number];
 
@@ -80,7 +82,7 @@ const nativeFindings = (
       ),
     ),
     read: {},
-  })(rules);
+  })(rules).pipe(Effect.map(({ findings }) => findings));
 
 const scriptFindings = (
   { project }: GroupInput,
@@ -136,10 +138,7 @@ const lintGroup =
     });
 
 /** @stability experimental */
-export const lint = ({
-  root,
-  groups,
-}: LintCall): Effect.Effect<readonly Finding[], ToolError, ToolServices> =>
+export const lint = ({ root, groups }: LintCall): Linted =>
   Effect.gen(function* lintAll() {
     const project = yield* readProject({
       root,
@@ -149,5 +148,5 @@ export const lint = ({
       ),
     });
     const found = yield* Effect.forEach(groups, lintGroup({ root, project }), { concurrency: 1 });
-    return Arr.flatten(found);
+    return { findings: Arr.flatten(found) };
   });

@@ -7,11 +7,11 @@ use y8_core::{Kind, Kinds, Tag};
 use crate::facts::{
     Facts, HtmlTag, Spans, code_spans, holds_autolink, literal_autolinks, utf16_len,
 };
-use crate::rule::{Options, Report, Rule, RuleMeta, rule};
+use crate::rule::{Builtin, Report, Rule, rule};
 
 rule!(Md034, "MD034", "Bare URL used");
 
-pub const RULES: &[&dyn Rule] = &[&Md034];
+pub const RULES: &[Builtin] = &[Builtin::of::<Md034>()];
 
 const LEAVES: Kinds = Kinds::of([Tag::Paragraph, Tag::Heading, Tag::TableCell]);
 
@@ -133,10 +133,7 @@ impl Labels {
 }
 
 impl Rule for Md034 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         let text = &facts.source.text;
         if !holds_autolink(text.as_bytes()) {
             return;

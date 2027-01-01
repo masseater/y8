@@ -1,52 +1,78 @@
+use serde::Deserialize;
 use unicode_width::UnicodeWidthStr;
 use y8_core::Edit;
 
 use super::blank_lines::{blank_line_above, blank_line_below};
 use crate::facts::{Facts, Piece, Row, is_list_marker};
-use crate::rule::{Options, Report, Rule, RuleMeta, rule};
+use crate::rule::{Builtin, Report, Rule, rule};
 
-rule!(Md055, "MD055", "Table pipe style");
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum PipeStyle {
+    Consistent,
+    LeadingOnly,
+    TrailingOnly,
+    LeadingAndTrailing,
+    NoLeadingOrTrailing,
+    PerTable,
+}
+
+#[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum ColumnStyle {
+    Any,
+    Aligned,
+    Compact,
+    Tight,
+}
+
+rule!(Md055, "MD055", "Table pipe style", {
+    style: PipeStyle = PipeStyle::Consistent,
+});
 
 rule!(Md056, "MD056", "Table column count");
 
 rule!(Md058, "MD058", "Tables should be surrounded by blank lines");
 
-rule!(Md060, "MD060", "Table column style");
+rule!(Md060, "MD060", "Table column style", {
+    style: ColumnStyle = ColumnStyle::Any,
+    aligned_delimiter: bool = false,
+});
 
-pub const RULES: &[&dyn Rule] = &[&Md055, &Md056, &Md058, &Md060];
+pub const RULES: &[Builtin] = &[
+    Builtin::of::<Md055>(),
+    Builtin::of::<Md056>(),
+    Builtin::of::<Md058>(),
+    Builtin::of::<Md060>(),
+];
+
+const fn name_of(pipes: (bool, bool)) -> &'static str {
+    match pipes {
+        (true, true) => "leading_and_trailing",
+        (true, false) => "leading_only",
+        (false, true) => "trailing_only",
+        (false, false) => "no_leading_or_trailing",
+    }
+}
 
 impl Rule for Md055 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        let style = options.str("style", "consistent");
-        let style = if style.is_empty() {
-            "consistent"
-        } else {
-            style
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
+        let mut everywhere = match self.style {
+            PipeStyle::Consistent | PipeStyle::PerTable => None,
+            PipeStyle::LeadingOnly => Some((true, false)),
+            PipeStyle::TrailingOnly => Some((false, true)),
+            PipeStyle::LeadingAndTrailing => Some((true, true)),
+            PipeStyle::NoLeadingOrTrailing => Some((false, false)),
         };
-        let mut expected = style;
-        let mut expected_leading =
-            expected != "no_leading_or_trailing" && expected != "trailing_only";
-        let mut expected_trailing =
-            expected != "no_leading_or_trailing" && expected != "leading_only";
         for table in facts.tables() {
-            if style == "per_table" {
-                expected = "consistent";
+            if matches!(self.style, PipeStyle::PerTable) {
+                everywhere = None;
             }
             for row in &table.rows {
-                let actual = match (row.leading, row.trailing) {
-                    (true, true) => "leading_and_trailing",
-                    (true, false) => "leading_only",
-                    (false, true) => "trailing_only",
-                    (false, false) => "no_leading_or_trailing",
-                };
-                if expected == "consistent" {
-                    expected = actual;
-                    expected_leading = row.leading;
-                    expected_trailing = row.trailing;
-                }
+                let pipes = (row.leading, row.trailing);
+                let wanted = *everywhere.get_or_insert(pipes);
+                let (expected_leading, expected_trailing) = wanted;
+                let (expected, actual) = (name_of(wanted), name_of(pipes));
                 if row.leading != expected_leading {
                     let which = if expected_leading {
                         "Missing"
@@ -79,10 +105,7 @@ impl Rule for Md055 {
 }
 
 impl Rule for Md056 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         for table in facts.tables() {
             let mut expected = 0;
             for row in &table.rows {
@@ -113,10 +136,7 @@ impl Rule for Md056 {
 }
 
 impl Rule for Md058 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         for table in facts.tables() {
             blank_line_above(facts, report, table.first);
             blank_line_below(facts, report, table.last);
@@ -255,16 +275,11 @@ fn check_pieces(
 }
 
 impl Rule for Md060 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        let style = options.str("style", "any");
-        let style = if style.is_empty() { "any" } else { style };
-        let aligned_allowed = style == "any" || style == "aligned";
-        let compact_allowed = style == "any" || style == "compact";
-        let tight_allowed = style == "any" || style == "tight";
-        let aligned_delimiter = options.bool("aligned_delimiter", false);
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
+        let allows = |style| self.style == ColumnStyle::Any || self.style == style;
+        let aligned_allowed = allows(ColumnStyle::Aligned);
+        let compact_allowed = allows(ColumnStyle::Compact);
+        let tight_allowed = allows(ColumnStyle::Tight);
         for table in facts.tables() {
             let rows = &table.rows;
             let aligned = if aligned_allowed {
@@ -279,7 +294,7 @@ impl Rule for Md060 {
             let mut compact = Vec::new();
             let mut tight = Vec::new();
             if (compact_allowed || tight_allowed) && !(aligned_allowed && aligned.is_empty()) {
-                if aligned_delimiter {
+                if self.aligned_delimiter {
                     let errors = check_aligned(
                         facts,
                         &rows[..rows.len().min(2)],

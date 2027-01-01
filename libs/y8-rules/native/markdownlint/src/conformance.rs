@@ -1,5 +1,6 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::slice;
 
 use rayon::prelude::*;
 use serde::Deserialize;
@@ -7,6 +8,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 use vpa_lintframe::Call;
 
+use crate::Markdownlint;
 use crate::apply_fixes::{calls, fixed, found};
 
 type Expected = (String, Option<u32>, Option<u32>, Option<u32>, String);
@@ -20,13 +22,18 @@ struct LintCall {
 }
 
 impl LintCall {
-    fn calls(&self) -> Vec<Call> {
+    fn calls(&self, refused: &[String]) -> Vec<Call> {
         let rules: Vec<(&str, Value)> = self
             .rules
             .iter()
+            .filter(|(name, _)| !refused.contains(&self.call_of(name)))
             .map(|(name, options)| (name.as_str(), options.clone()))
             .collect();
         calls(&rules)
+    }
+
+    fn call_of(&self, rule: &str) -> String {
+        format!("{} {rule}", self.id)
     }
 }
 
@@ -37,6 +44,12 @@ fn read(name: &str) -> String {
 
 fn read_json<T: DeserializeOwned>(name: &str) -> T {
     serde_json::from_str(&read(name)).expect("the fixture decodes")
+}
+
+fn listed(name: &str) -> Vec<String> {
+    let list = read(name);
+    let lines = list.lines().filter(|line| !line.starts_with('#'));
+    lines.map(str::to_owned).collect()
 }
 
 fn line_of(expected: &Expected) -> String {
@@ -50,19 +63,37 @@ fn added_to<'l>(list: &'l str, id: &'l str) -> impl Iterator<Item = String> + 'l
 }
 
 #[test]
+fn refuses_only_the_listed_calls() {
+    let documents: Vec<LintCall> = read_json("lint-calls.json");
+    let refused: BTreeSet<String> = documents
+        .iter()
+        .flat_map(|document| {
+            let calls = document.calls(&[]).into_iter();
+            calls
+                .filter(|call| Markdownlint::new(slice::from_ref(call)).is_err())
+                .map(|call| document.call_of(&call.name))
+        })
+        .collect();
+    let listed = listed("refused-calls.txt").into_iter().collect();
+    assert_eq!(refused, listed);
+}
+
+#[test]
 fn finds_what_markdownlint_finds_in_every_document_of_its_tests() {
     let added = read("added-findings.txt");
+    let refused = listed("refused-calls.txt");
     let differing: Vec<String> = read_json::<Vec<LintCall>>("lint-calls.json")
         .par_iter()
         .filter_map(|document| {
             let mut want: Vec<String> = document
                 .expect
                 .iter()
+                .filter(|expected| !refused.contains(&document.call_of(&expected.0)))
                 .map(line_of)
                 .chain(added_to(&added, &document.id))
                 .collect();
             want.sort();
-            let calls = document.calls();
+            let calls = document.calls(&refused);
             let mut got: Vec<String> = calls
                 .iter()
                 .zip(found(&calls, &document.content))
@@ -133,14 +164,18 @@ fn with_every_edit(text: &str, edits: &[&FixEntry]) -> String {
     String::from_utf16_lossy(&fixed)
 }
 
-fn rules_that_fix_differently(document: &LintCall, edits: &[FixEntry]) -> Vec<String> {
+fn rules_that_fix_differently(
+    document: &LintCall,
+    refused: &[String],
+    edits: &[FixEntry],
+) -> Vec<String> {
     let text = plain(&document.content);
     document
-        .calls()
+        .calls(refused)
         .into_iter()
         .filter_map(|call| {
             let edits: Vec<&FixEntry> = edits.iter().filter(|edit| edit.0 == call.name).collect();
-            let difference = format!("{} {}", document.id, call.name);
+            let difference = document.call_of(&call.name);
             let same =
                 fixed(&[call], &text).is_some_and(|got| got == with_every_edit(&text, &edits));
             (!same).then_some(difference)
@@ -151,23 +186,20 @@ fn rules_that_fix_differently(document: &LintCall, edits: &[FixEntry]) -> Vec<St
 #[test]
 fn fixes_as_markdownlint_does() {
     let expected: BTreeMap<String, Vec<FixEntry>> = read_json("fixes.json");
+    let refused = listed("refused-calls.txt");
     let differences: Vec<String> = read_json::<Vec<LintCall>>("lint-calls.json")
         .par_iter()
         .flat_map(|document| {
             let edits = expected.get(&document.id).map_or(&[][..], Vec::as_slice);
-            rules_that_fix_differently(document, edits)
+            rules_that_fix_differently(document, &refused, edits)
         })
         .collect();
-    let known_text = read("fixes-known-differences.txt");
-    let known: Vec<&str> = known_text
-        .lines()
-        .filter(|line| !line.starts_with('#'))
-        .collect();
+    let known = listed("fixes-known-differences.txt");
     let unexpected: Vec<&String> = differences
         .iter()
-        .filter(|line| !known.contains(&line.as_str()))
+        .filter(|line| !known.contains(line))
         .collect();
-    let gone: Vec<&&str> = known
+    let gone: Vec<&String> = known
         .iter()
         .filter(|line| !differences.iter().any(|found| found == *line))
         .collect();

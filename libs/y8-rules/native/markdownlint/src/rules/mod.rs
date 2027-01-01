@@ -16,9 +16,9 @@ mod tables;
 mod thematic_breaks;
 mod whitespace;
 
-use crate::rule::Rule;
+use crate::rule::Builtin;
 
-pub fn builtin() -> Vec<&'static dyn Rule> {
+pub fn builtin() -> impl Iterator<Item = &'static Builtin> {
     [
         bare_urls::RULES,
         code::RULES,
@@ -36,5 +36,6 @@ pub fn builtin() -> Vec<&'static dyn Rule> {
         thematic_breaks::RULES,
         whitespace::RULES,
     ]
-    .concat()
+    .into_iter()
+    .flatten()
 }

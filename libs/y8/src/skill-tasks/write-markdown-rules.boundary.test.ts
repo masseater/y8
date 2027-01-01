@@ -1,10 +1,10 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import { layer } from "@effect/vitest";
 import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
-import { Array as Arr, Effect, String as Str, pipe } from "effect";
+import { Array as Arr, Effect, Schema, String as Str, pipe } from "effect";
 import { expect } from "vite-plus/test";
 
-import { definePlugin, defineRule, headingOf, numberOption, y8 } from "#/index.ts";
+import { definePlugin, defineRule, headingOf, y8 } from "#/index.ts";
 import type { Linted } from "#/lint.test.fixture.ts";
 import type { Rule } from "#/run-rules/index.ts";
 
@@ -18,7 +18,9 @@ import {
 const DEFAULT_MAX = 40;
 
 /** @hime5 y8.test.skill-tasks.max-length */
-const maxLength = numberOption({ key: "max", fallback: DEFAULT_MAX });
+const MaxLengthSchema = Schema.Finite.pipe(
+  Schema.withDecodingDefaultKey(Effect.succeed(DEFAULT_MAX)),
+);
 
 /** @hime5 y8.test.skill-tasks.segmenter */
 const SEGMENTER = new Intl.Segmenter();
@@ -45,8 +47,9 @@ const linesReportedBy = (rule: Rule): Linted<readonly (number | undefined)[]> =>
 /** @hime5 y8.test.skill-tasks.solution-rule */
 const SOLUTION = defineRule({
   meta: { description: "Headings stay short" },
+  options: Schema.Struct({ max: MaxLengthSchema }),
   create: (context) => {
-    const max = maxLength(context);
+    const { max } = context.options;
     return {
       heading: (node): void => {
         const length = lengthOf(headingOf(context)(node).text);
@@ -61,8 +64,9 @@ const SOLUTION = defineRule({
 /** @hime5 y8.test.skill-tasks.byte-slice-rule */
 const BYTE_SLICE = defineRule({
   meta: { description: "Headings stay short" },
+  options: Schema.Struct({ max: MaxLengthSchema }),
   create: (context) => {
-    const max = maxLength(context);
+    const { max } = context.options;
     return {
       heading: (node): void => {
         const text = pipe(

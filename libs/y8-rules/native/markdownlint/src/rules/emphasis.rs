@@ -1,20 +1,38 @@
-use std::borrow::Cow;
-
 use memchr::memchr2;
+use serde::Deserialize;
 use y8_core::{Document, Kind, Kinds, Tag, Tree};
 
 use crate::facts::{Facts, is_comment, utf16_len, without_markup};
-use crate::rule::{Options, Report, Rule, RuleMeta, rule};
+use crate::rule::{Builtin, Report, Rule, rule};
 
-rule!(Md036, "MD036", "Emphasis used instead of a heading");
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Style {
+    Consistent,
+    Asterisk,
+    Underscore,
+}
+
+rule!(Md036, "MD036", "Emphasis used instead of a heading", {
+    punctuation: String = ".,;:!?。，；：！？".to_owned(),
+});
 
 rule!(Md037, "MD037", "Spaces inside emphasis markers");
 
-rule!(Md049, "MD049", "Emphasis style");
+rule!(Md049, "MD049", "Emphasis style", {
+    style: Style = Style::Consistent,
+});
 
-rule!(Md050, "MD050", "Strong style");
+rule!(Md050, "MD050", "Strong style", {
+    style: Style = Style::Consistent,
+});
 
-pub const RULES: &[&dyn Rule] = &[&Md036, &Md037, &Md049, &Md050];
+pub const RULES: &[Builtin] = &[
+    Builtin::of::<Md036>(),
+    Builtin::of::<Md037>(),
+    Builtin::of::<Md049>(),
+    Builtin::of::<Md050>(),
+];
 
 fn holds_emphasis(text: &str) -> bool {
     memchr2(b'*', b'_', text.as_bytes()).is_some()
@@ -54,16 +72,9 @@ fn emphasis_paragraphs<'a>(
 }
 
 impl Rule for Md036 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        let punctuation: Cow<'_, str> = match options.get("punctuation") {
-            None => Cow::Borrowed(".,;:!?。，；：！？"),
-            Some(serde_json::Value::String(written)) => Cow::Borrowed(written),
-            Some(other) => Cow::Owned(other.to_string()),
-        };
-        for (start, text) in emphasis_paragraphs(facts.tree, &facts.source.text, &punctuation) {
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
+        for (start, text) in emphasis_paragraphs(facts.tree, &facts.source.text, &self.punctuation)
+        {
             report.context(facts.source.line_of(start), text, false, false);
         }
         for (_, node) in facts.tree.children(0) {
@@ -76,7 +87,7 @@ impl Rule for Md036 {
                 continue;
             }
             let Document { source, tree } = Document::fragment(reduced);
-            for (start, text) in emphasis_paragraphs(&tree, &source.text, &punctuation) {
+            for (start, text) in emphasis_paragraphs(&tree, &source.text, &self.punctuation) {
                 let line = facts.source.line_of(node.start + map[start]);
                 report.context(line, text, false, false);
             }
@@ -187,10 +198,7 @@ fn space_before_marker(facts: &Facts<'_>, report: &mut Report, run: &MarkerRun) 
 }
 
 impl Rule for Md037 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         let mut runs = Vec::new();
         for segment in text_segments(facts) {
             marker_runs(facts, segment, &mut runs);
@@ -213,11 +221,11 @@ impl Rule for Md037 {
     }
 }
 
-fn emphasis_style(facts: &Facts<'_>, report: &mut Report, strong: bool, configured: &str) {
-    let mut style = if configured.is_empty() {
-        "consistent"
-    } else {
-        configured
+fn emphasis_style(facts: &Facts<'_>, report: &mut Report, strong: bool, configured: Style) {
+    let mut everywhere = match configured {
+        Style::Consistent => None,
+        Style::Asterisk => Some("asterisk"),
+        Style::Underscore => Some("underscore"),
     };
     let (kind, width) = if strong {
         (Tag::Strong, 2)
@@ -233,9 +241,7 @@ fn emphasis_style(facts: &Facts<'_>, report: &mut Report, strong: bool, configur
         } else {
             "underscore"
         };
-        if style == "consistent" {
-            style = markup;
-        }
+        let style = *everywhere.get_or_insert(markup);
         if style == markup {
             continue;
         }
@@ -265,19 +271,13 @@ fn emphasis_style(facts: &Facts<'_>, report: &mut Report, strong: bool, configur
 }
 
 impl Rule for Md049 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        emphasis_style(facts, report, false, options.str("style", "consistent"));
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
+        emphasis_style(facts, report, false, self.style);
     }
 }
 
 impl Rule for Md050 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        emphasis_style(facts, report, true, options.str("style", "consistent"));
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
+        emphasis_style(facts, report, true, self.style);
     }
 }

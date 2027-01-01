@@ -3,10 +3,11 @@ use std::sync::LazyLock;
 
 use memchr::{memchr, memmem};
 use regex::Regex;
+use serde::Deserialize;
 use y8_core::{Kind, LinkKind, Tag};
 
 use crate::facts::{Facts, LineCursor, Link, Resource, defined_destination, unescape, utf16_len};
-use crate::rule::{Options, Report, Rule, RuleMeta, rule};
+use crate::rule::{Builtin, Report, Rule, rule};
 
 rule!(Md011, "MD011", "Reversed link syntax");
 
@@ -14,11 +15,28 @@ rule!(Md039, "MD039", "Spaces inside link text");
 
 rule!(Md042, "MD042", "No empty links");
 
-rule!(Md054, "MD054", "Link and image style");
+rule!(Md054, "MD054", "Link and image style", {
+    autolink: bool = true,
+    inline: bool = true,
+    full: bool = true,
+    collapsed: bool = true,
+    shortcut: bool = true,
+    url_inline: bool = true,
+});
 
-rule!(Md059, "MD059", "Link text should be descriptive");
+rule!(Md059, "MD059", "Link text should be descriptive", {
+    prohibited_texts: LinkTexts = LinkTexts(
+        ["click here", "here", "link", "more"].map(str::to_owned).to_vec()
+    ),
+});
 
-pub const RULES: &[&dyn Rule] = &[&Md011, &Md039, &Md042, &Md054, &Md059];
+pub const RULES: &[Builtin] = &[
+    Builtin::of::<Md011>(),
+    Builtin::of::<Md039>(),
+    Builtin::of::<Md042>(),
+    Builtin::of::<Md054>(),
+    Builtin::of::<Md059>(),
+];
 
 fn reversed_link(line: &str, from: usize, (close, end): (usize, usize)) -> Option<usize> {
     let open = line[..close].rfind(['(', ')'])?;
@@ -36,10 +54,7 @@ fn reversed_link(line: &str, from: usize, (close, end): (usize, usize)) -> Optio
 }
 
 impl Rule for Md011 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         let clean = facts.sanitized();
         let mut cursor = LineCursor::new(facts.source);
         let mut from = facts.source.body_start;
@@ -116,10 +131,7 @@ fn text_links<'f, 'doc>(facts: &'f Facts<'doc>) -> impl Iterator<Item = &'f Link
 }
 
 impl Rule for Md039 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         for link in text_links(facts) {
             let (start, end) = link.label;
             let text = &facts.source.text[start..end];
@@ -159,10 +171,7 @@ impl Rule for Md039 {
 }
 
 impl Rule for Md042 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, _: &Options<'_>, report: &mut Report) {
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         for link in text_links(facts) {
             let node = link.node;
             let empty = match (&link.resource, &node.kind) {
@@ -229,16 +238,15 @@ fn defined_destinations<'doc>(facts: &Facts<'doc>) -> HashMap<&'doc str, &'doc s
 }
 
 impl Rule for Md054 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        let autolink = options.bool("autolink", true);
-        let inline = options.bool("inline", true);
-        let full = options.bool("full", true);
-        let collapsed = options.bool("collapsed", true);
-        let shortcut = options.bool("shortcut", true);
-        let url_inline = options.bool("url_inline", true);
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
+        let &Self {
+            autolink,
+            inline,
+            full,
+            collapsed,
+            shortcut,
+            url_inline,
+        } = self;
         if autolink && inline && full && collapsed && shortcut && url_inline {
             return;
         }
@@ -336,21 +344,19 @@ fn normalize_text(text: &str) -> String {
         .to_lowercase()
 }
 
-impl Rule for Md059 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
+#[derive(Deserialize)]
+#[serde(from = "Vec<String>")]
+struct LinkTexts(Vec<String>);
+
+impl From<Vec<String>> for LinkTexts {
+    fn from(written: Vec<String>) -> Self {
+        Self(written.iter().map(|text| normalize_text(text)).collect())
     }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        let prohibited: Vec<String> = options
-            .strings("prohibited_texts")
-            .unwrap_or_else(|| {
-                ["click here", "here", "link", "more"]
-                    .map(str::to_owned)
-                    .to_vec()
-            })
-            .iter()
-            .map(|t| normalize_text(t))
-            .collect();
+}
+
+impl Rule for Md059 {
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
+        let LinkTexts(prohibited) = &self.prohibited_texts;
         if prohibited.is_empty() {
             return;
         }

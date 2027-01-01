@@ -56,12 +56,15 @@ layer(nodeServices)("skill task: lint-markdown", (it) => {
     }),
   );
 
+  it.effect("the check refuses a readme rule that is off at the top level only", () =>
+    Effect.gen(function* refusal() {
+      const failure = yield* Effect.flip(errorsWith(TOP_LEVEL_OFF));
+
+      expect(String(failure)).toContain("readme/no-feature-list");
+    }),
+  );
+
   it.effect.each([
-    {
-      name: "readme rule off at the top level",
-      config: TOP_LEVEL_OFF,
-      left: "README.md:9 readme/no-feature-list",
-    },
     { name: "MD033 without img", config: ONLY_DETAILS, left: "docs/guide.md:3 markdownlint/MD033" },
     {
       name: "emails without the defaults",

@@ -1,14 +1,26 @@
+use std::num::NonZeroUsize;
 use std::sync::LazyLock;
 
 use regex::Regex;
 use y8_core::{Kind, Tag};
 
 use crate::facts::{Facts, LineSet, bare_urls, utf16_len};
-use crate::rule::{Options, Report, Rule, RuleMeta, rule};
+use crate::rule::{Builtin, Report, Rule, rule};
 
-rule!(Md013, "MD013", "Line length");
+rule!(Md013, "MD013", "Line length", {
+    line_length: NonZeroUsize = DEFAULT_LENGTH,
+    heading_line_length: Option<NonZeroUsize> = None,
+    code_block_line_length: Option<NonZeroUsize> = None,
+    code_blocks: bool = true,
+    tables: bool = true,
+    headings: bool = true,
+    strict: bool = false,
+    stern: bool = false,
+});
 
-pub const RULES: &[&dyn Rule] = &[&Md013];
+pub const RULES: &[Builtin] = &[Builtin::of::<Md013>()];
+
+const DEFAULT_LENGTH: NonZeroUsize = NonZeroUsize::new(80).expect("80 is not zero");
 
 static NOT_WRAPPABLE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(?:[#>\s]*\s)?\S*$").expect("md013"));
@@ -59,25 +71,16 @@ fn lines_of_links_only(facts: &Facts<'_>, touches_long: impl Fn(usize, usize) ->
 }
 
 impl Rule for Md013 {
-    fn meta(&self) -> &'static RuleMeta {
-        &Self::META
-    }
-    fn check(&self, facts: &Facts<'_>, options: &Options<'_>, report: &mut Report) {
-        let line_length = options.uint("line_length", 80) as usize;
-        let heading_length = options.uint("heading_line_length", line_length as u64) as usize;
-        let code_length = options.uint("code_block_line_length", line_length as u64) as usize;
-        let strict = options.bool("strict", false);
-        let stern = options.bool("stern", false);
-        let include_code = options.bool("code_blocks", true);
-        let include_tables = options.bool("tables", true);
-        let include_headings = options.bool("headings", true);
-        let shortest = [line_length, heading_length, code_length]
-            .into_iter()
-            .filter(|&m| m > 0)
-            .min()
-            .unwrap_or(0);
+    fn check(&self, facts: &Facts<'_>, report: &mut Report) {
+        let line_length = self.line_length.get();
+        let heading_length = self.heading_line_length.unwrap_or(self.line_length).get();
+        let code_length = self
+            .code_block_line_length
+            .unwrap_or(self.line_length)
+            .get();
+        let shortest = line_length.min(heading_length).min(code_length);
         let long: Vec<bool> = (0..facts.source.line_count())
-            .map(|index| shortest > 0 && facts.masked_line(index).len() >= shortest)
+            .map(|index| facts.masked_line(index).len() >= shortest)
             .collect();
         if !facts.source.body_lines().any(|index| long[index]) {
             return;
@@ -106,19 +109,19 @@ impl Rule for Md013 {
             } else {
                 line_length
             };
-            let text_len = if strict || stern {
+            let text_len = if self.strict || self.stern {
                 utf16_len(line)
             } else {
                 utf16_len(&LAST_RUN.replace(line, "#"))
             };
             let length = utf16_len(line);
-            if max > 0
-                && (include_code || !in_code)
-                && (include_tables || !in_table)
-                && (include_headings || !is_heading)
+            if (self.code_blocks || !in_code)
+                && (self.tables || !in_table)
+                && (self.headings || !is_heading)
                 && !definitions.has(index)
                 && !footnotes.has(index)
-                && (strict || ((!stern || !NOT_WRAPPABLE.is_match(line)) && !links.has(index)))
+                && (self.strict
+                    || ((!self.stern || !NOT_WRAPPABLE.is_match(line)) && !links.has(index)))
                 && text_len > max
             {
                 report
