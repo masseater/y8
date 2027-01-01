@@ -1,3 +1,4 @@
+import { withoutSuffix } from "@r_masseater/quinvaro";
 import {
   defineRule,
   descendants,
@@ -21,10 +22,13 @@ import { nameOf, publishedManifest } from "./published-manifest.ts";
 const SUMMARY_SENTENCES = 2;
 
 /** @hime5 y8-rules.readme.docs-words */
-const DOCS_WORDS: ReadonlySet<string> = new Set(["guide", "guides", "documentation"]);
+const DOCS_WORDS: ReadonlySet<string> = new Set(["guide", "documentation"]);
 
-/** @hime5 y8-rules.readme.docs-word-endings */
-const DOCS_WORD_ENDINGS = ["doc", "docs"] as const;
+/** @hime5 y8-rules.readme.docs-word-ending */
+const DOCS_WORD_ENDING = "doc";
+
+/** @hime5 y8-rules.readme.plural-ending */
+const PLURAL_ENDING = "s";
 
 /** @hime5 y8-rules.readme.japanese-docs-word */
 const JAPANESE_DOCS_WORD = "ドキュメント";
@@ -32,12 +36,10 @@ const JAPANESE_DOCS_WORD = "ドキュメント";
 /** @hime5 y8-rules.readme.between-words */
 const BETWEEN_WORDS = /[^a-z\d]+/u;
 
-const isDocsWord = (word: string): boolean =>
-  DOCS_WORDS.has(word) ||
-  pipe(
-    DOCS_WORD_ENDINGS,
-    Arr.some((ending) => Str.endsWith(ending)(word)),
-  );
+const isDocsWord = (word: string): boolean => {
+  const singular = withoutSuffix(PLURAL_ENDING)(word);
+  return DOCS_WORDS.has(singular) || Str.endsWith(DOCS_WORD_ENDING)(singular);
+};
 
 const namesDocs = (text: string): boolean =>
   Str.includes(JAPANESE_DOCS_WORD)(text) ||

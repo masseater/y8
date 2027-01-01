@@ -1,3 +1,4 @@
+import { JSON_EXTENSION, SCRIPT_EXTENSIONS } from "@r_masseater/glossary";
 import { defineRule, matchesAny } from "@r_masseater/y8";
 import { Array as Arr, Number as Num, Option, Predicate, String as Str, pipe } from "effect";
 
@@ -22,39 +23,32 @@ const TOP_LEVEL_MINIMUM = 2;
 
 /** @hime5 y8-rules.no-email.file-extensions */
 const FILE_EXTENSIONS: ReadonlySet<string> = new Set([
-  "avif",
-  "bmp",
-  "cjs",
-  "css",
-  "csv",
-  "cts",
-  "gif",
-  "htm",
-  "html",
-  "ico",
-  "jpeg",
-  "jpg",
-  "js",
-  "json",
-  "jsonc",
-  "jsx",
-  "lock",
-  "mjs",
-  "mts",
-  "pdf",
-  "png",
-  "scss",
-  "svg",
-  "toml",
-  "ts",
-  "tsx",
-  "txt",
-  "wasm",
-  "webp",
-  "woff",
-  "xml",
-  "yaml",
-  "yml",
+  ...SCRIPT_EXTENSIONS,
+  JSON_EXTENSION,
+  ".avif",
+  ".bmp",
+  ".css",
+  ".csv",
+  ".gif",
+  ".htm",
+  ".html",
+  ".ico",
+  ".jpeg",
+  ".jpg",
+  ".jsonc",
+  ".lock",
+  ".pdf",
+  ".png",
+  ".scss",
+  ".svg",
+  ".toml",
+  ".txt",
+  ".wasm",
+  ".webp",
+  ".woff",
+  ".xml",
+  ".yaml",
+  ".yml",
 ]);
 
 /** @hime5 y8-rules.no-email.service-addresses */
@@ -76,7 +70,7 @@ const isFileExtension = (domain: string): boolean =>
     Str.split(domain, DOT),
     Arr.last,
     Option.map(Str.toLowerCase),
-    Option.exists((label) => FILE_EXTENSIONS.has(label)),
+    Option.exists((label) => FILE_EXTENSIONS.has(`${DOT}${label}`)),
   );
 
 const domainAtStart = (text: string): Option.Option<string> => {
