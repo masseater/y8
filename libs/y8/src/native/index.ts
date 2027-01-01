@@ -3,14 +3,14 @@ import type { installAll } from "@r_masseater/vpa";
 import { exposes, loadAddon } from "@r_masseater/vpa-lintframe/addon";
 import type { Effect } from "effect";
 
-import type { TAGS } from "./source.ts";
+import type { TAG } from "./source.ts";
 
 type ToolError = Effect.Error<typeof installAll>;
 
 export { FIELD, NODE_WORDS, TAG, TAGS, sourceView, tag } from "./source.ts";
 export type { SourceView } from "./source.ts";
 
-export type NodeType = (typeof TAGS)[number];
+export type NodeType = keyof typeof TAG;
 
 /** @hime5 y8.native.source-file */
 export interface SourceFile {
@@ -43,14 +43,14 @@ export interface Native {
   ) => readonly ReadOutput[];
   readonly startSpans: () => void;
   readonly takeSpans: () => string;
-  readonly readTexts: (root: string, paths: readonly string[]) => readonly (string | null)[];
+  readonly readText: (root: string, path: string) => string | null;
 }
 
 /** @hime5 y8.native.native-functions */
 const NATIVE_FUNCTIONS = [
   "readSources",
   "parseTexts",
-  "readTexts",
+  "readText",
   "startSpans",
   "takeSpans",
 ] as const;

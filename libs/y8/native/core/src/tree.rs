@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use pulldown_cmark::{
-    CodeBlockKind, Event, HeadingLevel, LinkType, Options, Parser, Tag as Start, TagEnd,
+    CodeBlockKind, Event, HeadingLevel, LinkType, Options, Parser, RefDefs, Tag as Start, TagEnd,
 };
 
 use crate::source::after_quotes;
@@ -221,6 +221,7 @@ pub struct Tree {
     in_order: bool,
     pub definitions: Vec<Definition>,
     pub undefined_references: Vec<UndefinedReference>,
+    parsed_texts: Vec<(u32, String)>,
 }
 
 #[derive(Debug, Clone)]
@@ -351,6 +352,15 @@ fn leaf_kind(event: Event<'_>) -> Kind {
     }
 }
 
+fn text_unlike_source<'event>(event: &'event Event<'_>, written: &str) -> Option<&'event str> {
+    match event {
+        Event::Text(text) | Event::Code(text) => {
+            Some(text.as_ref()).filter(|text| *text != written)
+        }
+        _ => None,
+    }
+}
+
 fn breaks_the_line(line_end: &str) -> bool {
     line_end.starts_with('\\') || line_end.trim_end_matches(['\r', '\n']).ends_with("  ")
 }
@@ -398,6 +408,20 @@ fn extend_collapsed(nodes: &mut [Node], text: &str) {
     }
 }
 
+fn definitions_in(written: &RefDefs<'_>, base: usize) -> Vec<Definition> {
+    let mut definitions: Vec<Definition> = written
+        .iter()
+        .map(|(label, def)| Definition {
+            label: label.to_owned(),
+            destination: def.dest.to_string(),
+            start: def.span.start + base,
+            end: def.span.end + base,
+        })
+        .collect();
+    definitions.sort_unstable_by_key(|definition| definition.start);
+    definitions
+}
+
 const BYTES_PER_NODE: usize = 16;
 
 impl Tree {
@@ -428,17 +452,7 @@ impl Tree {
             None
         };
         let parser = Parser::new_with_broken_link_callback(body, options(), Some(&mut callback));
-        let mut definitions: Vec<Definition> = parser
-            .reference_definitions()
-            .iter()
-            .map(|(label, def)| Definition {
-                label: label.to_owned(),
-                destination: def.dest.to_string(),
-                start: def.span.start + base,
-                end: def.span.end + base,
-            })
-            .collect();
-        definitions.sort_unstable_by_key(|definition| definition.start);
+        let definitions = definitions_in(parser.reference_definitions(), base);
         let expected = body.len() / BYTES_PER_NODE + 1;
         let mut nodes = Vec::with_capacity(expected);
         nodes.push(Node {
@@ -469,6 +483,7 @@ impl Tree {
                 (id, above.with(tag))
             };
         let mut math_ends = BTreeMap::new();
+        let mut parsed_texts = Vec::new();
         let mut in_math = false;
         for (event, range) in parser.into_offset_iter() {
             if in_math {
@@ -499,6 +514,9 @@ impl Tree {
                     push(&mut nodes, &stack, Kind::SoftBreak, range);
                 }
                 leaf => {
+                    if let Some(text) = text_unlike_source(&leaf, &body[range.clone()]) {
+                        parsed_texts.push((nodes.len() as u32, text.to_owned()));
+                    }
                     push(&mut nodes, &stack, leaf_kind(leaf), range);
                 }
             }
@@ -516,6 +534,7 @@ impl Tree {
                 tags,
                 definitions,
                 undefined_references: broken.into_inner(),
+                parsed_texts,
             },
             misread,
         )
@@ -528,6 +547,14 @@ impl Tree {
     #[must_use]
     pub fn node(&self, id: u32) -> &Node {
         &self.nodes[id as usize]
+    }
+
+    #[must_use]
+    pub fn parsed_text(&self, id: u32) -> Option<&str> {
+        self.parsed_texts
+            .binary_search_by_key(&id, |(node, _)| *node)
+            .ok()
+            .map(|at| self.parsed_texts[at].1.as_str())
     }
 
     pub fn ancestors(&self, id: u32) -> impl Iterator<Item = (u32, &Node)> {
@@ -734,6 +761,27 @@ mod tests {
                 breaks,
                 "{text:?}"
             );
+        }
+    }
+
+    #[test]
+    fn keeps_the_parsed_text_only_where_it_differs_from_the_source() {
+        for (text, parsed) in [
+            ("a", vec![None]),
+            ("a &amp; b", vec![None, Some("&"), None]),
+            ("\\`a", vec![None, None]),
+            ("`a`", vec![Some("a")]),
+            ("`` `a` ``", vec![Some("`a`")]),
+            ("| `a\\|b` |\n|-|", vec![Some("a|b")]),
+            ("$$\nx?\n$$\n\na?", vec![None]),
+        ] {
+            let tree = Tree::parse(text, 0);
+            let found: Vec<Option<&str>> = tree
+                .iter()
+                .filter(|(_, node)| matches!(node.kind, Kind::Text | Kind::Code))
+                .map(|(id, _)| tree.parsed_text(id))
+                .collect();
+            assert_eq!(found, parsed, "{text:?}");
         }
     }
 
