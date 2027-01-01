@@ -216,7 +216,7 @@ layer(nodeServices)("images above and in the opening of a README", (it) => {
   );
 });
 
-layer(nodeServices)("title and summary of a README", (it) => {
+layer(nodeServices)("a logo under the title of a README", (it) => {
   it.effect.each([
     { logo: HTML_LOGO, expected: [] },
     { logo: MARKDOWN_LOGO, expected: [] },
@@ -235,7 +235,9 @@ layer(nodeServices)("title and summary of a README", (it) => {
         expect(errors).toStrictEqual(expected);
       }),
   );
+});
 
+layer(nodeServices)("title and summary of a README", (it) => {
   it.effect.each(["<!-- Written by hand -->", "<!-- Written by hand -->\n\n<!-- Read on npm -->"])(
     "a comment above the title leaves the title and the summary in place: %s",
     (comment) =>
