@@ -28,31 +28,30 @@ import type { Linted } from "./lint.test.fixture.ts";
 
 type RuleContext = Parameters<Parameters<typeof defineRule>[0]["create"]>[0];
 
-const readIn = <Value>(
+const readIn = Effect.fn(function* readIn<Value>(
   files: Readonly<Record<string, string>>,
   read: (context: RuleContext) => Value,
   file = "a.md",
-): Linted<readonly Value[]> =>
-  Effect.gen(function* readRule() {
-    const values: Value[] = [];
-    const rule = defineRule({
-      meta: { description: "Keeps what it reads", readsOtherFiles: true },
-      create: (context) => ({
-        document: (): void => {
-          values.push(read(context));
-        },
-      }),
-    });
-    yield* lintFiles(y8(), {
-      files,
-      settings: {
-        plugins: { local: definePlugin({ rules: { read: rule } }) },
-        rules: { "local/read": "error" },
+) {
+  const values: Value[] = [];
+  const rule = defineRule({
+    meta: { description: "Keeps what it reads", readsOtherFiles: true },
+    create: (context) => ({
+      document: (): void => {
+        values.push(read(context));
       },
-      selected: [file],
-    });
-    return values;
+    }),
   });
+  yield* lintFiles(y8(), {
+    files,
+    settings: {
+      plugins: { local: definePlugin({ rules: { read: rule } }) },
+      rules: { "local/read": "error" },
+    },
+    selected: [file],
+  });
+  return values;
+});
 
 const readEach = <Given, Value>(
   given: readonly Given[],

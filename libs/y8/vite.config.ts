@@ -9,7 +9,6 @@ export default defineConfig({
   msch: { oracles: true },
   run: {
     tasks: {
-      verify: { command: [], dependsOn: ["build"] },
       ...(await addonTasks({
         directory: import.meta.dirname,
         command: "build-addon",

@@ -140,12 +140,11 @@ const childrenOf = (tree: Tree, id: number): readonly MarkdownNode[] => {
   return found;
 };
 
-const parentOf = (tree: Tree, id: number): MarkdownNode | undefined =>
+const parentOf = (tree: Tree, id: number): Option.Option<MarkdownNode> =>
   pipe(
     Option.some(tree.field(id, FIELD.parent)),
     Option.filter((parent) => parent !== NONE),
     Option.map((parent) => tree.at(parent - NEXT)),
-    Option.getOrUndefined,
   );
 
 /** @hime5 y8.document.place */
@@ -173,7 +172,7 @@ const nodeOf = <Type extends NodeType>({ tree, view, id }: Place, type: Type): N
     start,
     end,
     get parent(): MarkdownNode | undefined {
-      return parentOf(tree, id);
+      return Option.getOrUndefined(parentOf(tree, id));
     },
     get children(): readonly MarkdownNode[] {
       return children();

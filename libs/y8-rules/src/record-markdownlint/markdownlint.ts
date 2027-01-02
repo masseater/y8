@@ -122,18 +122,17 @@ const FixModule = Schema.Struct({
 });
 
 /** @internal */
-export const importMarkdownlint = (
+export const importMarkdownlint = Effect.fn(function* importMarkdownlint(
   checkout: string,
-): Effect.Effect<Markdownlint, never, Path.Path> =>
-  Effect.gen(function* importing() {
-    const path = yield* Path.Path;
-    const load = (file: string): Effect.Effect<unknown> => {
-      const { href } = pathToFileURL(path.join(checkout, "lib", file));
-      return Effect.promise((): Promise<unknown> => import(href));
-    };
-    const linter = yield* load("exports-sync.mjs");
-    const fixer = yield* load("exports.mjs");
-    const { lint } = yield* Schema.decodeUnknownEffect(LintModule)(linter);
-    const { applyFixes } = yield* Schema.decodeUnknownEffect(FixModule)(fixer);
-    return { lint, applyFixes };
-  }).pipe(Effect.orDie);
+): Effect.fn.Return<Markdownlint, Schema.SchemaError, Path.Path> {
+  const path = yield* Path.Path;
+  const load = (file: string): Effect.Effect<unknown> => {
+    const { href } = pathToFileURL(path.join(checkout, "lib", file));
+    return Effect.promise((): Promise<unknown> => import(href));
+  };
+  const linter = yield* load("exports-sync.mjs");
+  const fixer = yield* load("exports.mjs");
+  const { lint } = yield* Schema.decodeUnknownEffect(LintModule)(linter);
+  const { applyFixes } = yield* Schema.decodeUnknownEffect(FixModule)(fixer);
+  return { lint, applyFixes };
+}, Effect.orDie);
