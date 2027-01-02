@@ -5,7 +5,7 @@ use std::slice;
 use rayon::prelude::*;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use vpa_lintframe::Call;
 
 use crate::Markdownlint;
@@ -207,4 +207,47 @@ fn fixes_as_markdownlint_does() {
         unexpected.is_empty() && gone.is_empty(),
         "differ: {unexpected:#?}\nno longer differ: {gone:#?}"
     );
+}
+
+type Place = (Option<u32>, Option<u32>, Option<u32>, String);
+
+#[derive(Deserialize)]
+struct ShortDocument {
+    rule: String,
+    #[serde(default = "no_options")]
+    options: Value,
+    text: String,
+    found: Vec<Place>,
+    fixed: Option<String>,
+}
+
+fn no_options() -> Value {
+    json!({})
+}
+
+#[test]
+fn finds_and_fixes_what_is_written_in_short_documents() {
+    for document in read_json::<Vec<ShortDocument>>("short-documents.json") {
+        let calls = calls(&[(&document.rule, document.options)]);
+        let text = &document.text;
+        let findings: Vec<_> = found(&calls, text)
+            .into_iter()
+            .flatten()
+            .map(|finding| {
+                (
+                    finding.line,
+                    finding.column,
+                    finding.length,
+                    finding.message,
+                )
+            })
+            .collect();
+        assert_eq!(findings, document.found, "{} {text:?}", document.rule);
+        assert_eq!(
+            fixed(&calls, text).as_ref(),
+            Some(document.fixed.as_ref().unwrap_or(text)),
+            "{} {text:?}",
+            document.rule
+        );
+    }
 }

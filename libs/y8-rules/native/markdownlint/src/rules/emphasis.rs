@@ -119,9 +119,6 @@ fn marker_runs(
     runs: &mut Vec<MarkerRun>,
 ) {
     let bytes = &facts.source.text.as_bytes()[..end];
-    let known = runs.len();
-    let mut count = 0;
-    let mut is_whole = false;
     let mut from = start;
     while let Some(found) = bytes.get(from..).and_then(|rest| memchr2(b'*', b'_', rest)) {
         let first = from + found;
@@ -130,22 +127,15 @@ fn marker_runs(
         let after = first + run.take_while(|&&byte| byte == marker).count();
         let at = first + usize::from(first > 0 && bytes[first - 1] == b'\\');
         let length = after - at;
-        if (1..=3).contains(&length) {
-            count += 1;
-            is_whole = at == start && after == end;
-            if !facts.verbatim().hold(at) {
-                runs.push(MarkerRun {
-                    parent,
-                    at,
-                    length,
-                    marker,
-                });
-            }
+        if (1..=3).contains(&length) && !facts.verbatim().hold(at) {
+            runs.push(MarkerRun {
+                parent,
+                at,
+                length,
+                marker,
+            });
         }
         from = at + length.max(1);
-    }
-    if STYLED.has(facts.tree.node(parent).kind.tag()) && !(count == 1 && is_whole) {
-        runs.truncate(known);
     }
 }
 
@@ -189,7 +179,9 @@ impl Rule for Md037 {
     fn check(&self, facts: &Facts<'_>, report: &mut Report) {
         let mut runs = Vec::new();
         for run in facts.text_runs() {
-            if !facts.tree.inside(run.id, [Tag::HtmlBlock, Tag::CodeBlock]) {
+            if !facts.tree.inside(run.id, [Tag::HtmlBlock, Tag::CodeBlock])
+                && !STYLED.has(facts.tree.node(run.parent).kind.tag())
+            {
                 marker_runs(facts, run, &mut runs);
             }
         }

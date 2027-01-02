@@ -3,7 +3,7 @@ use std::collections::HashMap;
 
 use vpa_lintframe::languages::markdown::{Kind, Tag};
 
-use super::layout::{is_list_marker, move_block};
+use super::layout::move_block;
 use crate::facts::{Facts, LineSet, Spans};
 use crate::rule::{Builtin, Report, Rule, rule};
 
@@ -22,7 +22,7 @@ fn verbatim_lines(facts: &Facts<'_>) -> LineSet {
     }
     for (_, node) in facts.tree.of([Tag::HtmlBlock, Tag::MathBlock]) {
         let (first, last) = facts.lines_of(node);
-        lines.add(first + 1, last);
+        lines.add(first + usize::from(node.kind != Kind::HtmlBlock), last);
     }
     lines
 }
@@ -37,11 +37,12 @@ fn blocks_by_place(facts: &Facts<'_>) -> HashMap<usize, (u32, usize)> {
         .code_blocks()
         .iter()
         .filter(|block| block.fenced)
-        .map(|block| {
-            let fence = facts.source.line_range(block.first).1 - facts.fence_text(block).len();
-            (fence, (block.id, fence))
-        });
-    items.chain(fences).collect()
+        .map(|block| (block.node.start, (block.id, block.node.start)));
+    let formulas = facts
+        .tree
+        .of(Tag::MathBlock)
+        .map(|(id, node)| (node.start, (id, node.start)));
+    items.chain(fences).chain(formulas).collect()
 }
 
 impl Rule for Md027 {
@@ -89,12 +90,6 @@ impl Rule for Md027 {
                     at += 1;
                 }
                 if at == ws_start {
-                    continue;
-                }
-                if !self.list_items
-                    && at < line_end
-                    && is_list_marker(&facts.source.text[at..line_end])
-                {
                     continue;
                 }
                 let finding = report

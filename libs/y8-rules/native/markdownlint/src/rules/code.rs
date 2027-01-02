@@ -145,9 +145,6 @@ impl Rule for Md038 {
             let padded = span.is_padded();
             let (data_start, data_end) = span.content;
             let data = &facts.source.text[data_start..data_end];
-            if data.trim().is_empty() && !padded {
-                continue;
-            }
             let start_data = data.split('\n').next().unwrap_or("");
             let end_data = data.rsplit('\n').next().unwrap_or("");
             let start_ws = start_data.len() - start_data.trim_start().len();

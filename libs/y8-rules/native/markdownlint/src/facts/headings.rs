@@ -45,7 +45,7 @@ impl AtxLine {
         let start = line.len() - line[opened..].trim_start_matches(blanks).len();
         let written = line.trim_end_matches(blanks);
         let unclosed = written.trim_end_matches('#');
-        let closes = unclosed.len() < written.len() && unclosed.ends_with(blanks);
+        let closes = unclosed.ends_with(blanks);
         let closing_gap = closes.then(|| (unclosed.trim_end_matches(blanks).len(), unclosed.len()));
         let end = closing_gap.map_or(written.len(), |gap| gap.0);
         Self {

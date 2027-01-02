@@ -1,11 +1,9 @@
 use std::borrow::Cow;
 use std::cell::LazyCell;
 use std::collections::{HashMap, HashSet};
-use std::sync::LazyLock;
 
 use indexmap::IndexMap;
 use memchr::{memchr, memmem};
-use regex::Regex;
 use vpa_lintframe::languages::markdown::{Kind, Kinds, LinkKind, Tag, after_quotes};
 
 use super::lines::is_blank_line;
@@ -44,10 +42,6 @@ const WRITTEN: Kinds = Tag::set([
     Tag::Strong,
     Tag::Strikethrough,
 ]);
-
-static ENTITY: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"&(?:#\d+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);").expect("entity")
-});
 
 pub fn normalize_label(text: &str) -> String {
     let lower = text.to_lowercase();
@@ -294,6 +288,7 @@ fn valid_label_text(facts: &Facts<'_>, start: usize, end: usize) -> Option<Strin
     let source = facts.source.text.as_str();
     let mut pieces: Vec<(usize, usize, Cow<'_, str>)> = Vec::new();
     let mut verbatim_until = 0;
+    let mut read_to = start;
     for (_, node) in facts.tree.between(start, end) {
         if node.start < verbatim_until {
             continue;
@@ -311,20 +306,13 @@ fn valid_label_text(facts: &Facts<'_>, start: usize, end: usize) -> Option<Strin
                 verbatim_until = node.end;
                 Cow::Borrowed(written)
             }
-            Kind::Text => {
-                let mut kept = written.chars();
-                if source[..node.start].ends_with('\\') {
-                    kept.next();
-                }
-                let kept = kept.as_str();
-                if memchr(b'&', kept.as_bytes()).is_some() {
-                    ENTITY.replace_all(kept, "")
-                } else {
-                    Cow::Borrowed(kept)
-                }
+            Kind::Text if node.start > read_to && source[..node.start].ends_with('\\') => {
+                Cow::Owned(format!("\\{written}"))
             }
+            Kind::Text => Cow::Borrowed(written),
             _ => continue,
         };
+        read_to = node.end;
         pieces.push((node.start, node.end, piece));
     }
     pieces.sort_by_key(|piece| piece.0);
@@ -339,7 +327,7 @@ fn valid_label_text(facts: &Facts<'_>, start: usize, end: usize) -> Option<Strin
     }
     text.extend(markers(at, end));
     let text = text.trim();
-    (!text.is_empty() && !text.contains(']')).then(|| text.to_owned())
+    (!text.is_empty() && !text.replace("\\]", "").contains(']')).then(|| text.to_owned())
 }
 
 fn read_definition_lines(facts: &Facts<'_>) -> LineSet {

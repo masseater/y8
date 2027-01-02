@@ -86,16 +86,15 @@ fn read_lists(facts: &Facts<'_>) -> Vec<List> {
             let last = facts
                 .tree
                 .descendants(id)
-                .filter(|(_, node)| !HOLDERS.has(node.kind.tag()))
-                .fold(
-                    items.last().map_or(node.start, |item| item.marker),
-                    |last, (_, node)| {
-                        if node.end <= last {
-                            return last;
-                        }
+                .fold(node.start, |last, (_, node)| {
+                    if node.kind == Kind::ListItem {
+                        last.max(node.start)
+                    } else if node.end <= last || HOLDERS.has(node.kind.tag()) {
+                        last
+                    } else {
                         last.max(facts.last_written(node.start, node.end))
-                    },
-                );
+                    }
+                });
             List {
                 id,
                 ordered: matches!(node.kind, Kind::List { ordered: true, .. }),

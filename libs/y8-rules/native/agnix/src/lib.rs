@@ -210,45 +210,96 @@ mod tests {
     use serde_json::json;
     use vpa_lintframe::{Call, File};
 
-    use super::Agents;
+    use super::{Agents, RULES, described};
+
+    fn asked(names: &[&str], root: &str) -> Agents {
+        let calls: Vec<Call> = names
+            .iter()
+            .map(|name| Call {
+                name: (*name).to_owned(),
+                options: json!({}),
+            })
+            .collect();
+        Agents::new(&calls, root).expect("the root is there")
+    }
+
+    fn said(agents: &Agents, path: &str, text: &str) -> Vec<String> {
+        let file: File = serde_json::from_value(json!({ "path": path, "text": text }))
+            .expect("the file decodes");
+        let found = agents.check(&file).expect("the rules run");
+        let mut said: Vec<String> = found
+            .into_iter()
+            .map(|(call, finding)| {
+                let line = finding.line.expect("a finding has a line");
+                let column = finding.column.expect("a finding has a column");
+                format!(
+                    "{call} {}:{line}:{column} {}",
+                    finding.file, finding.message
+                )
+            })
+            .collect();
+        said.sort();
+        said
+    }
 
     #[test]
     fn a_finding_stands_at_its_place_in_the_file() {
-        let calls = ["CC-SK-008", "CC-SK-035", "REF-001"].map(|name| Call {
-            name: name.to_owned(),
-            options: json!({}),
-        });
-        let agents = Agents::new(&calls, env!("CARGO_MANIFEST_DIR")).expect("the root is there");
-        let places = [
-            ("AGENTS.md", "# A\n\nRead @missing.md\n"),
-            (
-                "skills/a/SKILL.md",
-                "---\nname: a\nallowed-tools: None\n---\n\n# A\n#B\n\n```md\n!`date`\n```\n",
-            ),
-        ]
-        .map(|(path, text)| {
-            let file: File = serde_json::from_value(json!({ "path": path, "text": text }))
-                .expect("the file decodes");
-            let mut places: Vec<_> = agents
-                .check(&file)
-                .expect("the rules run")
-                .into_iter()
-                .map(|(call, finding)| (call, finding.file, finding.line, finding.column))
-                .collect();
-            places.sort();
-            places
-        });
-        let skill = || "skills/a/SKILL.md".to_owned();
-        assert_eq!(
-            places,
-            [
-                vec![(2, "AGENTS.md".to_owned(), Some(3), Some(6))],
-                vec![
-                    (0, skill(), Some(3), Some(1)),
-                    (1, skill(), Some(10), Some(1)),
-                ],
-            ]
+        let agents = asked(
+            &["CC-SK-008", "CC-SK-035", "REF-001"],
+            env!("CARGO_MANIFEST_DIR"),
         );
+        assert_eq!(
+            said(&agents, "AGENTS.md", "# A\n\nRead @missing.md\n"),
+            [format!(
+                "2 AGENTS.md:3:6 Import target not found: @missing.md (Check that the file exists: {}/missing.md)",
+                env!("CARGO_MANIFEST_DIR")
+            )]
+        );
+        let skill = said(
+            &agents,
+            "skills/a/SKILL.md",
+            "---\nname: a\nallowed-tools: None\n---\n\n# A\n#B\n\n```md\n!`date`\n```\n",
+        );
+        let starts = [
+            "0 skills/a/SKILL.md:3:1 Unknown tool 'None'.",
+            "1 skills/a/SKILL.md:10:1 Injected command in '!`date`'",
+        ];
+        assert_eq!(skill.len(), starts.len(), "{skill:?}");
+        for (one, start) in skill.iter().zip(starts) {
+            assert!(one.starts_with(start), "{one}");
+        }
+    }
+
+    #[test]
+    fn a_finding_in_an_imported_file_stands_at_its_place_there() {
+        let root = std::env::temp_dir().join(format!("y8-agnix-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("docs")).expect("the directory is made");
+        std::fs::write(
+            root.join("docs/more.md"),
+            "\u{feff}a @one.md\n\n日本 @two.md\n",
+        )
+        .expect("the file is written");
+        let real = root.canonicalize().expect("the directory is there");
+        let agents = asked(&["REF-001"], root.to_str().expect("the path is text"));
+        let said = said(&agents, "CLAUDE.md", "See @docs/more.md\n");
+        std::fs::remove_dir_all(&root).expect("the directory is removed");
+        let missing = |place: &str, name: &str| {
+            let target = real.join("docs").join(name);
+            format!(
+                "0 docs/more.md:{place} Import target not found: @{name} (Check that the file exists: {})",
+                target.display()
+            )
+        };
+        assert_eq!(said, [missing("1:3", "one.md"), missing("3:4", "two.md")]);
+    }
+
+    #[test]
+    fn only_the_listed_rules_are_described() {
+        let mut names: Vec<_> = described().into_iter().map(|rule| rule.name).collect();
+        let mut listed = RULES.clone();
+        names.sort();
+        listed.sort_unstable();
+        assert_eq!(names, listed);
     }
 
     #[test]
