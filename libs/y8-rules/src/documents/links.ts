@@ -17,7 +17,7 @@ type Fix = NonNullable<Parameters<RuleContext["report"]>[0]["fix"]>;
 const BACKSLASH = "\\";
 
 /** @hime5 y8-rules.links.link-destination-start */
-const LINK_DESTINATION_START = /^(?:!?\[)?[ \t\n]*\]\([ \t\n]*<?/u;
+const LINK_DESTINATION_START = /^(?:!?\[)?\]\([ \t\n]*<?/u;
 
 /** @hime5 y8-rules.links.utf8 */
 const UTF8 = new TextEncoder();

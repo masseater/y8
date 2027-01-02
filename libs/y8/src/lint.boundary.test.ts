@@ -196,6 +196,20 @@ const INSERTS = [
   { at: 1000, placed: 3 },
 ];
 
+type RuleContext = Parameters<Parameters<typeof defineRule>[0]["create"]>[0];
+
+/** @hime5 y8.test.lint.reads */
+const READS: readonly {
+  readonly entry: string;
+  readonly read: (context: RuleContext) => unknown;
+}[] = [
+  { entry: "exists", read: ({ exists }) => exists("b.md") },
+  { entry: "filesUnder", read: ({ filesUnder }) => filesUnder("docs") },
+  { entry: "manifest", read: ({ manifest }) => manifest },
+  { entry: "manifestOf", read: ({ manifestOf }) => manifestOf("b.md") },
+  { entry: "readText", read: ({ readText }) => readText("b.md") },
+];
+
 /** @hime5 y8.test.lint.deep */
 const DEEP = 20_000;
 
@@ -382,6 +396,28 @@ layer(nodeServices)((it) => {
       );
 
       expect(found).toStrictEqual(["a.md:1:undefined local/frontmatter-title"]);
+    }),
+  );
+
+  it.effect.each(READS)("$entry counts as a read of another file", ({ read }) =>
+    Effect.gen(function* undeclaredReads() {
+      const reads = defineRule({
+        meta: { description: "Reads another file" },
+        create: (context) => ({
+          document: (): void => {
+            read(context);
+          },
+        }),
+      });
+      const failure = yield* lintFiles(y8(), {
+        files: { "a.md": "# A\n" },
+        settings: {
+          plugins: { local: definePlugin({ rules: { reads, "reads-too": reads } }) },
+          rules: { "local/reads": "error", "local/reads-too": "error" },
+        },
+      }).pipe(Effect.flip);
+
+      expect(failure.message).toContain("local/reads, local/reads-too");
     }),
   );
 

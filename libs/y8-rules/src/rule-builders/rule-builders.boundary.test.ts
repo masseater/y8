@@ -8,14 +8,17 @@ import type { Rule } from "#/y8-types.ts";
 
 import { bannedHeading, maxLines, noShouting, noTimeSensitive, titleRule } from "./index.ts";
 
-const reportedBy = Effect.fn(function* reportedBy(checked: Rule, text: string) {
-  const findings = yield* lintFiles(y8(), {
+const findingsOf = (checked: Rule, text: string): ReturnType<typeof lintFiles> =>
+  lintFiles(y8(), {
     files: { "a.md": text },
     settings: {
       plugins: { local: definePlugin({ rules: { rule: checked } }) },
       rules: { "local/rule": "error" },
     },
   });
+
+const reportedBy = Effect.fn(function* reportedBy(checked: Rule, text: string) {
+  const findings = yield* findingsOf(checked, text);
   return pipe(
     findings,
     Arr.map(({ file, line, rule }) => `${file}:${String(line)} ${rule}`),
@@ -82,6 +85,9 @@ layer(nodeServices)("noShouting and noTimeSensitive", (it) => {
     { text: "Released in May 2026.", expected: ["a.md:3 local/rule"] },
     { text: "Released on 2026-05-01.", expected: ["a.md:3 local/rule"] },
     { text: "2026年5月に出した。", expected: ["a.md:3 local/rule"] },
+    { text: "2026年12月に出した。", expected: ["a.md:3 local/rule"] },
+    { text: "Wait until 2027.", expected: ["a.md:3 local/rule"] },
+    { text: "Wait until many leave.", expected: [] },
     { text: "Wait until it ends.", expected: [] },
     { text: "You may see 2026 files.", expected: [] },
     { text: "Write `2026-05-01` there.", expected: [] },
@@ -114,6 +120,69 @@ layer(nodeServices)("titleRule", (it) => {
       const found = yield* reportedBy(rule, "# other\n");
 
       expect(found).toStrictEqual([]);
+    }),
+  );
+});
+
+/** @hime5 y8-rules.test.rule-builders.demo-title */
+const DEMO_TITLE = titleRule({ description: "Title", expected: () => Option.some("demo") });
+
+layer(nodeServices)("what the built rules say", (it) => {
+  it.effect.each([
+    {
+      name: "maxLines",
+      rule: maxLines({ max: 2, description: "Short" }),
+      text: THREE_LINES,
+      message: "3 lines; keep it within 2",
+    },
+    {
+      name: "titleRule",
+      rule: DEMO_TITLE,
+      text: "# other\n",
+      message: "The title other is not demo",
+    },
+    {
+      name: "titleRule without a title",
+      rule: DEMO_TITLE,
+      text: "Text.\n",
+      message: "Start with a level 1 title",
+    },
+    {
+      name: "noShouting",
+      rule: noShouting(),
+      text: "You MUST.\n",
+      message: "Write the instruction plainly without capitals for emphasis",
+    },
+    {
+      name: "noTimeSensitive",
+      rule: noTimeSensitive(),
+      text: "As of today.\n",
+      message: "This wording expires; state what holds without a date",
+    },
+  ])("$name", ({ rule, text, message }) =>
+    Effect.gen(function* said() {
+      const findings = yield* findingsOf(rule, text);
+
+      expect(
+        pipe(
+          findings,
+          Arr.map((found) => found.message),
+        ),
+      ).toStrictEqual([message]);
+    }),
+  );
+});
+
+layer(nodeServices)("a titleRule that reads files", (it) => {
+  it.effect("a titleRule that reads another file without saying so fails the run", () =>
+    Effect.gen(function* undeclared() {
+      const rule = titleRule({
+        description: "Title",
+        expected: (context) => Option.fromNullishOr(context.readText("title.txt")),
+      });
+      const failure = yield* findingsOf(rule, "# a\n").pipe(Effect.flip);
+
+      expect(failure.message).toContain("readsOtherFiles: true");
     }),
   );
 });

@@ -33,7 +33,7 @@ const PLURAL_ENDING = "s";
 const JAPANESE_DOCS_WORD = "ドキュメント";
 
 /** @hime5 y8-rules.readme.between-words */
-const BETWEEN_WORDS = /[^a-z\d]+/u;
+const BETWEEN_WORDS = /[^a-z\d]/u;
 
 const isDocsWord = (word: string): boolean => {
   const singular = withoutSuffix(PLURAL_ENDING)(word);

@@ -220,6 +220,7 @@ layer(nodeServices)("images above and in the opening of a README", (it) => {
 layer(nodeServices)("a logo under the title of a README", (it) => {
   it.effect.each([
     { logo: HTML_LOGO, expected: [] },
+    { logo: "> Read this first.", expected: [] },
     { logo: MARKDOWN_LOGO, expected: [] },
     {
       logo: `<div align="center">\n\n${MARKDOWN_LOGO}\n\n</div>`,
@@ -232,7 +233,7 @@ layer(nodeServices)("a logo under the title of a README", (it) => {
       expected: ["README.md:1 readme/summary", "README.md:3 markdownlint/MD033"],
     },
   ])(
-    "a logo under the title is allowed but not taken for the summary: $logo",
+    "what stands between the title and the summary is not taken for the summary: $logo",
     ({ logo, expected }) =>
       Effect.gen(function* logoUnderTitle() {
         const errors = yield* readmeErrors(`# @scope/demo\n\n${logo}\n\n${BODY}`);
@@ -279,6 +280,10 @@ layer(nodeServices)("placeholders", (it) => {
   it.effect("coming soon is a placeholder in any letter case, outside code", () =>
     Effect.gen(function* comingSoon() {
       const placeholders = [
+        "TODO: write this.",
+        "FIXME",
+        "The size is TBD.",
+        "WIP",
         "Coming soon.",
         "Coming Soon",
         "coming soon",
@@ -324,6 +329,8 @@ layer(nodeServices)("home paths", (it) => {
       ];
       const others = [
         "https://example.com/home/alice/x",
+        "/home/alice",
+        "/home/ or a/b",
         "https://example.com/?from=/home/alice/x",
         "https://example.com/a:/home/alice/x,/Users/alice/x",
         "src/home/alice/x",
@@ -356,6 +363,18 @@ layer(nodeServices)("email addresses", (it) => {
       ).toStrictEqual([
         "docs/no-email Email address one@example.org; refer to the person another way",
       ]);
+    }),
+  );
+});
+
+layer(nodeServices)("repeated headings", (it) => {
+  it.effect("a heading may repeat under another heading, but not beside itself", () =>
+    Effect.gen(function* repeated() {
+      const findings = yield* lintRepository({
+        "guide.md": "# Guide\n\n## A\n\n### Use\n\n## B\n\n### Use\n\n### Use\n",
+      });
+
+      expect(linesOf(findings)).toStrictEqual(["guide.md:11 markdownlint/MD024"]);
     }),
   );
 });
