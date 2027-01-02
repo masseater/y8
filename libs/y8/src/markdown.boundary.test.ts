@@ -11,6 +11,7 @@ import {
   defineRule,
   headingsOf,
   isImageBlock,
+  leadingBlocks,
   isPublished,
   matchesAny,
   normalized,
@@ -365,6 +366,8 @@ layer(nodeServices)((it) => {
     { text: '<img src="a.svg">', image: true },
     { text: '<p>\n<img src="a.svg">\n</p>', image: true },
     { text: "![a](a.svg) 🎉", image: true },
+    { text: '<a href="b.md"><img src="a.svg"></a>', image: true },
+    { text: "[](<img>)", image: false },
     { text: '<a id="a"></a>', image: false },
     { text: "<div>\n</div>", image: false },
     { text: "Text", image: false },
@@ -382,6 +385,39 @@ layer(nodeServices)((it) => {
       );
 
       expect(told).toStrictEqual([[image]]);
+    }),
+  );
+});
+
+layer(nodeServices)((it) => {
+  it.effect.each([
+    { text: '<a id="a"></a>\n\n# A', types: ["heading"] },
+    { text: '# <a id="a"></a>', types: ["heading"] },
+    { text: "…\n\n# A", types: ["paragraph", "heading"] },
+    { text: "![a](a.svg)\n\n# A", types: ["heading"] },
+    { text: '# A\n\n<img src="a.svg">\n\nB', types: ["heading", "htmlBlock", "paragraph"] },
+  ])("leadingBlocks of $text are $types", ({ text, types }) =>
+    Effect.gen(function* leading() {
+      const told = yield* readIn({ "a.md": `${text}\n` }, (context) =>
+        pipe(
+          leadingBlocks(context),
+          Arr.map(({ type }) => type),
+        ),
+      );
+
+      expect(told).toStrictEqual([types]);
+    }),
+  );
+});
+
+layer(nodeServices)((it) => {
+  it.effect("a text that starts with a byte order mark keeps it", () =>
+    Effect.gen(function* marked() {
+      const told = yield* readIn({ "a.md": "é\n\n\uFEFFb\n" }, (context) =>
+        pipe(context.root.children, Arr.map(context.textOf)),
+      );
+
+      expect(told).toStrictEqual([["é\n", "\uFEFFb\n"]]);
     }),
   );
 

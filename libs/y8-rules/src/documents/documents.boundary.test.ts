@@ -102,6 +102,14 @@ layer(nodeServices)("what docs/no-email passes", (it) => {
     }),
   );
 
+  it.effect("a domain after Japanese text is not an email address", () =>
+    Effect.gen(function* domain() {
+      const found = yield* messagesIn("末尾が日本@example.com の宛先");
+
+      expect(found).toStrictEqual([]);
+    }),
+  );
+
   it.effect("the address of a service is not reported, in any letter case", () =>
     Effect.gen(function* service() {
       const found = yield* messagesIn(
