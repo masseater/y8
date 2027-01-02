@@ -1,6 +1,6 @@
 {
   "name": "@r_masseater/y8",
-  "version": "0.42.0",
+  "version": "0.42.1",
   "description": "A Markdown linter that runs rules written in TypeScript or Rust on the Markdown trees of @r_masseater/vpa-lintframe, configured from vite.config.ts as a vpa tool. The official rules are in @r_masseater/y8-rules.",
   "keywords": [
     "agents-md",
