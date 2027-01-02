@@ -68,19 +68,6 @@ const inTurn =
   (places) =>
     Effect.forEach(edits, (edit) => edit(places), { concurrency: 1, discard: true });
 
-/** @hime5 y8.test.remember.checked */
-interface Checked {
-  readonly found: readonly string[];
-  readonly looked: readonly string[];
-}
-
-/** @hime5 y8.test.remember.checks */
-interface Checks {
-  readonly first: Checked;
-  readonly second: Checked;
-  readonly fresh: Checked;
-}
-
 /** @hime5 y8.test.remember.plan */
 interface Plan {
   readonly files: Edit;
@@ -88,56 +75,53 @@ interface Plan {
   readonly between: Edit;
 }
 
-const checkedIn = (root: string, ruleNoting: Plan["ruleNoting"]): Linted<Checked> =>
-  Effect.gen(function* check() {
-    yield* run("find", MAKE_OLD, { cwd: root });
-    const looked: string[] = [];
-    const looks = ruleNoting((file) => {
-      looked.push(file);
-    });
-    const { findings } = yield* linter.check({
-      key: "y8",
-      root,
-      configFiles: [],
-      settings: {
-        plugins: { local: linter.definePlugin({ rules: { looks } }) },
-        rules: { "local/looks": "error" },
-      },
-      arguments: [],
-    });
-    const found = pipe(
-      findings,
-      Arr.map(({ file, message }) => `${file} ${message}`),
-    );
-    return { found, looked: pipe(looked, Arr.sortBy(Str.Order)) };
+const checkedIn = Effect.fn(function* checkedIn(root: string, ruleNoting: Plan["ruleNoting"]) {
+  yield* run("find", MAKE_OLD, { cwd: root });
+  const looked: string[] = [];
+  const looks = ruleNoting((file) => {
+    looked.push(file);
   });
+  const { findings } = yield* linter.check({
+    key: "y8",
+    root,
+    configFiles: [],
+    settings: {
+      plugins: { local: linter.definePlugin({ rules: { looks } }) },
+      rules: { "local/looks": "error" },
+    },
+    arguments: [],
+  });
+  const found = pipe(
+    findings,
+    Arr.map(({ file, message }) => `${file} ${message}`),
+  );
+  return { found, looked: pipe(looked, Arr.sortBy(Str.Order)) };
+});
 
-const placesIn = ({
+const placesIn = Effect.fn(function* placesIn({
   root,
   write,
-}: Pick<Places, "write"> & { readonly root: string }): Linted<Places> =>
-  Effect.gen(function* places() {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    return { fs, write, at: (name) => path.join(root, name) };
-  });
+}: Pick<Places, "write"> & { readonly root: string }) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  return { fs, write, at: (name: string): string => path.join(root, name) };
+});
 
-const checksAround = ({ files, ruleNoting, between }: Plan): Linted<Checks> =>
-  Effect.gen(function* around() {
-    const repository = yield* testRepository(y8(), {
-      [LOCKFILE]: "",
-      ".gitignore": "node_modules\n",
-    });
-    const places = yield* placesIn(repository);
-    const checked = checkedIn(repository.root, ruleNoting);
-    yield* files(places);
-    const first = yield* checked;
-    yield* between(places);
-    const second = yield* checked;
-    yield* removed("node_modules/.cache")(places);
-    const fresh = yield* checked;
-    return { first, second, fresh };
-  }).pipe(Effect.scoped);
+const checksAround = Effect.fn(function* checksAround({ files, ruleNoting, between }: Plan) {
+  const repository = yield* testRepository(y8(), {
+    [LOCKFILE]: "",
+    ".gitignore": "node_modules\n",
+  });
+  const places = yield* placesIn(repository);
+  const checked = checkedIn(repository.root, ruleNoting);
+  yield* files(places);
+  const first = yield* checked;
+  yield* between(places);
+  const second = yield* checked;
+  yield* removed("node_modules/.cache")(places);
+  const fresh = yield* checked;
+  return { first, second, fresh };
+}, Effect.scoped);
 
 type RuleContext = Parameters<Parameters<typeof defineRule>[0]["create"]>[0];
 

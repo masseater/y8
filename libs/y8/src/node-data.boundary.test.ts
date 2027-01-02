@@ -5,45 +5,43 @@ import { Array as Arr, Effect, Record, Struct, pipe } from "effect";
 import { expect } from "vite-plus/test";
 
 import { definePlugin, defineRule, tag, y8 } from "./index.ts";
-import type { Linted } from "./lint.test.fixture.ts";
 import { EVERY_NODE, EVERY_VISIT } from "./node-data.test.fixture.ts";
 import type { Visit } from "./node-data.test.fixture.ts";
 
 type NodeType = keyof ReturnType<typeof tag>;
 
-const visited = (
+const visited = Effect.fn(function* visited(
   text: string,
   keysOf: (type: NodeType) => readonly (NodeType | `${NodeType}:exit`)[],
-): Linted<readonly Visit[]> =>
-  Effect.gen(function* visit() {
-    const seen: Visit[] = [];
-    const record = defineRule({
-      meta: { description: "Records the nodes it visits" },
-      create: () =>
-        pipe(
-          Struct.keys(tag()),
-          Arr.flatMap(keysOf),
-          Arr.map(
-            (key) =>
-              [
-                key,
-                (node: { readonly data: unknown }): void => {
-                  seen.push([key, node.data]);
-                },
-              ] as const,
-          ),
-          Record.fromEntries,
+) {
+  const seen: Visit[] = [];
+  const record = defineRule({
+    meta: { description: "Records the nodes it visits" },
+    create: () =>
+      pipe(
+        Struct.keys(tag()),
+        Arr.flatMap(keysOf),
+        Arr.map(
+          (key) =>
+            [
+              key,
+              (node: { readonly data: unknown }): void => {
+                seen.push([key, node.data]);
+              },
+            ] as const,
         ),
-    });
-    yield* lintFiles(y8(), {
-      files: { "a.md": text },
-      settings: {
-        plugins: { local: definePlugin({ rules: { record } }) },
-        rules: { "local/record": "error" },
-      },
-    });
-    return seen;
+        Record.fromEntries,
+      ),
   });
+  yield* lintFiles(y8(), {
+    files: { "a.md": text },
+    settings: {
+      plugins: { local: definePlugin({ rules: { record } }) },
+      rules: { "local/record": "error" },
+    },
+  });
+  return seen;
+});
 
 layer(nodeServices)((it) => {
   it.effect("a rule gets every type of node with the data of its type", () =>

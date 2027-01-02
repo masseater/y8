@@ -60,8 +60,8 @@ type Capture = Effect.Effect<
 >;
 
 /** @internal */
-export const captureCalls = (checkout: string): Capture =>
-  Effect.gen(function* capturing() {
+export const captureCalls: (checkout: string) => Capture = Effect.fn(
+  function* captureCalls(checkout) {
     const fileSystem = yield* FileSystem.FileSystem;
     const log = yield* fileSystem.makeTempFileScoped();
     yield* addCapture(checkout);
@@ -78,4 +78,7 @@ export const captureCalls = (checkout: string): Capture =>
         (one, other) => one.content === other.content && Equal.equals(one.rules, other.rules),
       ),
     );
-  }).pipe(Effect.scoped, Effect.catchTags({ PlatformError: Effect.die, SchemaError: Effect.die }));
+  },
+  Effect.scoped,
+  Effect.catchTags({ PlatformError: Effect.die, SchemaError: Effect.die }),
+);

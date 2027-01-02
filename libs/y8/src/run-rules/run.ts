@@ -86,7 +86,7 @@ const handlersIn = (given: readonly Created[]): ReadonlyMap<VisitKey, readonly H
 const columnOf = (
   report: Report,
   position: Option.Option<{ readonly column: number }>,
-): number | undefined =>
+): Option.Option<number> =>
   pipe(
     Option.fromNullishOr(report.column),
     Option.orElse(() =>
@@ -95,7 +95,6 @@ const columnOf = (
         Option.map(({ column }) => column),
       ),
     ),
-    Option.getOrUndefined,
   );
 
 /** @hime5 y8.run.reported */
@@ -145,7 +144,7 @@ const findingsOf = (
         line,
         rule,
         message: report.message,
-        column: columnOf(report, position),
+        column: Option.getOrUndefined(columnOf(report, position)),
         fix: placed.get(report.fix),
       };
     }),
@@ -225,7 +224,7 @@ const contextFor = (
 export const runScriptRules = (input: ScriptInput): Effect.Effect<readonly Finding[], ToolError> =>
   namingRule(input.path, (running) => {
     const reported: Reported[] = [];
-    const frontmatter = once(() => frontmatterOf(input.document.yaml));
+    const frontmatter = once(() => Option.getOrUndefined(frontmatterOf(input.document.yaml)));
     const created = pipe(
       input.rules,
       Arr.map((rule): Created => {

@@ -15,8 +15,6 @@ type Lint = Parameters<typeof defineLinter<Rule, typeof OwnSchema.fields>>[0]["l
 
 type LintCall = Parameters<Lint>[0];
 
-type Linted = ReturnType<Lint>;
-
 type LintGroup = LintCall["groups"][number];
 
 type Active = LintGroup["rules"][number];
@@ -112,80 +110,77 @@ const foundIn =
     }).pipe(Effect.map((findings) => ({ findings, reads: [path, project.lookedAt()] })));
   };
 
-const foundByScripts = (
+const foundByScripts = Effect.fn(function* foundByScripts(
   { project }: GroupInput,
   files: readonly ReadDocument[],
   rules: readonly ActiveRule<Rule>[],
-): Effect.Effect<Found, ToolError> =>
-  Effect.gen(function* runScripts() {
-    const placeFixes = yield* fixPlacer;
-    const undeclared = new Set<string>();
-    const found = yield* Effect.forEach(
-      files,
-      foundIn({
-        project,
-        rules,
-        placeFixes,
-        noteUndeclared: (rule) => {
-          undeclared.add(rule);
-        },
-      }),
-      { concurrency: 1 },
-    );
-    if (Arr.isArrayNonEmpty(Arr.fromIterable(undeclared))) {
-      return yield* toolFailed("y8")(`${UNDECLARED_READ}: ${Arr.join(undeclared, ", ")}`);
-    }
-    return {
-      findings: pipe(
-        found,
-        Arr.flatMap(({ findings }) => findings),
-      ),
-      reads: Rec.fromEntries(
-        pipe(
-          found,
-          Arr.map(({ reads }) => reads),
-        ),
-      ),
-    };
-  }).pipe(
-    Effect.withSpan("y8.script_rules", {
-      attributes: { "y8.files": files.length, "y8.rules": rules.length },
+): Effect.fn.Return<Found, ToolError> {
+  yield* Effect.annotateCurrentSpan({ "y8.files": files.length, "y8.rules": rules.length });
+  const placeFixes = yield* fixPlacer;
+  const undeclared = new Set<string>();
+  const found = yield* Effect.forEach(
+    files,
+    foundIn({
+      project,
+      rules,
+      placeFixes,
+      noteUndeclared: (rule) => {
+        undeclared.add(rule);
+      },
     }),
+    { concurrency: 1 },
   );
+  if (Arr.isArrayNonEmpty(Arr.fromIterable(undeclared))) {
+    return yield* toolFailed("y8")(`${UNDECLARED_READ}: ${Arr.join(undeclared, ", ")}`);
+  }
+  return {
+    findings: pipe(
+      found,
+      Arr.flatMap(({ findings }) => findings),
+    ),
+    reads: Rec.fromEntries(
+      pipe(
+        found,
+        Arr.map(({ reads }) => reads),
+      ),
+    ),
+  };
+});
 
 const readsOfBoth = (natives: Found["reads"], scripts: Found["reads"]): Found["reads"] =>
   Rec.intersection(natives, scripts, (left, right) => [...left, ...right]);
 
-const lintGroup =
-  (input: GroupInput) =>
-  (group: LintGroup): Effect.Effect<Found, ToolError, ToolServices> =>
-    Effect.gen(function* lintGroupOf() {
-      const scripts = pipe(group.rules, Arr.filter(isScript));
-      const files = yield* readDocuments(input.root, group.files, {
-        tree: Arr.isReadonlyArrayNonEmpty(scripts),
-      });
-      const natives = yield* foundByNatives(input, files, pipe(group.rules, Arr.filter(isNative)));
-      const scripted = yield* foundByScripts(input, files, scripts);
-      return {
-        findings: [...natives.findings, ...scripted.findings, ...notUtf8In(files)],
-        reads: readsOfBoth(natives.reads, scripted.reads),
-      };
-    });
+const lintGroup = Effect.fn(function* lintGroup(
+  input: GroupInput,
+  group: LintGroup,
+): Effect.fn.Return<Found, ToolError, ToolServices> {
+  const scripts = pipe(group.rules, Arr.filter(isScript));
+  const files = yield* readDocuments(input.root, group.files, {
+    tree: Arr.isReadonlyArrayNonEmpty(scripts),
+  });
+  const natives = yield* foundByNatives(input, files, pipe(group.rules, Arr.filter(isNative)));
+  const scripted = yield* foundByScripts(input, files, scripts);
+  return {
+    findings: [...natives.findings, ...scripted.findings, ...notUtf8In(files)],
+    reads: readsOfBoth(natives.reads, scripted.reads),
+  };
+});
 
 /** @stability experimental */
-export const lint = ({ root, groups, listing }: LintCall): Linted =>
-  Effect.gen(function* lintAll() {
-    const project = yield* readProject({ root, listing });
-    const found = yield* Effect.forEach(groups, lintGroup({ root, project }), { concurrency: 1 });
-    return {
-      findings: pipe(
-        found,
-        Arr.flatMap(({ findings }) => findings),
-      ),
-      reads: pipe(
-        found,
-        Arr.flatMap(({ reads }) => Rec.toEntries(reads)),
-        Rec.fromEntries,
-      ),
-    };
+export const lint: Lint = Effect.fn(function* lint({ root, groups, listing }) {
+  const project = yield* readProject({ root, listing });
+  const found = yield* Effect.forEach(groups, (group) => lintGroup({ root, project }, group), {
+    concurrency: 1,
   });
+  return {
+    findings: pipe(
+      found,
+      Arr.flatMap(({ findings }) => findings),
+    ),
+    reads: pipe(
+      found,
+      Arr.flatMap(({ reads }) => Rec.toEntries(reads)),
+      Rec.fromEntries,
+    ),
+  };
+});
