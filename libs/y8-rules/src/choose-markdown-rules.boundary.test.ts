@@ -4,10 +4,9 @@ import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
 import { y8 } from "@r_masseater/y8";
 import { Array as Arr, Effect, String as Str, pipe } from "effect";
 
-import { agnix, recommended } from "#/index.ts";
-import type { Y8Settings } from "#/y8-types.ts";
-
 import { RULES_EXPECTED, RULES_REPOSITORY } from "./choose-markdown-rules.test.fixture.ts";
+import { agnix, recommended } from "./index.ts";
+import type { Y8Settings } from "./y8-settings.ts";
 
 const findingsWith = Effect.fn(function* findingsWith(settings: Y8Settings) {
   const findings = yield* lintFiles(y8(), { files: RULES_REPOSITORY, settings });

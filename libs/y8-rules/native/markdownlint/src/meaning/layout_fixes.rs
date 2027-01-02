@@ -1,137 +1,58 @@
-use y8_core::{Document, Edit};
+use vpa_lintframe::languages::markdown::Document;
+use vpa_lintframe::tree::{self, Change, refused};
 
-use super::Meaning;
-use super::strays::strays;
+use crate::facts::HOLDERS;
 use crate::rule::Finding;
 
-const MOST_GROUPS: usize = 8;
+use super::{Meaning, Part, Shape};
 
-struct Checked<'a, R> {
+#[derive(PartialEq, Eq, Hash)]
+pub struct Said<'a> {
+    shape: Option<Shape>,
     text: &'a str,
-    edits: &'a [&'a Edit],
-    meaning: Meaning,
-    read: R,
-    kept: Vec<usize>,
+    inside: Option<usize>,
 }
 
-impl<R: Fn(&str) -> Meaning> Checked<'_, R> {
-    fn with_kept(&self, given: &[usize]) -> Vec<usize> {
-        let mut together = [&self.kept, given].concat();
-        together.sort_unstable();
-        together
-    }
+impl tree::Meaning for Meaning {
+    type Said<'a> = Said<'a>;
 
-    fn fixed(&self, made: &[usize]) -> Meaning {
-        let mut fixed = String::with_capacity(self.text.len());
-        let mut at = 0;
-        for edit in made.iter().map(|&index| self.edits[index]) {
-            fixed.push_str(&self.text[at..edit.start]);
-            fixed.push_str(&edit.text);
-            at = edit.end;
-        }
-        fixed.push_str(&self.text[at..]);
-        (self.read)(&fixed)
-    }
-
-    fn nearest(&self, given: &[usize], place: usize) -> usize {
-        let next = given.partition_point(|&index| self.edits[index].start <= place);
-        let before = next.checked_sub(1).map(|at| given[at]);
-        let after = given.get(next).copied();
-        match (before, after) {
-            (Some(before), Some(after)) => {
-                let behind = place.saturating_sub(self.edits[before].end);
-                if behind <= self.edits[after].start - place {
-                    before
-                } else {
-                    after
+    fn said(&self, place_of: impl Fn(usize) -> usize) -> Vec<(usize, Said<'_>)> {
+        let mut all = Vec::with_capacity(self.parts.len());
+        let mut containers = Vec::new();
+        let mut from = 0;
+        let mut goes_on = false;
+        for (part, &place) in self.parts.iter().zip(&self.places) {
+            let (shape, end) = match part {
+                Part::Open(shape) => (Some(*shape), from),
+                Part::Name(end) | Part::Word(end) | Part::Line(end) => (None, *end),
+                Part::EndWords => {
+                    goes_on = false;
+                    continue;
                 }
+                Part::Close(shape) => {
+                    if HOLDERS.has(shape.tag) {
+                        containers.pop();
+                    }
+                    continue;
+                }
+            };
+            let place = place_of(place);
+            let said = Said {
+                shape,
+                text: &self.text[from..end],
+                inside: containers.last().copied().filter(|_| !goes_on),
+            };
+            all.push((place, said));
+            from = end;
+            goes_on = matches!(part, Part::Word(_));
+            if let Some(shape) = shape
+                && HOLDERS.has(shape.tag)
+            {
+                containers.push(place);
             }
-            (before, after) => before.or(after).expect("an edit is given"),
         }
+        all
     }
-
-    fn bisect(&mut self, given: &[usize]) -> Vec<usize> {
-        if given.len() < 2 {
-            return given.to_vec();
-        }
-        let mut refused = Vec::new();
-        for half in given.chunks(given.len().div_ceil(2)) {
-            let together = self.with_kept(half);
-            if self.fixed(&together) == self.meaning {
-                self.kept = together;
-            } else {
-                refused.extend(self.bisect(half));
-            }
-        }
-        refused
-    }
-
-    fn sift(&mut self, given: &[usize]) -> Vec<usize> {
-        let mut trying = given.to_vec();
-        let mut refused = Vec::new();
-        let mut most = usize::MAX;
-        while !trying.is_empty() {
-            let together = self.with_kept(&trying);
-            let fixed = self.fixed(&together);
-            if fixed == self.meaning {
-                self.kept = together;
-                break;
-            }
-            let made: Vec<&Edit> = together.iter().map(|&index| self.edits[index]).collect();
-            let places = strays(&self.meaning, &fixed, &made);
-            if places.is_empty() || places.len() > most / 2 {
-                refused.extend(self.bisect(&trying));
-                break;
-            }
-            most = places.len();
-            let mut blamed: Vec<usize> = places
-                .iter()
-                .map(|&place| self.nearest(&trying, place))
-                .collect();
-            blamed.sort_unstable();
-            blamed.dedup();
-            trying.retain(|index| blamed.binary_search(index).is_err());
-            refused.extend(blamed);
-        }
-        refused.sort_unstable();
-        refused
-    }
-
-    fn check(&mut self, given: &[usize]) -> Vec<usize> {
-        let held = self.sift(given);
-        if given.len() == 1 {
-            return held;
-        }
-        let mut refused = Vec::new();
-        for first in 0..MOST_GROUPS.min(held.len()) {
-            let apart: Vec<usize> = held
-                .iter()
-                .copied()
-                .skip(first)
-                .step_by(MOST_GROUPS)
-                .collect();
-            let blamed = self.sift(&apart);
-            refused.extend(if blamed.len() <= MOST_GROUPS {
-                self.bisect(&blamed)
-            } else {
-                blamed
-            });
-        }
-        refused.sort_unstable();
-        refused
-    }
-}
-
-fn made_together(edits: &[&Edit], waiting: &[usize]) -> Vec<usize> {
-    let mut last = None;
-    let mut made = Vec::new();
-    for &index in waiting {
-        if last.is_none_or(|last| edits[index].start > last) {
-            last = Some(edits[index].end);
-            made.push(index);
-        }
-    }
-    made
 }
 
 fn keep_what_reads_the_same<'f>(
@@ -143,34 +64,17 @@ fn keep_what_reads_the_same<'f>(
     if !fixable.iter().any(|found| found.keeps_meaning) {
         return;
     }
-    fixable.sort_by_key(|found| found.fix.as_ref().map(|edit| (edit.start, edit.end)));
-    let edits: Vec<&Edit> = fixable
+    let changes: Vec<Change<'_>> = fixable
         .iter()
-        .filter_map(|found| found.fix.as_ref())
+        .filter_map(|found| {
+            found.fix.as_ref().map(|edit| Change {
+                edit,
+                keeps_meaning: found.keeps_meaning,
+            })
+        })
         .collect();
-    let mut checked = Checked {
-        text: &document.source.text,
-        edits: &edits,
-        meaning: Meaning::of(document),
-        read,
-        kept: Vec::new(),
-    };
-    let mut dropped = Vec::new();
-    let mut waiting: Vec<usize> = (0..edits.len()).collect();
-    while !waiting.is_empty() {
-        let made = made_together(&edits, &waiting);
-        checked.kept.clear();
-        let layout: Vec<usize> = made
-            .iter()
-            .copied()
-            .filter(|&at| fixable[at].keeps_meaning)
-            .collect();
-        let refused = checked.check(&layout);
-        let done = if refused.is_empty() { &made } else { &refused };
-        waiting.retain(|at| done.binary_search(at).is_err());
-        dropped.extend(refused);
-    }
-    for index in dropped {
+    let original = Meaning::of(document);
+    for index in refused(&document.source.text, &changes, &original, read) {
         fixable[index].fix = None;
     }
 }
@@ -184,7 +88,8 @@ mod tests {
     use std::cell::Cell;
 
     use super::{Meaning, keep_the_meaning, keep_what_reads_the_same};
-    use y8_core::{Document, Edit};
+    use vpa_lintframe::languages::markdown::Document;
+    use vpa_lintframe::tree::Edit;
 
     use crate::apply_fixes::{defaults, fixed};
     use crate::rule::Finding;

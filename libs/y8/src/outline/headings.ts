@@ -1,15 +1,12 @@
 import { Array as Arr, Option, Predicate, String as Str, pipe } from "effect";
 
-import { TAG, descendants } from "#/native/index.ts";
-import type { MarkdownNode, NodeOf } from "#/native/index.ts";
 import { plainText } from "#/prose/index.ts";
+import { TAG, descendants } from "#/read-markdown/index.ts";
+import type { MarkdownNode, NodeOf } from "#/read-markdown/index.ts";
 import type { RuleContext } from "#/run-rules/index.ts";
 
 /** @hime5 y8.headings.section-level */
 const SECTION_LEVEL = 2;
-
-/** @hime5 y8.headings.next */
-const NEXT = 1;
 
 type HeadingNode = NodeOf<typeof TAG.heading>;
 
@@ -56,10 +53,11 @@ export const sectionsOf = (context: RuleContext): readonly Section[] => {
     (index: number) =>
     (node: HeadingNode): Section => {
       const heading = headingOf(node);
+      const [, ...below] = Arr.drop(children, index);
       const isInside = Predicate.not(endsSectionOf(heading));
       return {
         heading,
-        blocks: pipe(children, Arr.drop(index + NEXT), Arr.takeWhile(isInside)),
+        blocks: Arr.takeWhile(below, isInside),
       };
     };
   return pipe(

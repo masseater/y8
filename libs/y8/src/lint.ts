@@ -1,10 +1,10 @@
 import { toolFailed } from "@r_masseater/vpa";
 import type { defineLinter } from "@r_masseater/vpa-lintframe";
 import { checkNative, isNativeRule } from "@r_masseater/vpa-lintframe/addon";
-import { Array as Arr, Effect, Option, Predicate, Record as Rec, pipe } from "effect";
+import { Array as Arr, Effect, Option, Record as Rec, pipe } from "effect";
 
-import { fixPlacer, readDocuments } from "#/native/index.ts";
-import type { ReadDocument, ToolError, ToolServices } from "#/native/index.ts";
+import { openMarkdown } from "#/read-markdown/index.ts";
+import type { OpenedMarkdown, ReadTree, ToolError, ToolServices } from "#/read-markdown/index.ts";
 import { projectView, readProject } from "#/read-project/index.ts";
 import type { ProjectFiles } from "#/read-project/index.ts";
 import { runScriptRules } from "#/run-rules/index.ts";
@@ -35,6 +35,7 @@ const UNDECLARED_READ =
 interface GroupInput {
   readonly root: string;
   readonly project: ProjectFiles;
+  readonly markdown: OpenedMarkdown;
 }
 
 type Found = Effect.Success<ReturnType<ReturnType<typeof checkNative>>>;
@@ -49,7 +50,7 @@ interface FoundInFile {
 interface Scripts {
   readonly project: ProjectFiles;
   readonly rules: readonly ActiveRule<Rule>[];
-  readonly placeFixes: Effect.Success<typeof fixPlacer>;
+  readonly placeFixes: OpenedMarkdown["placeFixes"];
   readonly noteUndeclared: (rule: string) => void;
 }
 
@@ -57,10 +58,10 @@ const isNative = (active: Active): active is ActiveRule<NativeRule> => isNativeR
 
 const isScript = (active: Active): active is ActiveRule<Rule> => !isNativeRule(active.rule);
 
-const notUtf8In = (files: readonly ReadDocument[]): readonly Finding[] =>
+const notUtf8In = (files: readonly ReadTree[]): readonly Finding[] =>
   pipe(
     files,
-    Arr.filter(({ text }) => Predicate.isUndefined(text)),
+    Arr.filter(({ text }) => Option.isNone(text)),
     Arr.map(({ path }) => ({
       rule: NOT_UTF8_RULE,
       file: path,
@@ -71,7 +72,7 @@ const notUtf8In = (files: readonly ReadDocument[]): readonly Finding[] =>
 
 const foundByNatives = (
   { root }: GroupInput,
-  files: readonly ReadDocument[],
+  files: readonly ReadTree[],
   rules: readonly ActiveRule<NativeRule>[],
 ): ReturnType<ReturnType<typeof checkNative>> =>
   checkNative({
@@ -80,7 +81,7 @@ const foundByNatives = (
       files,
       Arr.flatMap(({ path, text }) =>
         pipe(
-          Option.fromNullishOr(text),
+          text,
           Option.map((value) => ({ path, text: value })),
           Option.toArray,
         ),
@@ -94,14 +95,14 @@ const NO_FINDINGS: ReturnType<typeof runScriptRules> = Effect.succeed([]);
 
 const foundIn =
   ({ project: files, rules, placeFixes, noteUndeclared }: Scripts) =>
-  ({ path, text, document }: ReadDocument): Effect.Effect<FoundInFile, ToolError> => {
+  ({ path, text, document }: ReadTree): Effect.Effect<FoundInFile, ToolError> => {
     const project = projectView(files);
-    return Option.match(document(), {
+    return Option.match(Option.all([text, document()]), {
       onNone: () => NO_FINDINGS,
-      onSome: (opened) =>
+      onSome: ([written, opened]) =>
         runScriptRules({
           path,
-          placeFixes: (fixes) => placeFixes({ written: text ?? "", fixes }),
+          placeFixes: (fixes) => placeFixes(written, fixes),
           document: opened,
           rules,
           project,
@@ -111,12 +112,11 @@ const foundIn =
   };
 
 const foundByScripts = Effect.fn(function* foundByScripts(
-  { project }: GroupInput,
-  files: readonly ReadDocument[],
+  { project, markdown: { placeFixes } }: GroupInput,
+  files: readonly ReadTree[],
   rules: readonly ActiveRule<Rule>[],
 ): Effect.fn.Return<Found, ToolError> {
   yield* Effect.annotateCurrentSpan({ "y8.files": files.length, "y8.rules": rules.length });
-  const placeFixes = yield* fixPlacer;
   const undeclared = new Set<string>();
   const found = yield* Effect.forEach(
     files,
@@ -150,14 +150,26 @@ const foundByScripts = Effect.fn(function* foundByScripts(
 const readsOfBoth = (natives: Found["reads"], scripts: Found["reads"]): Found["reads"] =>
   Rec.intersection(natives, scripts, (left, right) => [...left, ...right]);
 
+const filesFor = (
+  { root, markdown: { readTexts, readTrees } }: GroupInput,
+  paths: readonly string[],
+  scripts: readonly ActiveRule<Rule>[],
+): Effect.Effect<readonly ReadTree[], ToolError> =>
+  Arr.match(scripts, {
+    onEmpty: () =>
+      pipe(
+        readTexts({ root, paths }),
+        Effect.map(Arr.map((file) => ({ ...file, document: Option.none }))),
+      ),
+    onNonEmpty: () => readTrees({ root, paths }),
+  });
+
 const lintGroup = Effect.fn(function* lintGroup(
   input: GroupInput,
   group: LintGroup,
 ): Effect.fn.Return<Found, ToolError, ToolServices> {
   const scripts = pipe(group.rules, Arr.filter(isScript));
-  const files = yield* readDocuments(input.root, group.files, {
-    tree: Arr.isReadonlyArrayNonEmpty(scripts),
-  });
+  const files = yield* filesFor(input, group.files, scripts);
   const natives = yield* foundByNatives(input, files, pipe(group.rules, Arr.filter(isNative)));
   const scripted = yield* foundByScripts(input, files, scripts);
   return {
@@ -169,9 +181,14 @@ const lintGroup = Effect.fn(function* lintGroup(
 /** @stability experimental */
 export const lint: Lint = Effect.fn(function* lint({ root, groups, listing }) {
   const project = yield* readProject({ root, listing });
-  const found = yield* Effect.forEach(groups, (group) => lintGroup({ root, project }, group), {
-    concurrency: 1,
-  });
+  const markdown = yield* openMarkdown;
+  const found = yield* Effect.forEach(
+    groups,
+    (group) => lintGroup({ root, project, markdown }, group),
+    {
+      concurrency: 1,
+    },
+  );
   return {
     findings: pipe(
       found,

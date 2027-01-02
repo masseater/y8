@@ -2,8 +2,8 @@ import { Array as Arr, Predicate, pipe } from "effect";
 import { parseFragment } from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 
-import { TAG } from "#/native/index.ts";
-import type { MarkdownNode } from "#/native/index.ts";
+import { TAG } from "#/read-markdown/index.ts";
+import type { MarkdownNode } from "#/read-markdown/index.ts";
 import type { RuleContext } from "#/run-rules/index.ts";
 
 /** @hime5 y8.leading-blocks.word */
@@ -39,7 +39,7 @@ const holdsWord =
       return holdsHtmlWord(parseFragment(context.textOf(node)));
     }
     if (node.type === TAG.text || node.type === TAG.code) {
-      return WORD.test(node.data.text);
+      return WORD.test(node.data.value);
     }
     return (
       node.type === TAG.math ||

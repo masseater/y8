@@ -1,11 +1,12 @@
-use y8_core::{Kind, Kinds, Node, Tag, after_quotes};
+use vpa_lintframe::languages::markdown::{Kind, Kinds, Node, Tag, after_quotes};
+use vpa_lintframe::tree::Kind as _;
 
 use super::Facts;
 use super::columns::TAB_STOP;
 
-const CONTAINERS: Kinds = Kinds::of([Tag::BlockQuote, Tag::ListItem, Tag::FootnoteDefinition]);
+const CONTAINERS: Kinds = Tag::set([Tag::BlockQuote, Tag::ListItem, Tag::FootnoteDefinition]);
 
-pub const HOLDERS: Kinds = CONTAINERS.with(Tag::List);
+pub const HOLDERS: Kinds = CONTAINERS.or(Tag::set([Tag::List]));
 
 const MOST_BEFORE_MARK: usize = 3;
 
@@ -13,7 +14,7 @@ const MOST_AFTER_MARKER: usize = 4;
 
 const FOOTNOTE_INDENT: usize = 4;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Place {
     at: usize,
     column: usize,
@@ -95,14 +96,8 @@ fn read_container(facts: &Facts<'_>, known: &[Container], id: u32, node: &Node) 
         .ancestors(id)
         .find(|(_, above)| CONTAINERS.has(above.kind.tag()));
     let holder = holder.and_then(|(above, _)| container_of(known, above));
-    let before = |line: usize| match holder {
-        Some(holder) => holder.place(line),
-        None => Some(Place {
-            at: 0,
-            column: 0,
-            reached: 0,
-        }),
-    };
+    let before =
+        |line: usize| holder.map_or_else(|| Some(Place::default()), |holder| holder.place(line));
     let (first, last) = facts.lines_of(node);
     let line = facts.source.line(first);
     let start = node.start - facts.source.line_range(first).0;
@@ -164,22 +159,6 @@ fn quote_marks(line: &str, quotes: usize) -> String {
         left -= usize::from(c == '>');
     }
     marks.trim_end().to_owned()
-}
-
-pub fn is_list_marker(text: &str) -> bool {
-    let digits = text.len() - text.trim_start_matches(|c: char| c.is_ascii_digit()).len();
-    let rest = &text[digits..];
-    let marker = if digits > 0 {
-        rest.starts_with(['.', ')'])
-    } else {
-        rest.starts_with(['-', '+', '*'])
-    };
-    marker && rest[1..].chars().next().is_none_or(char::is_whitespace)
-}
-
-pub fn is_indented_with_tab(line: &str) -> bool {
-    let text = line.trim_start_matches(|c: char| " \t>-+*.)".contains(c) || c.is_ascii_digit());
-    line[..line.len() - text.len()].contains('\t')
 }
 
 impl Facts<'_> {

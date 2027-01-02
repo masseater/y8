@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use memchr::{memchr, memmem};
 use regex::Regex;
 use serde::Deserialize;
-use y8_core::{Kind, LinkKind, Tag};
+use vpa_lintframe::languages::markdown::{Kind, LinkKind, Tag};
 
 use crate::facts::{Facts, LineCursor, Link, Resource, defined_destination, unescape, utf16_len};
 use crate::rule::{Builtin, Kept, Report, Rule, rule};
@@ -41,10 +41,10 @@ pub const RULES: &[Builtin] = &[
 
 fn reversed_link(line: &str, from: usize, (close, end): (usize, usize)) -> Option<usize> {
     let open = line[..close].rfind(['(', ')'])?;
-    let is_open = match line[..open].chars().next_back() {
-        None => from == 0,
-        Some(before) => before != '\\' && open - before.len_utf8() >= from,
-    };
+    let before = line[..open].chars().next_back();
+    let is_open = before.map_or(from == 0, |before| {
+        before != '\\' && open - before.len_utf8() >= from
+    });
     let label = &line[close + 2..end];
     (is_open
         && line[open..].starts_with('(')
@@ -92,17 +92,17 @@ impl Rule for Md011 {
                 continue;
             }
             let text = &line[open..end];
-            let written = facts.source.line(index);
-            let link = format!(
+            let whole_line = facts.source.line(index);
+            let turned = format!(
                 "[{}]({})",
-                &written[open + 1..closing],
-                &written[closing + 2..end - 1]
+                &whole_line[open + 1..closing],
+                &whole_line[closing + 2..end - 1]
             );
             report
                 .add(index)
                 .detail(text)
                 .range(facts.column_of(line_start + open), utf16_len(text))
-                .replace(line_start + open, from, link);
+                .replace(line_start + open, from, turned);
         }
     }
 }
@@ -413,12 +413,12 @@ mod tests {
                 ("MD054", &only_references, format!("[a {inside}](x)")),
                 ("MD042", &json!({}), format!("[a {inside}]()")),
             ] {
-                let whole = (Some(1), Some(text.len() as u32));
+                let whole = (Some(1), u32::try_from(text.len()).ok());
                 let first = places(name, options, &text).first().copied();
                 assert_eq!(first, Some(whole), "{name} {text:?}");
             }
             let text = format!("[a{inside} ](x)");
-            let space = (Some(inside.len() as u32 + 3), Some(1));
+            let space = (u32::try_from(inside.len() + 3).ok(), Some(1));
             assert_eq!(places("MD039", &json!({}), &text), [space], "{text:?}");
         }
     }

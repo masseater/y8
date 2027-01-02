@@ -1,3 +1,4 @@
+import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { Array as Arr, Effect, Option, pipe } from "effect";
 import { array, constantFrom, record } from "fast-check";
@@ -88,7 +89,7 @@ oracleProperty({
     return Effect.gen(function* driver() {
       const found = yield* linksIn([{ path: PATH, text }]);
       observe(LINKS, [...found]);
-    }).pipe(Effect.runPromise);
+    }).pipe(Effect.provide(nodeServices), Effect.runPromise);
   },
   check: (_plan, observations, expected) => {
     const links = pipe(

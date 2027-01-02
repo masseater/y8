@@ -1,7 +1,7 @@
 import { runningRule } from "@r_masseater/vpa-lintframe";
 import { Effect, Option, pipe } from "effect";
 
-import type { ToolError } from "#/native/index.ts";
+import type { ToolError } from "#/read-markdown/index.ts";
 
 /** @hime5 y8.naming-rule.as-rule */
 export type AsRule = (

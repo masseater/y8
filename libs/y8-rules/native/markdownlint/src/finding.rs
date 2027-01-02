@@ -1,7 +1,7 @@
 use std::cell::OnceCell;
 
+use vpa_lintframe::tree::{Edit, Written};
 use vpa_lintframe::{File, Fix};
-use y8_core::{Edit, Written};
 
 use crate::rule::Finding;
 
@@ -20,7 +20,7 @@ fn message_of(description: &str, finding: &Finding) -> String {
 
 pub struct AsWritten<'file> {
     file: &'file File,
-    written: OnceCell<Written<'file>>,
+    written: OnceCell<Written>,
 }
 
 impl<'file> AsWritten<'file> {

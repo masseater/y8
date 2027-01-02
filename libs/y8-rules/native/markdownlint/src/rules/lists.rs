@@ -1,8 +1,7 @@
 use serde::Deserialize;
-use y8_core::{Kind, Tag};
+use vpa_lintframe::languages::markdown::{Kind, Tag};
 
-use super::blank_lines::{blank_line_above, blank_line_below};
-use super::move_block::move_block;
+use super::layout::{blank_line_above, blank_line_below, move_block};
 use crate::facts::{Facts, Item};
 use crate::rule::{Builtin, Finding, Report, Rule, rule};
 

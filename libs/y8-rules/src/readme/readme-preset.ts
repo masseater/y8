@@ -3,7 +3,7 @@ import { definePlugin } from "@r_masseater/y8";
 
 import { turned } from "#/preset.ts";
 import type { RuleSet } from "#/preset.ts";
-import type { Y8Settings } from "#/y8-types.ts";
+import type { Y8Settings } from "#/y8-settings.ts";
 
 import { readmeAgentSkills } from "./agent-skills.ts";
 import { readmeSummary, readmeTitle, readmeUsage } from "./opening.ts";

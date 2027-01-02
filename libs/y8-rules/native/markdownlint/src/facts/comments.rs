@@ -1,5 +1,5 @@
 use memchr::memmem;
-use y8_core::Source;
+use vpa_lintframe::languages::markdown::Source;
 
 use super::Facts;
 
@@ -133,7 +133,7 @@ fn clear_comment_content(content: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use y8_core::Document;
+    use vpa_lintframe::languages::markdown::Document;
 
     use super::without_comment_text;
 

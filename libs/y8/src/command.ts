@@ -1,6 +1,6 @@
 import { commandOf } from "@r_masseater/vpa/run";
 
-import { y8 } from "./index.ts";
+import { y8 } from "./linter.ts";
 
 /**
  * @hime5 y8.command

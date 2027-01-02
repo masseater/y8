@@ -1,4 +1,5 @@
-use y8_core::{Kind, Tag};
+use vpa_lintframe::languages::markdown::{Kind, Tag};
+use vpa_lintframe::tree::Kind as _;
 
 use super::Facts;
 use super::containers::HOLDERS;

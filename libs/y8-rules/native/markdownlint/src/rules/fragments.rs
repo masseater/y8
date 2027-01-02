@@ -6,9 +6,10 @@ use std::sync::LazyLock;
 use indexmap::IndexMap;
 use memchr::{memchr, memmem};
 use regex::Regex;
-use y8_core::Kind;
+use vpa_lintframe::languages::markdown::Kind;
 
-use crate::facts::{CodeSpan, Facts, attribute, defined_destination, unescape, utf16_len};
+use super::attribute::attribute;
+use crate::facts::{CodeSpan, Facts, defined_destination, unescape, utf16_len};
 use crate::options::Pattern;
 use crate::rule::{Builtin, Report, Rule, rule};
 

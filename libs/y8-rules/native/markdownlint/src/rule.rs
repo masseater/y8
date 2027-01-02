@@ -3,7 +3,8 @@ use std::fmt::Display;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use vpa_lintframe::Options;
-use y8_core::{Edit, Source};
+use vpa_lintframe::languages::markdown::Source;
+use vpa_lintframe::tree::Edit;
 
 use crate::facts::Facts;
 

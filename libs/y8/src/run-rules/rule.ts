@@ -1,7 +1,14 @@
 import type { defineLinter } from "@r_masseater/vpa-lintframe";
 import type { Schema } from "effect";
 
-import type { Fix, MarkdownNode, NodeOf, NodeType, Position, VisitKey } from "#/native/index.ts";
+import type {
+  Fix,
+  MarkdownNode,
+  NodeOf,
+  NodeType,
+  Position,
+  VisitKey,
+} from "#/read-markdown/index.ts";
 import type { PackageManifest } from "#/read-project/index.ts";
 
 type RuleMeta = Parameters<ReturnType<typeof defineLinter>["defineRule"]>[0];

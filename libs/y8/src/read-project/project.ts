@@ -3,8 +3,8 @@ import { join } from "@r_masseater/quinvaro";
 import type { defineLinter } from "@r_masseater/vpa-lintframe";
 import { Array as Arr, Effect, Option, Predicate, Schema, pipe } from "effect";
 
-import { textReader } from "#/native/index.ts";
-import type { ToolError, ToolServices } from "#/native/index.ts";
+import { openMarkdown } from "#/read-markdown/index.ts";
+import type { ToolError, ToolServices } from "#/read-markdown/index.ts";
 
 import { listedFiles } from "./listed-files.ts";
 
@@ -42,7 +42,8 @@ export const readProject: (
   root,
   listing,
 }) {
-  const textOf = yield* textReader(root);
+  const { findText } = yield* openMarkdown;
+  const textOf = (path: string): Option.Option<string> => findText(root, path);
   const entries = yield* listing;
   const listed = listedFiles(
     pipe(

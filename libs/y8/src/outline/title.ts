@@ -1,7 +1,7 @@
 import { Array as Arr, Option, pipe } from "effect";
 
-import { TAG } from "#/native/index.ts";
-import type { MarkdownNode } from "#/native/index.ts";
+import { TAG } from "#/read-markdown/index.ts";
+import type { MarkdownNode } from "#/read-markdown/index.ts";
 import type { RuleContext } from "#/run-rules/index.ts";
 
 import { headingOf } from "./headings.ts";

@@ -1,8 +1,8 @@
 use std::borrow::Cow;
 
 use tracing::info_span;
+use vpa_lintframe::languages::markdown::Document;
 use vpa_lintframe::{Call, File, Meta};
-use y8_core::Document;
 
 use crate::facts::Facts;
 use crate::finding::AsWritten;
@@ -73,7 +73,7 @@ impl Markdownlint {
             return Vec::new();
         }
         let _file = info_span!("y8.file", "code.file.path" = file.path.as_str()).entered();
-        let document = Document::read(&file.text);
+        let document = info_span!("y8.read").in_scope(|| Document::parse(&file.text));
         let facts = Facts::new(&document);
         let mut found: Vec<(&Asked, Finding)> = Vec::new();
         for asked in &self.asked {

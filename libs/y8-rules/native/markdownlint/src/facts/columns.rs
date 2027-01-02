@@ -25,7 +25,7 @@ impl Facts<'_> {
 
 #[cfg(test)]
 mod tests {
-    use y8_core::Document;
+    use vpa_lintframe::languages::markdown::Document;
 
     use super::Facts;
 

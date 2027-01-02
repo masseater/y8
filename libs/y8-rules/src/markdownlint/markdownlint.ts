@@ -1,5 +1,5 @@
 import { turnedByName } from "#/preset.ts";
-import type { Y8Settings } from "#/y8-types.ts";
+import type { Y8Settings } from "#/y8-settings.ts";
 import AGNIX_IDS from "#agnix-rule-ids" with { type: "json" };
 import { native } from "#native";
 

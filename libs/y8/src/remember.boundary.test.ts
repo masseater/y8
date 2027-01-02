@@ -152,7 +152,6 @@ const seenBy = (context: RuleContext, words: string): string => {
   );
 };
 
-/** @hime5 y8.test.remember.files */
 const FILES = inTurn(
   written({
     "nothing.md": "# Nothing\n",
@@ -178,7 +177,7 @@ const ruleNoting: Plan["ruleNoting"] = (note) =>
       note(context.filename);
       return {
         code: (node): void => {
-          context.report({ node, message: seenBy(context, node.data.text) });
+          context.report({ node, message: seenBy(context, node.data.value) });
         },
       };
     },

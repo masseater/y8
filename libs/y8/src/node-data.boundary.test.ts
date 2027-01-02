@@ -1,7 +1,7 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import { layer } from "@effect/vitest";
 import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
-import { Array as Arr, Effect, Record, Struct, pipe } from "effect";
+import { Array as Arr, Effect, Predicate, Record, Struct, pipe } from "effect";
 import { expect } from "vite-plus/test";
 
 import { definePlugin, defineRule, tag, y8 } from "./index.ts";
@@ -25,8 +25,8 @@ const visited = Effect.fn(function* visited(
           (key) =>
             [
               key,
-              (node: { readonly data: unknown }): void => {
-                seen.push([key, node.data]);
+              (node: { readonly data: Readonly<Record<string, unknown>> }): void => {
+                seen.push([key, pipe(node.data, Record.filter(Predicate.isNotUndefined))]);
               },
             ] as const,
         ),
@@ -60,19 +60,22 @@ layer(nodeServices)((it) => {
 
   it.effect("the exit of a node comes after its children and before its next sibling", () =>
     Effect.gen(function* exits() {
-      const seen = yield* visited("# *e*\n\n---\n", (type) => [type, `${type}:exit`]);
+      const seen = yield* visited("---\na: 1\n---\n\n# *e*\n\n---\n", (type) => [
+        type,
+        `${type}:exit`,
+      ]);
 
       expect(seen).toStrictEqual([
-        ["document", {}],
+        ["document", { frontMatter: "a: 1" }],
         ["heading", { level: 1, setext: false }],
         ["emphasis", {}],
-        ["text", { text: "e" }],
-        ["text:exit", { text: "e" }],
+        ["text", { value: "e" }],
+        ["text:exit", { value: "e" }],
         ["emphasis:exit", {}],
         ["heading:exit", { level: 1, setext: false }],
         ["thematicBreak", {}],
         ["thematicBreak:exit", {}],
-        ["document:exit", {}],
+        ["document:exit", { frontMatter: "a: 1" }],
       ]);
     }),
   );

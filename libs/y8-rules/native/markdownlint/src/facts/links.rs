@@ -1,5 +1,5 @@
 use memchr::memchr;
-use y8_core::{Kind, LinkKind, Node, Tag};
+use vpa_lintframe::languages::markdown::{Kind, LinkKind, Node, Tag};
 
 use super::Facts;
 
@@ -33,17 +33,20 @@ fn read_resource(text: &str, from: usize, end: usize) -> Option<Resource> {
     let written = text[from..end].strip_prefix('(')?.strip_suffix(')')?;
     let written = written.trim_start_matches([' ', '\t', '\n']);
     let start = end - 1 - written.len();
-    let (destination, rest) = if let Some(inner) = between_angles(written) {
-        let first = start + 1;
-        (
-            (first, first + inner.len()),
-            &written[inner.len() + "<>".len()..],
-        )
-    } else {
-        let blank = find_unescaped(written, |byte| matches!(byte, b' ' | b'\t' | b'\n'));
-        let length = blank.unwrap_or(written.len());
-        ((start, start + length), &written[length..])
-    };
+    let (destination, rest) = between_angles(written).map_or_else(
+        || {
+            let blank = find_unescaped(written, |byte| matches!(byte, b' ' | b'\t' | b'\n'));
+            let length = blank.unwrap_or(written.len());
+            ((start, start + length), &written[length..])
+        },
+        |inner| {
+            let first = start + 1;
+            (
+                (first, first + inner.len()),
+                &written[inner.len() + "<>".len()..],
+            )
+        },
+    );
     Some(Resource {
         destination,
         has_title: !rest.trim().is_empty(),

@@ -1,5 +1,5 @@
 use memchr::memchr2;
-use y8_core::{Tag, after_quotes};
+use vpa_lintframe::languages::markdown::{Tag, after_quotes};
 
 use super::Facts;
 

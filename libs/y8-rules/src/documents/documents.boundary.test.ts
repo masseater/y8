@@ -4,7 +4,7 @@ import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
 import { y8 } from "@r_masseater/y8";
 import { Array as Arr, Effect, Option, String as Str, pipe } from "effect";
 
-import type { Y8Settings } from "#/y8-types.ts";
+import type { Y8Settings } from "#/y8-settings.ts";
 
 import { documents } from "./index.ts";
 

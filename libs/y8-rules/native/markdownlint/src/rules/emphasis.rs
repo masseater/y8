@@ -1,6 +1,7 @@
 use memchr::memchr2;
 use serde::Deserialize;
-use y8_core::{Document, Kind, Kinds, Tag, Tree};
+use vpa_lintframe::languages::markdown::{Document, Kind, Kinds, Tag, Tree};
+use vpa_lintframe::tree::Kind as _;
 
 use crate::facts::{Facts, TextRun, is_comment, utf16_len, without_markup};
 use crate::rule::{Builtin, Report, Rule, rule};
@@ -95,7 +96,7 @@ impl Rule for Md036 {
     }
 }
 
-const STYLED: Kinds = Kinds::of([
+const STYLED: Kinds = Tag::set([
     Tag::Emphasis,
     Tag::Strong,
     Tag::Strikethrough,

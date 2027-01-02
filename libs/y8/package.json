@@ -1,7 +1,7 @@
 {
   "name": "@r_masseater/y8",
   "version": "0.41.3",
-  "description": "A Markdown linter that reads Markdown in Rust and runs rules written in TypeScript or Rust, configured from vite.config.ts as a vpa tool. The official rules are in @r_masseater/y8-rules.",
+  "description": "A Markdown linter that runs rules written in TypeScript or Rust on the Markdown trees of @r_masseater/vpa-lintframe, configured from vite.config.ts as a vpa tool. The official rules are in @r_masseater/y8-rules.",
   "keywords": [
     "agents-md",
     "lint",
@@ -38,7 +38,6 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./native/*": "./native/*",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -94,13 +93,5 @@
   },
   "engines": {
     "node": ">=26.13.1"
-  },
-  "native": {
-    "binary": "y8",
-    "targets": [
-      "darwin-arm64",
-      "linux-x64-gnu",
-      "win32-x64-msvc"
-    ]
   }
 }

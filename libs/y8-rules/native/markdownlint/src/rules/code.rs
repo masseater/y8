@@ -1,7 +1,7 @@
 use serde::Deserialize;
-use y8_core::Tag;
+use vpa_lintframe::languages::markdown::Tag;
 
-use super::blank_lines::{blank_line_above, blank_line_below};
+use super::layout::{blank_line_above, blank_line_below};
 use crate::facts::{CodeSpan, Facts, utf16_len};
 use crate::rule::{Builtin, Kept, Report, Rule, rule};
 

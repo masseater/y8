@@ -2,7 +2,7 @@ use std::num::NonZeroUsize;
 use std::sync::LazyLock;
 
 use regex::Regex;
-use y8_core::{Kind, Tag};
+use vpa_lintframe::languages::markdown::{Kind, Tag};
 
 use crate::facts::{Facts, LineSet, bare_urls, utf16_len};
 use crate::rule::{Builtin, Report, Rule, rule};

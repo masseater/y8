@@ -1,7 +1,7 @@
 use memchr::memchr;
-use y8_core::{Kind, Tag};
+use vpa_lintframe::languages::markdown::{Kind, Tag};
 
-use super::code::code_spans;
+use super::backticks::code_spans;
 use super::comments::{comments, is_comment};
 use super::{Facts, Spans};
 
@@ -95,21 +95,6 @@ fn written_tags(text: &str) -> impl Iterator<Item = (usize, usize)> {
             }
         }
     })
-}
-
-pub fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
-    let ends_value = |c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '>');
-    tag.char_indices()
-        .filter(|(_, c)| c.is_whitespace())
-        .find_map(|(at, space)| {
-            let (written, rest) = tag[at + space.len_utf8()..].split_at_checked(name.len())?;
-            if !written.eq_ignore_ascii_case(name) {
-                return None;
-            }
-            let value = rest.trim_start().strip_prefix('=')?.trim_start();
-            let value = value.strip_prefix(['"', '\'']).unwrap_or(value);
-            value.split(ends_value).next()
-        })
 }
 
 fn read_html_tags<'a>(facts: &Facts<'a>) -> Vec<HtmlTag<'a>> {

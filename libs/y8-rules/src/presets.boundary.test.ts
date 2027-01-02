@@ -117,7 +117,6 @@ const ONE_SENTENCE_LINE =
 const ENGLISH_LINE =
   "Write each sentence on its own line and never wrap it at eighty columns, because a wrapped sentence splits across lines and every later edit reflows the whole paragraph into a noisy diff.";
 
-/** @hime5 y8-rules.test.presets.by-rule */
 const byRule = Order.mapInput(Str.Order, ({ rule }: { readonly rule: string }) => rule);
 
 layer(nodeServices)("rules of the preset for each file", (it) => {

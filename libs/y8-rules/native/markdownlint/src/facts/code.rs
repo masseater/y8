@@ -1,7 +1,8 @@
 use std::collections::{HashMap, VecDeque};
 
 use memchr::memchr;
-use y8_core::{Kind, Kinds, Node, Tag};
+use vpa_lintframe::languages::markdown::{Kind, Kinds, Node, Tag};
+use vpa_lintframe::tree::Kind as _;
 
 use super::{Facts, LineSet, Spans};
 
@@ -12,33 +13,6 @@ pub struct CodeBlock<'a> {
     pub first: usize,
     pub last: usize,
     pub content: (usize, usize),
-}
-
-pub struct CodeSpan {
-    pub written: (usize, usize),
-    pub content: (usize, usize),
-}
-
-impl CodeSpan {
-    pub fn read(text: &str, node: &Node) -> Self {
-        let whole = &text[node.start..node.end];
-        let ticks = whole.len() - whole.trim_start_matches('`').len();
-        let (start, end) = (node.start + ticks, node.end - ticks);
-        let inside = &text[start..end];
-        let is_space = |c: char| matches!(c, ' ' | '\n');
-        let is_padded = inside.starts_with(is_space)
-            && inside.ends_with(is_space)
-            && !inside.chars().all(is_space);
-        let padding = usize::from(is_padded);
-        Self {
-            written: (start, end),
-            content: (start + padding, end - padding),
-        }
-    }
-
-    pub fn is_padded(&self) -> bool {
-        self.written != self.content
-    }
 }
 
 #[derive(Default)]
@@ -104,36 +78,6 @@ fn read_code_blocks<'a>(facts: &Facts<'a>) -> Vec<CodeBlock<'a>> {
         .collect()
 }
 
-pub fn backticks(bytes: &[u8], from: usize, length: usize) -> Option<(usize, usize)> {
-    let mut at = from;
-    loop {
-        let start = at + memchr(b'`', bytes.get(at..)?)?;
-        let run = bytes[start..].iter();
-        at = start + run.take_while(|&&byte| byte == b'`').count();
-        if at - start >= length {
-            return Some((start, at));
-        }
-    }
-}
-
-pub fn code_spans(text: &str) -> impl Iterator<Item = (usize, usize)> {
-    let bytes = text.as_bytes();
-    let mut at = 0;
-    std::iter::from_fn(move || {
-        loop {
-            let (start, opened) = backticks(bytes, at, 1)?;
-            let length = opened - start;
-            at = opened;
-            if let Some((close, end)) = backticks(bytes, opened, length)
-                && end - close == length
-            {
-                at = end;
-                return Some((start, end));
-            }
-        }
-    })
-}
-
 fn read_inline_spans(facts: &Facts<'_>) -> InlineSpans {
     let bytes = facts.source.text.as_bytes();
     let mut verbatim: Vec<(usize, usize)> = facts
@@ -156,7 +100,7 @@ fn read_inline_spans(facts: &Facts<'_>) -> InlineSpans {
     }
 }
 
-const BLOCKS: Kinds = Kinds::of([
+const BLOCKS: Kinds = Tag::set([
     Tag::Paragraph,
     Tag::Heading,
     Tag::BlockQuote,

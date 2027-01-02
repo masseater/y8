@@ -2,7 +2,7 @@ import { definePlugin } from "@r_masseater/y8";
 
 import { turned } from "#/preset.ts";
 import type { RuleSet } from "#/preset.ts";
-import type { Y8Settings } from "#/y8-types.ts";
+import type { Y8Settings } from "#/y8-settings.ts";
 
 import { linkForwardSlash, linkTargetExists, sourceReference } from "./links.ts";
 import { noEmail } from "./no-email.ts";

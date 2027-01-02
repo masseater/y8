@@ -4,10 +4,9 @@ import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
 import { y8 } from "@r_masseater/y8";
 import { Array as Arr, Effect, String as Str, pipe } from "effect";
 
-import { recommended } from "#/index.ts";
-import type { Y8Settings } from "#/y8-types.ts";
-
+import { recommended } from "./index.ts";
 import { PRESET_EXPECTED, PRESET_REPOSITORY } from "./lint-markdown.test.fixture.ts";
+import type { Y8Settings } from "./y8-settings.ts";
 
 /** @hime5 y8-rules.test.skill-tasks.lint-markdown-expected */
 const EXPECTED = pipe(PRESET_EXPECTED, Arr.sortBy(Str.Order));

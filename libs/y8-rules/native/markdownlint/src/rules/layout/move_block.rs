@@ -1,7 +1,12 @@
-use y8_core::Kind;
+use vpa_lintframe::languages::markdown::Kind;
 
-use crate::facts::{Facts, is_indented_with_tab};
+use crate::facts::Facts;
 use crate::rule::Finding;
+
+fn is_indented_with_tab(line: &str) -> bool {
+    let text = line.trim_start_matches(|c: char| " \t>-+*.)".contains(c) || c.is_ascii_digit());
+    line[..line.len() - text.len()].contains('\t')
+}
 
 fn is_in_fence(facts: &Facts<'_>, id: u32, line: usize, column: usize) -> bool {
     facts
