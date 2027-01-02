@@ -1,6 +1,6 @@
 use regex::Regex;
 use serde::Deserialize;
-use y8_core::{Kind, Node, Source, Tag, Tree, after_quotes};
+use vpa_lintframe::languages::markdown::{Kind, Node, Source, Tag, Tree, after_quotes};
 
 use super::Facts;
 use crate::options::compiled;

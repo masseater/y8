@@ -1,5 +1,5 @@
 use memchr::memmem;
-use y8_core::{Kinds, Node, Source, Tag};
+use vpa_lintframe::languages::markdown::{Kinds, Node, Source, Tag};
 
 use super::Facts;
 use super::comments::without_comments;
@@ -56,7 +56,7 @@ impl LineSet {
     }
 }
 
-const IGNORED_BLOCKS: Kinds = Kinds::of([Tag::CodeBlock, Tag::HtmlBlock, Tag::MathBlock]);
+const IGNORED_BLOCKS: Kinds = Tag::set([Tag::CodeBlock, Tag::HtmlBlock, Tag::MathBlock]);
 
 fn shows_something(text: &str) -> bool {
     text.chars().any(|c| c != '>' && !c.is_whitespace())
@@ -124,7 +124,7 @@ impl Facts<'_> {
 
 #[cfg(test)]
 mod tests {
-    use y8_core::Document;
+    use vpa_lintframe::languages::markdown::Document;
 
     use super::{LineCursor, LineSet};
 

@@ -8,7 +8,7 @@ export {
   localTargetOf,
   normalized,
 } from "#/links/index.ts";
-export { descendants, tag } from "#/native/index.ts";
+export { descendants, tag } from "#/read-markdown/index.ts";
 export {
   afterTitle,
   headingOf,

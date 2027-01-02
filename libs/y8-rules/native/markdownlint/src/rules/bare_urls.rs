@@ -2,7 +2,8 @@ use std::cell::LazyCell;
 use std::collections::HashMap;
 
 use memchr::memchr;
-use y8_core::{Kind, Kinds, Tag};
+use vpa_lintframe::languages::markdown::{Kind, Kinds, Tag};
+use vpa_lintframe::tree::Kind as _;
 
 use crate::facts::{
     Facts, HtmlTag, Spans, code_spans, holds_autolink, literal_autolinks, utf16_len,
@@ -13,9 +14,9 @@ rule!(Md034, "MD034", "Bare URL used");
 
 pub const RULES: &[Builtin] = &[Builtin::of::<Md034>()];
 
-const LEAVES: Kinds = Kinds::of([Tag::Paragraph, Tag::Heading, Tag::TableCell]);
+const LEAVES: Kinds = Tag::set([Tag::Paragraph, Tag::Heading, Tag::TableCell]);
 
-const LINKED: Kinds = Kinds::of([Tag::Link, Tag::Image, Tag::HtmlBlock, Tag::CodeBlock]);
+const LINKED: Kinds = Tag::set([Tag::Link, Tag::Image, Tag::HtmlBlock, Tag::CodeBlock]);
 
 fn closed_tags(facts: &Facts<'_>, children: &[(u32, u32)], closed: &mut Vec<(usize, usize)>) {
     let mut open: Vec<(&str, usize)> = Vec::new();

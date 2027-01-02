@@ -15,8 +15,7 @@ serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 unicode-width.workspace = true
-vpa-lintframe.workspace = true
-y8-core.workspace = true
+vpa-lintframe = { workspace = true, features = ["markdown"] }
 
 [dev-dependencies]
 rayon.workspace = true

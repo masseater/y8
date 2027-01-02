@@ -1,21 +1,13 @@
-import { addonTest, addonTasks } from "@r_masseater/msch/addon-tasks";
 import { library } from "@r_masseater/msch/library";
+import { lockedCache } from "@r_masseater/msch/locked-inputs";
 import { defineConfig } from "vite-plus";
 
-/** @hime5 y8.vite-config.download-env */
-const DOWNLOAD_ENV = ["HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy", "SSL_CERT_FILE"];
-
 export default defineConfig({
-  msch: { oracles: true },
+  presets: { oracles: true },
   run: {
     tasks: {
-      ...(await addonTasks({
-        directory: import.meta.dirname,
-        command: "build-addon",
-        release: true,
-        untrackedEnv: DOWNLOAD_ENV,
-      })),
-      test: addonTest(),
+      build: { command: "vp pack", cache: lockedCache() },
+      test: { command: "vp test run", dependsOn: ["build"], cache: lockedCache() },
     },
   },
   pack: await library({ directory: import.meta.dirname }),

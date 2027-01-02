@@ -1,10 +1,10 @@
 use std::cell::LazyCell;
 use std::collections::HashMap;
 
-use y8_core::{Kind, Tag};
+use vpa_lintframe::languages::markdown::{Kind, Tag};
 
-use super::move_block::move_block;
-use crate::facts::{Facts, LineSet, Spans, is_list_marker};
+use super::layout::{is_list_marker, move_block};
+use crate::facts::{Facts, LineSet, Spans};
 use crate::rule::{Builtin, Report, Rule, rule};
 
 rule!(Md027, "MD027", "Multiple spaces after blockquote symbol", {

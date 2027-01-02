@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 
 use memchr::memchr;
-use y8_core::{Kind, Tag};
+use vpa_lintframe::languages::markdown::{Kind, Tag};
 
+use super::any_case::AnyCase;
 use crate::facts::{Facts, LineSet, Spans, columns_after, is_blank_line, utf16_len};
-use crate::options::AnyCase;
 use crate::rule::{Builtin, Report, Rule, rule};
 
 rule!(Md009, "MD009", "Trailing spaces", {

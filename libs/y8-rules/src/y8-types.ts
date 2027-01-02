@@ -1,7 +1,4 @@
-import type { definePlugin, defineRule, y8 } from "@r_masseater/y8";
-
-/** @internal */
-export type Y8Settings = ReturnType<typeof y8>["settings"]["Type"];
+import type { definePlugin, defineRule } from "@r_masseater/y8";
 
 /** @internal */
 export type Rule = Parameters<typeof definePlugin>[0]["rules"][string];

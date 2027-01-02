@@ -11,4 +11,5 @@ This workspace holds the official rules for `@r_masseater/y8` and the functions 
 - Of the rules of agnix, this workspace has only those that find a mistake `@r_masseater/agent-md-rules` does not look for. When an update of agnix changes its rules, the test in `native/agnix/src/lib.rs` fails: add a new rule to `native/agnix/src/rule-ids.json`, which both languages read, only if agent-md-rules misses the mistake it finds, then update `native/agnix/tests/fixtures/agnix-ids.json`.
 - The agnix rules return no `reads`. agnix also looks at environment variables such as `HOME` and `PI_CODING_AGENT_DIR`, and `reads` holds only paths, so remembered findings could differ from those of a first run.
 - The `docs/*` and `readme/*` rules are written in TypeScript with the rule API of `@r_masseater/y8`.
+- Give Rust code tracing spans. `callAddon` records them in the trace of the check, and spans below `info` are left out.
 - Build the addon with `vp run native`. The tests depend on that task.

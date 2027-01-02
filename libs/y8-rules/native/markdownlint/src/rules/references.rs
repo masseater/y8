@@ -1,6 +1,6 @@
 use std::cell::LazyCell;
 
-use y8_core::Tag;
+use vpa_lintframe::languages::markdown::Tag;
 
 use crate::facts::{Facts, definition_label, utf16_len};
 use crate::rule::{Builtin, Report, Rule, rule};

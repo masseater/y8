@@ -1,9 +1,9 @@
 use serde::Deserialize;
 use unicode_width::UnicodeWidthStr;
-use y8_core::Edit;
+use vpa_lintframe::tree::Edit;
 
-use super::blank_lines::{blank_line_above, blank_line_below};
-use crate::facts::{Facts, Piece, Row, is_list_marker};
+use super::layout::{blank_line_above, blank_line_below, is_list_marker};
+use crate::facts::{Facts, Piece, Row};
 use crate::rule::{Builtin, Report, Rule, rule};
 
 #[derive(Clone, Copy, Deserialize)]

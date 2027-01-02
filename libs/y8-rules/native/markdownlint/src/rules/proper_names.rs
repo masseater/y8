@@ -1,6 +1,6 @@
 use regex::Regex;
 use serde::Deserialize;
-use y8_core::{Kind, LinkKind, Tag};
+use vpa_lintframe::languages::markdown::{Kind, LinkKind, Tag};
 
 use crate::facts::{CodeSpan, Facts, Spans, bare_urls, html_text_runs, utf16_len};
 use crate::options::compiled;

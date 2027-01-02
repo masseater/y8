@@ -4,7 +4,14 @@ import type { defineLinter } from "@r_masseater/vpa-lintframe";
 import { Array as Arr, Option, Predicate, String as Str, Struct, pipe } from "effect";
 import type { Effect } from "effect";
 
-import type { Document, Fix, Handler, MarkdownNode, ToolError, VisitKey } from "#/native/index.ts";
+import type {
+  Document,
+  Fix,
+  Handler,
+  MarkdownNode,
+  ToolError,
+  VisitKey,
+} from "#/read-markdown/index.ts";
 import type { Project } from "#/read-project/index.ts";
 
 import { frontmatterOf } from "./frontmatter.ts";
@@ -71,8 +78,8 @@ interface Created {
   readonly asRule: (handler: Handler) => Handler;
 }
 
-const handlersIn = (given: readonly Created[]): ReadonlyMap<VisitKey, readonly Handler[]> => {
-  const handlers = new Map<VisitKey, Handler[]>();
+const handlersIn = (given: readonly Created[]): ReadonlyMap<string, readonly Handler[]> => {
+  const handlers = new Map<string, Handler[]>();
   for (const { visitors, asRule } of given) {
     for (const key of Struct.keys(visitors)) {
       handlers
@@ -127,7 +134,7 @@ const findingsOf = (
       const position = pipe(
         Option.fromNullishOr(report.node),
         Option.filter(() => Predicate.isUndefined(report.line)),
-        Option.map((node) => document.positionOf(node.start)),
+        Option.map((node) => document.source.positionOf(node.start)),
       );
       const line = pipe(
         Option.fromNullishOr(report.line),
@@ -208,14 +215,14 @@ const contextFor = (
     },
     manifestOf: others.manifestOf,
     readText: others.readText,
-    text: document.text,
+    text: document.source.text,
     get lines(): RuleContext["lines"] {
-      return document.lines;
+      return document.source.lines;
     },
     options: rule.options,
-    root: document.root,
-    textOf: document.textOf,
-    positionOf: document.positionOf,
+    root: document.source.ast,
+    textOf: document.source.getText,
+    positionOf: document.source.positionOf,
     report,
   };
 };
@@ -224,7 +231,7 @@ const contextFor = (
 export const runScriptRules = (input: ScriptInput): Effect.Effect<readonly Finding[], ToolError> =>
   namingRule(input.path, (running) => {
     const reported: Reported[] = [];
-    const frontmatter = once(() => Option.getOrUndefined(frontmatterOf(input.document.yaml)));
+    const frontmatter = once(() => Option.getOrUndefined(frontmatterOf(input.document.source.ast)));
     const created = pipe(
       input.rules,
       Arr.map((rule): Created => {

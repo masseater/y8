@@ -33,7 +33,7 @@ const codesIn = (context: RuleContext): readonly string[] =>
         return [pipe(node.children, Arr.map(context.textOf), Arr.join(""))];
       }
       if (node.type === tag().code) {
-        return [node.data.text];
+        return [node.data.value];
       }
       return [];
     }),

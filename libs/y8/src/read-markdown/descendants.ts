@@ -1,7 +1,7 @@
 import { Array as Arr, pipe } from "effect";
 
-import { TAG } from "./node-types.ts";
-import type { MarkdownNode } from "./node-types.ts";
+import type { MarkdownNode } from "./language.ts";
+import { TAG } from "./tag.ts";
 
 const nodesBelow =
   (opens: (node: MarkdownNode) => boolean) =>

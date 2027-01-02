@@ -1,4 +1,4 @@
-use y8_core::Tag;
+use vpa_lintframe::languages::markdown::Tag;
 
 use crate::facts::Facts;
 use crate::rule::{Builtin, Report, Rule, rule};

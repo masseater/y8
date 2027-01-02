@@ -8,14 +8,14 @@ import { describeReference, referenceOf, referenceProblem } from "./index.ts";
 /** @hime5 y8-rules.test.source-reference.runs */
 const RUNS = 500;
 
-/** @hime5 y8-rules.test.source-reference.none */
-const NONE = 0;
+/** @hime5 y8-rules.test.source-reference.line-mark */
+const LINE_MARK = "L";
 
-/** @hime5 y8-rules.test.source-reference.one */
-const ONE = 1;
+/** @hime5 y8-rules.test.source-reference.most-line-numbers */
+const MOST_LINE_NUMBERS = 2;
 
-/** @hime5 y8-rules.test.source-reference.two */
-const TWO = 2;
+/** @hime5 y8-rules.test.source-reference.unusable-weight */
+const UNUSABLE_WEIGHT = 1;
 
 /** @hime5 y8-rules.test.source-reference.release-parts */
 const RELEASE_PARTS = 3;
@@ -26,17 +26,17 @@ const USABLE_WEIGHT = 4;
 /** @hime5 y8-rules.test.source-reference.commit-length */
 const COMMIT_LENGTH = 40;
 
-/** @hime5 y8-rules.test.source-reference.fixed-seeds */
-const FIXED_SEEDS: readonly number[] = [ONE];
+/** @hime5 y8-rules.test.source-reference.first-seed */
+const FIRST_SEED = 1;
 
 /** @hime5 y8-rules.test.source-reference.at-most-one */
-const AT_MOST_ONE = { maxLength: ONE };
+const AT_MOST_ONE = { maxLength: 1 };
 
 /** @hime5 y8-rules.test.source-reference.path-length */
 const PATH_LENGTH = { maxLength: 4 };
 
 /** @hime5 y8-rules.test.source-reference.text-length */
-const TEXT_LENGTH = { minLength: ONE, maxLength: 8 };
+const TEXT_LENGTH = { minLength: 1, maxLength: 8 };
 
 /** @hime5 y8-rules.test.source-reference.authority */
 const AUTHORITY =
@@ -80,8 +80,8 @@ const startsIn =
   (characters: string) =>
   (text: string): boolean =>
     pipe(
-      Str.at(text, NONE),
-      Option.exists((first) => Str.includes(first)(characters)),
+      Arr.head(Str.split(text, "")),
+      Option.exists((first) => Str.isNonEmpty(first) && Str.includes(first)(characters)),
     );
 
 const answerIn = (observations: readonly Observation[]): unknown =>
@@ -144,7 +144,10 @@ const segment = record({
 /** @hime5 y8-rules.test.source-reference.any-segment */
 const anySegment = oneof(
   { weight: USABLE_WEIGHT, arbitrary: segment },
-  { weight: ONE, arbitrary: record({ name: constantFrom(...UNUSABLE), spell: spelling }) },
+  {
+    weight: UNUSABLE_WEIGHT,
+    arbitrary: record({ name: constantFrom(...UNUSABLE), spell: spelling }),
+  },
 );
 
 /** @hime5 y8-rules.test.source-reference.spelled */
@@ -188,9 +191,12 @@ const isLineNumber = (text: string): boolean => {
   const ends = Str.split(text, "-");
   const numbered = pipe(
     ends,
-    Arr.every((end) => Str.startsWith("L")(end) && isFilledWith(DIGITS)(Str.slice(ONE)(end))),
+    Arr.every(
+      (end) =>
+        Str.startsWith(LINE_MARK)(end) && isFilledWith(DIGITS)(Str.slice(LINE_MARK.length)(end)),
+    ),
   );
-  return numbered && ends.length <= TWO;
+  return numbered && ends.length <= MOST_LINE_NUMBERS;
 };
 
 const isDeclaredName = (text: string): boolean =>
@@ -257,7 +263,7 @@ oracleProperty({
       symbols: array(symbol, AT_MOST_ONE),
     }),
     runs: RUNS,
-    fixedSeeds: FIXED_SEEDS,
+    fixedSeeds: [FIRST_SEED],
   },
   model: ({ owner, repo, segments, symbols }) => {
     const names = namesOf(segments);
@@ -318,7 +324,7 @@ const splitOnce = (text: string, marker: string): readonly string[] =>
     Str.indexOf(text, marker),
     Option.match({
       onNone: () => [text],
-      onSome: (at) => [Str.slice(NONE, at)(text), Str.slice(at + ONE)(text)],
+      onSome: (at) => [Str.takeLeft(at)(text), Str.slice(at + marker.length)(text)],
     }),
   );
 
@@ -357,7 +363,7 @@ oracleProperty({
       versions: array(version, AT_MOST_ONE),
     }),
     runs: RUNS,
-    fixedSeeds: FIXED_SEEDS,
+    fixedSeeds: [FIRST_SEED],
   },
   model: ({ scopes, name, versions }) => {
     const accepted = pipe(
@@ -419,7 +425,7 @@ oracleProperty({
       ending: constantFrom("", "/", "#L10", "/#readme"),
     }),
     runs: RUNS,
-    fixedSeeds: FIXED_SEEDS,
+    fixedSeeds: [FIRST_SEED],
   },
   model: (plan) => {
     const isFile = plan.kind === "tree" || plan.kind === "blob";

@@ -1,7 +1,7 @@
 import { Array as Arr, Option, String as Str, pipe } from "effect";
 
-import { TAG, descendants } from "#/native/index.ts";
-import type { LinkData, MarkdownNode, NodeOf } from "#/native/index.ts";
+import { TAG, descendants } from "#/read-markdown/index.ts";
+import type { LinkData, MarkdownNode, NodeOf } from "#/read-markdown/index.ts";
 import type { RuleContext } from "#/run-rules/index.ts";
 
 import { linkTarget } from "./link-target.ts";

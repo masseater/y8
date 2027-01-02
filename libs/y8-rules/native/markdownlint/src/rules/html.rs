@@ -1,7 +1,8 @@
-use y8_core::Kind;
+use vpa_lintframe::languages::markdown::Kind;
 
-use crate::facts::{Facts, attribute, utf16_len};
-use crate::options::AnyCase;
+use super::any_case::AnyCase;
+use super::attribute::attribute;
+use crate::facts::{Facts, utf16_len};
 use crate::rule::{Builtin, Report, Rule, rule};
 
 rule!(Md033, "MD033", "Inline HTML", {

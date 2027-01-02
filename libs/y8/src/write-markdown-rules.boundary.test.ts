@@ -4,10 +4,10 @@ import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
 import { Array as Arr, Effect, Schema, String as Str, pipe } from "effect";
 import { expect } from "vite-plus/test";
 
-import { definePlugin, defineRule, headingOf, y8 } from "#/index.ts";
-import type { Linted } from "#/lint.test.fixture.ts";
 import type { Rule } from "#/run-rules/index.ts";
 
+import { definePlugin, defineRule, headingOf, y8 } from "./index.ts";
+import type { Linted } from "./lint.test.fixture.ts";
 import {
   HEADING_DOCUMENT,
   HEADING_EXPECTED,

@@ -9,8 +9,8 @@ const JAPANESE_SENTENCE_ENDS = "。！？";
 /** @hime5 y8.sentences.sentence-goes-on */
 const SENTENCE_GOES_ON = /[\p{Close_Punctuation}。！？]/u;
 
-/** @hime5 y8.sentences.one */
-const ONE = 1;
+/** @hime5 y8.sentences.fewest-sentences */
+const FEWEST_SENTENCES = 1;
 
 const characterAt = (text: string, at: number): string =>
   pipe(
@@ -21,7 +21,7 @@ const characterAt = (text: string, at: number): string =>
 
 const endsSentence = (text: string, at: number): boolean => {
   const character = characterAt(text, at);
-  const next = characterAt(text, at + ONE);
+  const next = characterAt(text, at + character.length);
   return (
     (Str.includes(character)(SENTENCE_ENDS) && Str.isEmpty(Str.trim(next))) ||
     (Str.includes(character)(JAPANESE_SENTENCE_ENDS) && !SENTENCE_GOES_ON.test(next))
@@ -30,7 +30,7 @@ const endsSentence = (text: string, at: number): boolean => {
 
 export const sentenceCount = (text: string): number =>
   Math.max(
-    ONE,
+    FEWEST_SENTENCES,
     pipe(
       Arr.makeBy(text.length, (at) => at),
       Arr.filter((at) => endsSentence(text, at)),

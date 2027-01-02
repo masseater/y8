@@ -1,7 +1,7 @@
 import { Array as Arr, Effect, Option, pipe } from "effect";
 
-import { TAG, descendants, parseDocuments } from "#/native/index.ts";
-import type { ReadDocument, SourceFile, ToolError } from "#/native/index.ts";
+import { TAG, descendants, openMarkdown } from "#/read-markdown/index.ts";
+import type { ReadTree, SourceFile, ToolError, ToolServices } from "#/read-markdown/index.ts";
 
 import { destinationIn } from "./destinations.ts";
 
@@ -12,12 +12,12 @@ export interface LinkAt {
   readonly destination: string;
 }
 
-const linksOfDocument = ({ path, document }: ReadDocument): readonly LinkAt[] =>
+const linksOfDocument = ({ path, document }: ReadTree): readonly LinkAt[] =>
   pipe(
     Option.toArray(document()),
-    Arr.flatMap(({ root, positionOf }) =>
+    Arr.flatMap(({ source: { ast, positionOf } }) =>
       pipe(
-        descendants(root),
+        descendants(ast),
         Arr.filter((node) => node.type === TAG.link),
         Arr.map(({ start, data }): LinkAt => ({
           path,
@@ -31,5 +31,9 @@ const linksOfDocument = ({ path, document }: ReadDocument): readonly LinkAt[] =>
 /** @stability experimental */
 export const linksIn = (
   files: readonly SourceFile[],
-): Effect.Effect<readonly LinkAt[], ToolError> =>
-  pipe(parseDocuments(files), Effect.map(Arr.flatMap(linksOfDocument)));
+): Effect.Effect<readonly LinkAt[], ToolError, ToolServices> =>
+  pipe(
+    openMarkdown,
+    Effect.flatMap(({ parseTrees }) => parseTrees(files)),
+    Effect.map(Arr.flatMap(linksOfDocument)),
+  );

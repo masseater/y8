@@ -3,9 +3,9 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use serde::Deserialize;
-use y8_core::Kind;
+use vpa_lintframe::languages::markdown::Kind;
 
-use super::blank_lines::insert_blank_lines;
+use super::layout::insert_blank_lines;
 use crate::facts::{AtxLine, Facts, Heading, HeadingStyle, TitleLine, is_comment, utf16_len};
 use crate::options::compiled;
 use crate::rule::{Builtin, Kept, Report, Rule, rule};

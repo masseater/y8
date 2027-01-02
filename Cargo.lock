@@ -1742,12 +1742,14 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vpa-lintframe"
-version = "0.17.1"
-source = "git+https://github.com/masseater/vpa?tag=vpa-lintframe-v0.17.1#7555f46547451eaef32a6dafa01b6036f773b935"
+version = "0.18.2"
+source = "git+https://github.com/masseater/vpa?tag=vpa-lintframe-v0.18.2#46776baf302c4d6583193e2af0d5f456a940ae55"
 dependencies = [
  "memchr",
  "napi",
  "napi-derive",
+ "pulldown-cmark",
+ "rayon",
  "serde",
  "serde_json",
  "tracing",
@@ -1875,31 +1877,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
-name = "y8-core"
-version = "0.0.0"
-dependencies = [
- "memchr",
- "pulldown-cmark",
- "regex",
- "serde_json",
- "tracing",
-]
-
-[[package]]
-name = "y8-node"
-version = "0.0.0"
-dependencies = [
- "mimalloc",
- "napi",
- "napi-build",
- "napi-derive",
- "rayon",
- "tracing",
- "vpa-lintframe",
- "y8-core",
-]
-
-[[package]]
 name = "y8-rules-agnix"
 version = "0.0.0"
 dependencies = [
@@ -1935,7 +1912,6 @@ dependencies = [
  "tracing",
  "unicode-width",
  "vpa-lintframe",
- "y8-core",
 ]
 
 [[package]]

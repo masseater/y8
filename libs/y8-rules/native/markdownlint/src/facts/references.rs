@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use indexmap::IndexMap;
 use memchr::{memchr, memmem};
 use regex::Regex;
-use y8_core::{Kind, Kinds, LinkKind, Tag, after_quotes};
+use vpa_lintframe::languages::markdown::{Kind, Kinds, LinkKind, Tag, after_quotes};
 
 use super::lines::is_blank_line;
 use super::{Facts, LineSet};
@@ -25,7 +25,7 @@ pub struct ReferenceData {
     pub duplicates: Vec<(String, usize)>,
 }
 
-const WRITTEN: Kinds = Kinds::of([
+const WRITTEN: Kinds = Tag::set([
     Tag::Paragraph,
     Tag::Heading,
     Tag::CodeBlock,

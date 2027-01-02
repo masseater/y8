@@ -7,11 +7,8 @@ import { linkTarget } from "./link-target.ts";
 /** @hime5 y8.test.link-target.runs */
 const RUNS = 500;
 
-/** @hime5 y8.test.link-target.one */
-const ONE = 1;
-
-/** @hime5 y8.test.link-target.fixed-seeds */
-const FIXED_SEEDS: readonly number[] = [ONE];
+/** @hime5 y8.test.link-target.first-seed */
+const FIRST_SEED = 1;
 
 /** @hime5 y8.test.link-target.depth */
 const DEPTH = 3;
@@ -35,7 +32,7 @@ interface Name {
 }
 
 /** @hime5 y8.test.link-target.encoded */
-const encoded = array(constantFrom(...CHARACTERS), { minLength: ONE, maxLength: LONGEST_NAME })
+const encoded = array(constantFrom(...CHARACTERS), { minLength: 1, maxLength: LONGEST_NAME })
   .map((characters) => Arr.join(characters, ""))
   .filter((name) => name !== "." && name !== "..")
   .map((name): Name => ({ name, written: encodeURIComponent(name) }));
@@ -51,7 +48,7 @@ const asWritten = constantFrom<Name[]>(
 );
 
 /** @hime5 y8.test.link-target.name-lists */
-const names = array(oneof(encoded, asWritten), { minLength: ONE, maxLength: DEPTH });
+const names = array(oneof(encoded, asWritten), { minLength: 1, maxLength: DEPTH });
 
 /** @hime5 y8.test.link-target.directories */
 const directories = array(constantFrom("docs", "a b"), { maxLength: DEPTH });
@@ -76,7 +73,7 @@ oracleProperty({
       suffix: constantFrom("", "#top", "?raw=1", "?a#b", "#a?b/c"),
     }),
     runs: RUNS,
-    fixedSeeds: FIXED_SEEDS,
+    fixedSeeds: [FIRST_SEED],
   },
   model: ({ directory, above, names: below }) => {
     if (above > directory.length) {

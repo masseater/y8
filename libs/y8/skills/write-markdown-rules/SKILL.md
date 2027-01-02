@@ -78,9 +78,10 @@ Node types: `document`, `paragraph`, `heading`, `blockQuote`, `codeBlock`, `html
 
 | Type                                      | `data`                                             |
 | ----------------------------------------- | -------------------------------------------------- |
+| `document`                                | `frontMatter`, the YAML between `---` if there is  |
 | `heading`                                 | `level` (1 to 6), `setext`                         |
 | `codeBlock`                               | `fenced`, `info`                                   |
-| `text`, `code`                            | `text`: without Markdown syntax, entities decoded  |
+| `text`, `code`                            | `value`: without Markdown syntax, entities decoded |
 | `list`                                    | `ordered`, and `start` for an ordered list         |
 | `link`, `image`                           | `link` (the kind), `destination`, `title`, `label` |
 | `footnoteDefinition`, `footnoteReference` | `label`                                            |

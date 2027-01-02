@@ -1,8 +1,6 @@
 [workspace]
 resolver = "3"
 members = [
-  "libs/y8/native/core",
-  "libs/y8/native/node",
   "libs/y8-rules/native/agnix",
   "libs/y8-rules/native/core",
   "libs/y8-rules/native/markdownlint",
@@ -22,24 +20,19 @@ agnix-rules = "=0.69.0"
 indexmap = "=2.15.0"
 memchr = "=2.8.4"
 mimalloc = "=3.7.3"
-napi = { version = "=3.18.0", default-features = false, features = ["napi6"] }
 napi-build = "=2.8.0"
-napi-derive = "=3.9.0"
-pulldown-cmark = { version = "=0.13.6", default-features = false }
 rayon = "=1.12.0"
 regex = "=1.13.2"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.158", features = ["preserve_order"] }
 tracing = "=0.1.45"
 unicode-width = "=0.2.3"
-vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.17.1" }
-y8-core = { path = "libs/y8/native/core" }
+vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.18.2" }
 y8-rules-agnix = { path = "libs/y8-rules/native/agnix" }
 y8-rules-core = { path = "libs/y8-rules/native/core" }
 y8-rules-markdownlint = { path = "libs/y8-rules/native/markdownlint" }
 
 [workspace.lints.rust]
-unsafe_code = "deny"
 ambiguous_negative_literals = "deny"
 elided_lifetimes_in_paths = "deny"
 explicit_outlives_requirements = "deny"
@@ -58,7 +51,6 @@ unused_qualifications = "deny"
 [workspace.lints.clippy]
 pedantic = { level = "deny", priority = -1 }
 nursery = { level = "deny", priority = -1 }
-allow_attributes = "deny"
 clone_on_ref_ptr = "deny"
 dbg_macro = "deny"
 get_unwrap = "deny"

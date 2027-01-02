@@ -1,9 +1,11 @@
 mod layout_fixes;
-mod strays;
 
 pub use layout_fixes::keep_the_meaning;
 
-use y8_core::{Document, Kind, LinkKind, Source, Tag, Tree, after_quotes};
+use vpa_lintframe::languages::markdown::{
+    Document, Kind, LinkKind, Source, Tag, Tree, after_quotes,
+};
+use vpa_lintframe::tree::Kind as _;
 
 const VERBATIM_TAGS: [&str; 4] = ["<pre", "<script", "<style", "<textarea"];
 
@@ -16,7 +18,7 @@ struct Shape {
 }
 
 impl Shape {
-    const fn of(kind: &Kind) -> Self {
+    fn of(kind: &Kind) -> Self {
         let (level, set, link) = match kind {
             Kind::Heading { level, setext } => (*level, *setext, None),
             Kind::CodeBlock { fenced: set, .. }

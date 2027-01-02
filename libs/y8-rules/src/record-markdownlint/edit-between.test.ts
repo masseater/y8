@@ -9,8 +9,8 @@ type Edit = ReturnType<typeof editBetween>;
 /** @hime5 y8-rules.test.edit-between.runs */
 const RUNS = 1000;
 
-/** @hime5 y8-rules.test.edit-between.one */
-const ONE = 1;
+/** @hime5 y8-rules.test.edit-between.first-seed */
+const FIRST_SEED = 1;
 
 /** @hime5 y8-rules.test.edit-between.edit */
 const EDIT = "edit";
@@ -18,9 +18,8 @@ const EDIT = "edit";
 /** @hime5 y8-rules.test.edit-between.text */
 const text = string({ maxLength: 5, unit: constantFrom("a", "b") });
 
-const countTo = (end: number): readonly number[] => Arr.makeBy(end + ONE, (at) => at);
+const countTo = (end: number): readonly number[] => [...Arr.makeBy(end, (at) => at), end];
 
-/** @hime5 y8-rules.test.edit-between.shortest-first */
 const shortestFirst = Order.combine(
   Order.mapInput(Order.Number, ([, deleted]: Edit) => deleted),
   Order.mapInput(Order.Number, ([start]: Edit) => -start),
@@ -57,7 +56,7 @@ oracleProperty({
   histories: {
     arbitrary: record({ before: text, after: text }),
     runs: RUNS,
-    fixedSeeds: [ONE],
+    fixedSeeds: [FIRST_SEED],
   },
   model: ({ before, after }) =>
     pipe(everyEdit(before, after), Arr.sortBy(shortestFirst), Arr.head, Option.getOrUndefined),
