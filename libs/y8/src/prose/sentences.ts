@@ -7,7 +7,7 @@ const SENTENCE_ENDS = ".!?";
 const JAPANESE_SENTENCE_ENDS = "。！？";
 
 /** @hime5 y8.sentences.sentence-goes-on */
-const SENTENCE_GOES_ON = /^[\p{Close_Punctuation}。！？]/u;
+const SENTENCE_GOES_ON = /[\p{Close_Punctuation}。！？]/u;
 
 /** @hime5 y8.sentences.one */
 const ONE = 1;

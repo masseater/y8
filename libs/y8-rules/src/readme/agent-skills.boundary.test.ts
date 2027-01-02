@@ -21,6 +21,7 @@ const messagesFor = Effect.fn(function* messagesFor(text: string, manifest: stri
     files: {
       "package.json": manifest,
       "skills/demo/SKILL.md": "---\nname: demo\ndescription: Demonstrates.\n---\n\n# demo\n",
+      "dist/demo/SKILL.md": "# demo\n",
       "README.md": `# @scope/demo\n\nDemo does one thing.\n\n${text}\n`,
     },
     settings: readme(),

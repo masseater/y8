@@ -52,6 +52,12 @@ layer(nodeServices)((it) => {
     }),
   );
 
+  it.effect("a tag is the type of its node", () =>
+    Effect.sync(() => {
+      expect(Struct.keys(tag())).toStrictEqual(pipe(tag(), Record.values));
+    }),
+  );
+
   it.effect("the exit of a node comes after its children and before its next sibling", () =>
     Effect.gen(function* exits() {
       const seen = yield* visited("# *e*\n\n---\n", (type) => [type, `${type}:exit`]);

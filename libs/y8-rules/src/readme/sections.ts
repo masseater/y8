@@ -65,7 +65,7 @@ export const readmeNoToc: Rule = bannedHeading({
 /** @hime5 y8-rules.readme.no-feature-list */
 export const readmeNoFeatureList: Rule = bannedHeading({
   pattern:
-    /^(?:features|key features|why\b.*|motivation|benefits|特徴|機能一覧|主な機能|なぜ.*|動機)$/iu,
+    /^(?:why\b|なぜ|(?:features|key features|motivation|benefits|特徴|機能一覧|主な機能|動機)$)/iu,
   description: "A README has no feature, why or motivation section",
   message: "the summary under the title already says what the package is for",
 });
@@ -79,7 +79,7 @@ export const readmeNoRequirements: Rule = bannedHeading({
 
 /** @hime5 y8-rules.readme.no-migration */
 export const readmeNoMigration: Rule = bannedHeading({
-  pattern: /^(?:migrat\w*.*|upgrad\w*.*|breaking changes|移行.*|アップグレード.*)$/iu,
+  pattern: /^(?:migrat|upgrad|移行|アップグレード|breaking changes$)/iu,
   description: "A README has no migration section",
   message: "migration is left to the release notes",
 });

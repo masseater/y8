@@ -7,8 +7,11 @@ import { expect } from "vite-plus/test";
 import {
   afterTitle,
   definePlugin,
+  descendants,
   defineRule,
   headingsOf,
+  isImageBlock,
+  leadingBlocks,
   isPublished,
   matchesAny,
   normalized,
@@ -60,6 +63,13 @@ const readEach = <Given, Value>(
   readIn({ "a.md": "# A\n" }, () => pipe(given, Arr.map(read))).pipe(Effect.map(Arr.flatten));
 
 const orNone = Option.getOrElse(() => "none");
+
+const typeOf = (node: RuleContext["root"] | undefined): string =>
+  pipe(
+    Option.fromUndefinedOr(node),
+    Option.map(({ type }) => type),
+    orNone,
+  );
 
 /** @hime5 y8.test.markdown.sections */
 const SECTIONS = `![badge](b.svg)
@@ -158,6 +168,31 @@ layer(nodeServices)((it) => {
 layer(nodeServices)((it) => {
   it.effect.each([
     { form: "badges and comments above the title", text: SECTIONS, title: "Title", after: "Lead" },
+    {
+      form: "HTML without words",
+      text: '# A\n\n<a id="a"></a>\n\nText\n',
+      title: "A",
+      after: "Text",
+    },
+    {
+      form: "an HTML block without words",
+      text: "# A\n\n<div>\n</div>\n\nText\n",
+      title: "A",
+      after: "Text",
+    },
+    {
+      form: "an image after the title",
+      text: "# A\n\n![b](b.svg)\n\nText\n",
+      title: "A",
+      after: "b",
+    },
+    {
+      form: "an HTML block with words",
+      text: "# A\n\n<div>\nWord\n</div>\n\nText\n",
+      title: "A",
+      after: "",
+    },
+    { form: "only an emoji after the title", text: "# A\n\n🎉\n\nText\n", title: "A", after: "🎉" },
     { form: "no title", text: "## A\n\nText\n", title: "none", after: "Text" },
     { form: "nothing after the title", text: "# A\n", title: "A", after: "none" },
     { form: "no text", text: "", title: "none", after: "none" },
@@ -175,7 +210,9 @@ layer(nodeServices)((it) => {
       expect(told).toStrictEqual([{ title, after }]);
     }),
   );
+});
 
+layer(nodeServices)((it) => {
   it.effect("skillNamesIn names each skill of the repository once", () =>
     Effect.gen(function* skills() {
       const names = yield* readIn(
@@ -318,6 +355,91 @@ layer(nodeServices)((it) => {
       );
 
       expect(told).toStrictEqual([false]);
+    }),
+  );
+});
+
+layer(nodeServices)((it) => {
+  it.effect.each([
+    { text: "![a](a.svg)", image: true },
+    { text: "**![a](a.svg)**", image: true },
+    { text: '<img src="a.svg">', image: true },
+    { text: '<p>\n<img src="a.svg">\n</p>', image: true },
+    { text: "![a](a.svg) 🎉", image: true },
+    { text: '<a href="b.md"><img src="a.svg"></a>', image: true },
+    { text: "[](<img>)", image: false },
+    { text: '<a id="a"></a>', image: false },
+    { text: "<div>\n</div>", image: false },
+    { text: "Text", image: false },
+    { text: "![a](a.svg) text", image: false },
+    { text: "![a](a.svg) `code`", image: false },
+    { text: "![a](a.svg) $x$", image: false },
+    { text: '<p>\nWord <img src="a.svg">\n</p>', image: false },
+    { text: "- ![a](a.svg)", image: false },
+    { text: "---", image: false },
+    { text: "`<img>`", image: false },
+  ])("isImageBlock of $text is $image", ({ text, image }) =>
+    Effect.gen(function* imageBlock() {
+      const told = yield* readIn({ "a.md": `${text}\n` }, (context) =>
+        pipe(context.root.children, Arr.map(isImageBlock(context))),
+      );
+
+      expect(told).toStrictEqual([[image]]);
+    }),
+  );
+});
+
+layer(nodeServices)((it) => {
+  it.effect.each([
+    { text: '<a id="a"></a>\n\n# A', types: ["heading"] },
+    { text: '# <a id="a"></a>', types: ["heading"] },
+    { text: "…\n\n# A", types: ["paragraph", "heading"] },
+    { text: "![a](a.svg)\n\n# A", types: ["heading"] },
+    { text: '# A\n\n<img src="a.svg">\n\nB', types: ["heading", "htmlBlock", "paragraph"] },
+  ])("leadingBlocks of $text are $types", ({ text, types }) =>
+    Effect.gen(function* leading() {
+      const told = yield* readIn({ "a.md": `${text}\n` }, (context) =>
+        pipe(
+          leadingBlocks(context),
+          Arr.map(({ type }) => type),
+        ),
+      );
+
+      expect(told).toStrictEqual([types]);
+    }),
+  );
+});
+
+layer(nodeServices)((it) => {
+  it.effect("a text that starts with a byte order mark keeps it", () =>
+    Effect.gen(function* marked() {
+      const told = yield* readIn({ "a.md": "é\n\n\uFEFFb\n" }, (context) =>
+        pipe(context.root.children, Arr.map(context.textOf)),
+      );
+
+      expect(told).toStrictEqual([["é\n", "\uFEFFb\n"]]);
+    }),
+  );
+
+  it.effect("the parent of a node is the node that lists it as a child", () =>
+    Effect.gen(function* parents() {
+      const told = yield* readIn({ "a.md": "- *a*\n" }, (context) =>
+        pipe(
+          descendants(context.root),
+          Arr.prepend(context.root),
+          Arr.map(({ type, parent }) => `${type} in ${typeOf(parent)}`),
+        ),
+      );
+
+      expect(told).toStrictEqual([
+        [
+          "document in none",
+          "list in document",
+          "listItem in list",
+          "emphasis in listItem",
+          "text in emphasis",
+        ],
+      ]);
     }),
   );
 });

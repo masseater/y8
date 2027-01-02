@@ -28,16 +28,14 @@ const OTHER_FILES: readonly string[] = [
 const reportedLinks = Effect.fn(function* reportedLinks(
   fields: string,
   targets: readonly string[],
+  present: readonly string[] = [...ALWAYS_SHIPPED, ...OTHER_FILES],
 ) {
   const links = pipe(
     targets,
     Arr.map((target) => `[${target}](${target})`),
     Arr.join("\n\n"),
   );
-  const files = Rec.fromIterableWith([...ALWAYS_SHIPPED, ...OTHER_FILES], (file) => [
-    `libs/demo/${file}`,
-    "",
-  ]);
+  const files = Rec.fromIterableWith(present, (file) => [`libs/demo/${file}`, ""]);
   const findings = yield* lintFiles(y8(), {
     files: {
       ...files,
@@ -55,6 +53,39 @@ const reportedLinks = Effect.fn(function* reportedLinks(
   );
 });
 
+/** @hime5 y8-rules.test.shipped-files.never-shipped */
+const NEVER_SHIPPED: readonly string[] = [
+  ".npmrc",
+  "bun.lockb",
+  "package-lock.json",
+  "pnpm-lock.yaml",
+  "src/.DS_Store",
+  "src/._a",
+  "src/.a.js.swp",
+  "src/.hg/a",
+  "src/.lock-wscript",
+  "src/.svn/a",
+  "src/.wafpickle-1",
+  "src/CVS/a",
+  "src/a.js.orig",
+  "src/archived-packages/a",
+  "src/build/config.gypi",
+  "src/npm-debug.log",
+  "sub/.npmrc",
+  "yarn.lock",
+];
+
+/** @hime5 y8-rules.test.shipped-files.shipped-by-everything */
+const SHIPPED_BY_EVERYTHING: readonly string[] = [
+  "CVS/a",
+  "LICENCE",
+  "a.orig",
+  "docs/.hidden.md",
+  "src/keep.js",
+  "sub/package-lock.json",
+  "sub/yarn.lock",
+];
+
 const messageFor = (path: string): string =>
   `${path} is not in the npm package, so this link breaks on npmjs.com`;
 
@@ -68,6 +99,10 @@ layer(nodeServices)("files that npm packs", (it) => {
     { fields: `"files": ["docs/*.md"]`, shipped: ["docs/a.md"] },
     { fields: `"files": ["*.md"]`, shipped: ["CHANGELOG.md"] },
     { fields: `"files": ["docs", "!x/"]`, shipped: ["docs/a.md"] },
+    {
+      fields: `"files": ["docs", "!docs/x/**", "*.md"]`,
+      shipped: ["CHANGELOG.md", "docs/a.md"],
+    },
     {
       fields: `"files": ["docs", "!docs/x", "docs/x/b.md"]`,
       shipped: ["docs/a.md", "docs/x/b.md"],
@@ -87,6 +122,23 @@ layer(nodeServices)("files that npm packs", (it) => {
       ),
     },
     { fields: `"files": "dist"`, shipped: [] },
+  ])("a README links only what npm packs: $fields", ({ fields, shipped }) =>
+    Effect.gen(function* packed() {
+      const reported = yield* reportedLinks(fields, [...ALWAYS_SHIPPED, ...OTHER_FILES]);
+
+      expect(reported).toStrictEqual(
+        pipe(
+          OTHER_FILES,
+          Arr.filter((file) => !Arr.contains(shipped, file)),
+          Arr.map((file) => messageFor(`libs/demo/${file}`)),
+        ),
+      );
+    }),
+  );
+});
+
+layer(nodeServices)("files that npm packs because another field names them", (it) => {
+  it.effect.each([
     { fields: `"files": [], "bin": "./bin/x.js"`, shipped: ["bin/x.js"] },
     { fields: `"files": [], "bin": { "demo": "bin/x.js" }`, shipped: ["bin/x.js"] },
     { fields: `"files": [], "directories": { "bin": "./bin" }`, shipped: ["bin/x.js"] },
@@ -117,5 +169,30 @@ layer(nodeServices)("directories that npm packs", (it) => {
 
         expect(reported).toStrictEqual([messageFor("libs/demo/src"), messageFor("docs")]);
       }),
+  );
+});
+
+layer(nodeServices)("files that npm decides on by itself", (it) => {
+  it.effect("npm leaves some files out of a package that takes everything", () =>
+    Effect.gen(function* everything() {
+      const files = [...NEVER_SHIPPED, ...SHIPPED_BY_EVERYTHING];
+      const reported = yield* reportedLinks(`"files": ["**"]`, files, files);
+
+      expect(reported).toStrictEqual(
+        pipe(
+          NEVER_SHIPPED,
+          Arr.map((file) => messageFor(`libs/demo/${file}`)),
+        ),
+      );
+    }),
+  );
+
+  it.effect("npm takes the license and the README into a package without files", () =>
+    Effect.gen(function* nothing() {
+      const files = ["LICENCE", "LICENCE.txt", "Licence.md", "COPYING", "README.ja.md", "a.js"];
+      const reported = yield* reportedLinks(`"files": []`, files, files);
+
+      expect(reported).toStrictEqual([messageFor("libs/demo/a.js")]);
+    }),
   );
 });
