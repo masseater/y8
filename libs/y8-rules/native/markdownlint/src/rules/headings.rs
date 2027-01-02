@@ -250,7 +250,7 @@ fn closed_heading(line: &str) -> Option<ClosedHeading> {
     let blanks = [' ', '\t'];
     let opened = written.len() - written.trim_start_matches('#').len();
     let start = written.len() - written[opened..].trim_start_matches(blanks).len();
-    let hashes = start + written[start..].find('#').filter(|&at| at > 0)?;
+    let hashes = start + written[start..].find('#')?;
     let escaped = written[..hashes].ends_with('\\');
     let closing = hashes + usize::from(escaped);
     let gap = hashes - usize::from(escaped);

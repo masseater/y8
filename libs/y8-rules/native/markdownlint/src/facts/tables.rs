@@ -48,9 +48,8 @@ fn row(facts: &Facts<'_>, line: usize, region: usize, delimiter: bool) -> Row {
         }
     }
     let leading = text.starts_with('|');
-    let trailing = last.is_some_and(|last| {
-        text[last + 1..].trim_start_matches([' ', '\t']).is_empty() && (dividers > 1 || !leading)
-    });
+    let trailing =
+        last.is_some_and(|last| text[last + 1..].trim_start_matches([' ', '\t']).is_empty());
     Row {
         line,
         start: if delimiter { region } else { end - text.len() },

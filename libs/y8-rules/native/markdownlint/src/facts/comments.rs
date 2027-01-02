@@ -86,12 +86,8 @@ fn clear_html_comment_text(text: &str) -> String {
             let is_block = pre.trim().is_empty();
             let could_be_table = pre.trim_start_matches(' ').starts_with('|');
             let spans_cells = could_be_table && content.contains('\n');
-            let valid = is_block
-                || !(spans_cells
-                    || content.starts_with('>')
-                    || content.starts_with("->")
-                    || content.ends_with('-')
-                    || content.contains("--"));
+            let valid =
+                is_block || !(spans_cells || content.ends_with('-') || content.contains("--"));
             if valid {
                 let cleared = clear_comment_content(content);
                 out.replace_range(begin + COMMENT_BEGIN.len()..end, &cleared);
@@ -135,14 +131,42 @@ fn clear_comment_content(content: &str) -> String {
 mod tests {
     use vpa_lintframe::languages::markdown::Document;
 
-    use super::without_comment_text;
+    use super::{without_comment_text, without_comments};
 
     #[test]
     fn hides_comment_text() {
-        let source = Document::parse("a <!-- secret --> b\n").source;
-        assert_eq!(
-            without_comment_text(&source).as_deref(),
-            Some("a <!-- ...... --> b\n")
-        );
+        for (written, hidden) in [
+            ("a <!-- secret --> b\n", "a <!-- ...... --> b\n"),
+            ("<!-- aé日𠮷 -->\n", "<!-- .·…·· -->\n"),
+            ("<!-- a  \n b -->\n", "<!-- ...\n . -->\n"),
+            ("<!-- a --> <!-- b -->\n", "<!-- . --> <!-- . -->\n"),
+            ("<!---->b<!-- c -->\n", "<!---->b<!-- . -->\n"),
+            ("a <!-->b-->\n", "a <!-->b-->\n"),
+            ("a <!--->b-->\n", "a <!--->b-->\n"),
+            ("a <!--b--->\n", "a <!--b--->\n"),
+            ("a <!--b--c-->\n", "a <!--b--c-->\n"),
+            (" | <!--a\nb--> |\n", " | <!--a\nb--> |\n"),
+            ("a <!-- b\n", "a <!-- b\n"),
+        ] {
+            let source = Document::parse(written).source;
+            let text = without_comment_text(&source).expect("the text has a comment");
+            assert_eq!(text, hidden);
+            assert_eq!(text.len(), written.len());
+        }
+    }
+
+    #[test]
+    fn a_line_without_its_comments() {
+        for (line, rest) in [
+            ("a <!-- b --> c", "a  c"),
+            ("a <!-- b", "a "),
+            ("a --> b", " b"),
+            ("a --> b <!-- c", " b "),
+            ("a --> b --> c <!-- d --> e", " c  e"),
+            ("a <!-- b --> c <!-- d --> e", "a  c  e"),
+            ("a", "a"),
+        ] {
+            assert_eq!(without_comments(line), rest, "{line}");
+        }
     }
 }

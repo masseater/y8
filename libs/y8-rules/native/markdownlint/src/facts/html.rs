@@ -47,7 +47,7 @@ fn after_value(text: &str) -> Option<&str> {
         return text[1..].split_once(quote).map(|(_, rest)| rest);
     }
     let rest = text.trim_start_matches(|c: char| {
-        !c.is_whitespace() && !matches!(c, '"' | '\'' | '=' | '<' | '>' | '`' | '/')
+        !c.is_whitespace() && !matches!(c, '"' | '\'' | '=' | '<' | '>' | '`')
     });
     (rest.len() < text.len()).then_some(rest)
 }

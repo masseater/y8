@@ -21,15 +21,6 @@ pub struct InlineSpans {
     pub math: Spans,
 }
 
-fn code_indented_lines(facts: &Facts<'_>, start: usize, end: usize) -> (usize, usize) {
-    let first = facts.source.line_of(start);
-    let mut last = facts.source.line_of(end.saturating_sub(1).max(start));
-    while last > first && facts.source.line(last).trim().is_empty() {
-        last -= 1;
-    }
-    (first, last)
-}
-
 fn fence_closed(facts: &Facts<'_>, id: u32, last: usize) -> bool {
     let start = facts.tree.node(id).start;
     let open_line = facts.source.line_of(start);
@@ -63,7 +54,7 @@ fn read_code_blocks<'a>(facts: &Facts<'a>) -> Vec<CodeBlock<'a>> {
                 })
             }
             Kind::CodeBlock { fenced: false, .. } => {
-                let (first, last) = code_indented_lines(facts, node.start, node.end);
+                let (first, last) = facts.lines_of(node);
                 Some(CodeBlock {
                     id,
                     node,
@@ -215,10 +206,7 @@ impl<'doc> Facts<'doc> {
 
     pub fn fence_text(&self, block: &CodeBlock<'_>) -> &str {
         let (_, end) = self.source.line_range(block.first);
-        let start = self.source.text[block.node.start..end]
-            .find(['`', '~'])
-            .map_or(block.node.start, |p| block.node.start + p);
-        &self.source.text[start..end]
+        &self.source.text[block.node.start..end]
     }
 }
 

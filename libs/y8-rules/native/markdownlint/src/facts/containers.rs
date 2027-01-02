@@ -38,6 +38,10 @@ impl Place {
         (place, place.column - self.column)
     }
 
+    fn all_blanks(self, line: &str) -> (Self, usize) {
+        self.blanks(line, usize::MAX - self.column)
+    }
+
     fn after_mark(self, line: &str, length: usize) -> Self {
         let columns = line[self.at..][..length].chars().count();
         Self {
@@ -68,9 +72,9 @@ fn marker_length(written: &str) -> usize {
 }
 
 fn inside_item(before: Place, line: &str, marker: usize) -> (Place, usize) {
-    let (start, _) = before.blanks(line, marker - before.at);
+    let (start, _) = before.all_blanks(line);
     let after = start.after_mark(line, marker_length(&line[marker..]));
-    let (content, gap) = after.blanks(line, usize::MAX - after.column);
+    let (content, gap) = after.all_blanks(line);
     if gap <= MOST_AFTER_MARKER && content.at < line.len() {
         (content, content.column - before.column)
     } else {
@@ -105,14 +109,8 @@ fn read_container(facts: &Facts<'_>, known: &[Container], id: u32, node: &Node) 
         Kind::ListItem => before(first).map(|before| inside_item(before, line, start)),
         Kind::FootnoteDefinition { .. } => before(first).map(|before| {
             let label = line[start..].find("]:").map_or(0, |end| end + "]:".len());
-            let after = before
-                .blanks(line, start - before.at)
-                .0
-                .after_mark(line, label);
-            (
-                after.blanks(line, usize::MAX - after.column).0,
-                FOOTNOTE_INDENT,
-            )
+            let after = before.all_blanks(line).0.after_mark(line, label);
+            (after.all_blanks(line).0, FOOTNOTE_INDENT)
         }),
         _ => None,
     };
