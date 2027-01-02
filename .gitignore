@@ -28,4 +28,3 @@ dist/
 
 /target/
 /.pnpm/
-/.cargo/config.toml
